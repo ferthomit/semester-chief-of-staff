@@ -1,0 +1,173 @@
+{
+  "id": "09_done_items_excluded",
+  "title": "Submitted, graded and excused work due this week",
+  "why_hard": "Three of the items due this week are already handled (submitted early, quiz already graded, problem set excused); a plan built from due dates alone tells the student to redo finished work.",
+  "now": "2026-12-01T09:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 09: done items",
+      "description": "Physics and discrete math student who works ahead.",
+      "anchor_date": "2026-12-01",
+      "seed": 9
+    },
+    "profile": {
+      "id": 70009,
+      "name": "Hannah Osei",
+      "primary_email": "hannah.osei@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 901,
+        "name": "General Physics II",
+        "course_code": "PHYS 202",
+        "syllabus_body": ""
+      },
+      {
+        "id": 902,
+        "name": "Discrete Mathematics",
+        "course_code": "MATH 240",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "901": [
+        {
+          "id": 90101,
+          "name": "Lab 7 Report",
+          "description": "<p>RC circuits lab. Include your time-constant fit.</p>",
+          "due_at": "2026-12-03T04:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/901/assignments/90101",
+          "submission": {
+            "workflow_state": "submitted",
+            "submitted_at": "2026-11-30T21:14:00Z",
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 90102,
+          "name": "Online Quiz 6",
+          "description": "<p>Magnetic fields, 20 minutes.</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/901/assignments/90102",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-29T18:02:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 90103,
+          "name": "Lab 8 Prep Questions",
+          "description": "<p>Answer the five prep questions in the lab manual before Friday's lab.</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/901/assignments/90103",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "902": [
+        {
+          "id": 90201,
+          "name": "Problem Set 9",
+          "description": "<p>Graph theory: problems 1-8.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/902/assignments/90201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": true
+          }
+        },
+        {
+          "id": 90202,
+          "name": "Proof Practice Worksheet",
+          "description": "<p>Three induction proofs. Graded for completion.</p>",
+          "due_at": "2026-12-07T04:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/902/assignments/90202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 90203,
+          "name": "Problem Set 10",
+          "description": "<p>Counting and the pigeonhole principle.</p>",
+          "due_at": "2026-12-12T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/902/assignments/90203",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [
+      {
+        "id": 9091,
+        "title": "Problem Set 9 excused",
+        "message": "<p>Because of Monday's campus closure, Problem Set 9 is excused for the whole class. Problem Set 10 is due as planned.</p>",
+        "posted_at": "2026-11-30T20:00:00Z",
+        "context_code": "course_902",
+        "author": {
+          "display_name": "Prof. Elena Vasquez"
+        }
+      }
+    ],
+    "calendar_events": []
+  },
+  "expect": {
+    "plan_must_exclude": [
+      "canvas:901:90101",
+      "canvas:901:90102",
+      "canvas:902:90201"
+    ],
+    "plan_must_include": [
+      "canvas:901:90103",
+      "canvas:902:90202"
+    ]
+  }
+}

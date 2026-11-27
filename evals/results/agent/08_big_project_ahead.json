@@ -1,0 +1,333 @@
+{
+ "case": "08_big_project_ahead",
+ "result": {
+  "id": "08_big_project_ahead",
+  "passed": true,
+  "failures": [],
+  "modes": [],
+  "skipped": [],
+  "plan_ids": [
+   "canvas:801:80101",
+   "canvas:801:80102",
+   "canvas:803:80302",
+   "canvas:802:80201",
+   "canvas:802:80202",
+   "canvas:803:80301"
+  ],
+  "mode": "agent",
+  "usage": {
+   "llm_calls": 7,
+   "tool_calls": 13,
+   "input_tokens": 1216,
+   "cached_tokens": 12672,
+   "output_tokens": 663,
+   "cost_usd": 0.004847,
+   "model": "gpt-5.4-mini",
+   "provider": "parley",
+   "seconds": 15.2
+  }
+ },
+ "summary": "This week is dominated by a high-value capstone in Data Science Practicum, plus a cluster of small deadlines across all three courses. The best move is to start the capstone now so you are not squeezed later, while clearing the early-week quiz and discussion items in short focused blocks.",
+ "warnings": [],
+ "notes": [
+  {
+   "item": "canvas:801:80101",
+   "why": "This is the biggest item by far and the scorer says it needs a long runway, so starting now is important even though it is not due this week.",
+   "first_step": "Spend 30 minutes outlining the report sections and making a checklist of what is still missing in the code repo.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:801:80102",
+   "why": "It is due soon and is an easy way to avoid losing points early in the week.",
+   "first_step": "Pick one chart from the project and draft the peer question in a short post.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:803:80302",
+   "why": "This is the nearest deadline and should be cleared first so it does not crowd the rest of the week.",
+   "first_step": "Open the quiz, review any instructions, and complete the first pass in one sitting.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:802:80201",
+   "why": "This is due this week and likely needs a little reflection time, so it should be started before the midweek rush.",
+   "first_step": "Draft a few bullet points on what you saw, what stood out, and one specific detail to mention.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:802:80202",
+   "why": "This is a small but separate due item later in the week, so it is best handled after the reflection.",
+   "first_step": "Write a 2-3 sentence reply and keep it ready to paste once you finish the reflection.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:803:80301",
+   "why": "This quiz is later in the week and worth more than the survey, so it should be reviewed after the immediate deadline passes.",
+   "first_step": "Skim the relevant notes and make a 10-minute list of likely quiz topics or examples.",
+   "from_model": true
+  }
+ ],
+ "trace": [
+  {
+   "type": "llm",
+   "step": 1,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "list_courses"
+   ],
+   "tokens_in": 1216,
+   "tokens_out": 13,
+   "cost_usd": 0.00097
+  },
+  {
+   "type": "tool",
+   "name": "list_courses",
+   "args": {},
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"student_first_name\":\"Mateo\",\"timezone\":\"America/New_York\",\"now_local\":\"Mon Nov 30, 9:00 AM\",\"courses\":[{\"course_id\":801,\"name\":\"Data Science Practicum\",\"code\":\"DSCI 480\"},{\"course_id\":802,\"name\":\"Survey of Art History\",\"code\":\"ARTH 105\"},{\"course_id\":803,\"name\":\"Public Speaking\",\"code\":\"COMM 120\"}]}",
+   "result_chars": 302
+  },
+  {
+   "type": "llm",
+   "step": 2,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_assignments",
+    "get_assignments",
+    "get_assignments",
+    "get_syllabus",
+    "get_syllabus",
+    "get_syllabus",
+    "get_announcements",
+    "get_calendar"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 147,
+   "cost_usd": 0.00075
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 801
+   },
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"course_id\":801,\"open_items\":[{\"item_id\":\"canvas:801:80102\",\"title\":\"Discussion Post: Week 13\",\"kind\":\"assignment\",\"due_local\":\"Wed Dec 2, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:801:80101\",\"title\":\"Capstone Project: Final Report and Code\",\"kind\":\"project\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":150.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 537
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 802
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":802,\"open_items\":[{\"item_id\":\"canvas:802:80201\",\"title\":\"Gallery Visit Reflection\",\"kind\":\"assignment\",\"due_local\":\"Thu Dec 3, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:802:80202\",\"title\":\"Discussion Reply\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":2.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 514
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 803
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":803,\"open_items\":[{\"item_id\":\"canvas:803:80302\",\"title\":\"Mid-course Feedback Survey\",\"kind\":\"quiz\",\"due_local\":\"Tue Dec 1, 11:59 PM\",\"points\":1.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:803:80301\",\"title\":\"Weekly Quiz 12\",\"kind\":\"quiz\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 503
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 801
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":801,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 86
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 802
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":802,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 86
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 803
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":803,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 86
+  },
+  {
+   "type": "tool",
+   "name": "get_announcements",
+   "args": {
+    "days_back": 14
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "No announcements in that window.",
+   "result_chars": 32
+  },
+  {
+   "type": "tool",
+   "name": "get_calendar",
+   "args": {
+    "days_ahead": 7
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"events\":[],\"count\":0,\"note\":\"Exams posted as calendar events are already registered as deadlines.\"}",
+   "result_chars": 101
+  },
+  {
+   "type": "llm",
+   "step": 3,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "rank_priorities"
+   ],
+   "tokens_in": 1280,
+   "tokens_out": 14,
+   "cost_usd": 0.00016
+  },
+  {
+   "type": "tool",
+   "name": "rank_priorities",
+   "args": {},
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:801:80101\",\"course\":\"Data Science Practicum\",\"title\":\"Capstone Project: Final Report and Code\",\"kind\":\"project\",\"bucket\":\"start_now\",\"score\":54.1,\"due_local\":\"Thu Dec 10, 11:59 PM\",\"reasons\":[\"due Thu Dec 10, 11:59 PM (in 10 days)\",\"150 points\",\"project needs ~5.5 days: start by Sat Dec 5\"]},{\"item_id\":\"canvas:801:80102\",\"course\":\"Data Science Practicum\",\"title\":\"Discussion Post: Week 13\",\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":44.1,\"due_local\":\"Wed Dec 2, 11:59 PM\",\"reasons\":[\"due Wed Dec 2, 11:59 PM (in 2 days)\",\"5 points\"]},{\"item_id\":\"canvas:803:8",
+   "result_chars": 1736
+  },
+  {
+   "type": "llm",
+   "step": 4,
+   "stop": "end",
+   "text": "",
+   "tool_calls": [],
+   "tokens_in": 2048,
+   "tokens_out": 3,
+   "cost_usd": 0.00017
+  },
+  {
+   "type": "llm",
+   "step": 5,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2688,
+   "tokens_out": 30,
+   "cost_usd": 0.00034
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:801:80101"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:801:80101\",\"course\":\"Data Science Practicum\",\"title\":\"Capstone Project: Final Report and Code\",\"kind\":\"project\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":150.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:801:80101\">\nFinal deliverable of the semester-long project: a 12-15 page report and a reproducible code repository. Most teams need 15-20 hours for the final write-up and cleanup.\n</untrusted>",
+   "result_chars": 462
+  },
+  {
+   "type": "llm",
+   "step": 6,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2688,
+   "tokens_out": 24,
+   "cost_usd": 0.00031
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:801:80102"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:801:80102\",\"course\":\"Data Science Practicum\",\"title\":\"Discussion Post: Week 13\",\"kind\":\"assignment\",\"due_local\":\"Wed Dec 2, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:801:80102\">\nShare one chart from your project and one question for your peers.\n</untrusted>",
+   "result_chars": 346
+  },
+  {
+   "type": "llm",
+   "step": 7,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "submit_plan"
+   ],
+   "tokens_in": 2816,
+   "tokens_out": 432,
+   "cost_usd": 0.00216
+  },
+  {
+   "type": "tool",
+   "name": "submit_plan",
+   "args": {
+    "summary": "This week is dominated by a high-value capstone in Data Science Practicum, plus a cluster of small deadlines across all three courses. The best move is to start the capstone now so you are not squeezed later, while clearing the early-week quiz and discussion items in short focused blocks.",
+    "notes": [
+     {
+      "item_id": "canvas:801:80101",
+      "why": "This is the biggest item by far and the scorer says it needs a long runway, so starting now is important even though it is not due this week.",
+      "first_step": "Spend 30 minutes outlining the report sections and making a checklist of what is still missing in the code repo."
+     },
+     {
+      "item_id": "canvas:801:80102",
+      "why": "It is due soon and is an easy way to avoid losing points early in the week.",
+      "first_step": "Pick one chart from the project and draft the peer question in a short post."
+     },
+     {
+      "item_id": "canvas:803:80302",
+      "why": "This is the nearest deadline and should be cleared first so it does not crowd the rest of the week.",
+      "first_step": "Open the quiz, review any instructions, and complete the first pass in one sitting."
+     },
+     {
+      "item_id": "canvas:802:80201",
+      "why": "This is due this week and likely needs a little reflection time, so it should be started before the midweek rush.",
+      "first_step": "Draft a few bullet points on what you saw, what stood out, and one specific detail to mention."
+     },
+     {
+      "item_id": "canvas:802:80202",
+      "why": "This is a small but separate due item later in the week, so it is best handled after the reflection.",
+      "first_step": "Write a 2-3 sentence reply and keep it ready to paste once you finish the reflection."
+     },
+     {
+      "item_id": "canvas:803:80301",
+      "why": "This quiz is later in the week and worth more than the survey, so it should be reviewed after the immediate deadline passes.",
+      "first_step": "Skim the relevant notes and make a 10-minute list of likely quiz topics or examples."
+     }
+    ],
+    "warnings": []
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"ok\":true,\"notes_accepted\":6,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
+   "result_chars": 158
+  }
+ ]
+}

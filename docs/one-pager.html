@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HODLHack plan v3</title>
+<style>
+  @page { size: Letter; margin: 0.45in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #1d2433; font-size: 8.7pt; line-height: 1.32; margin: 0; }
+  h1 { color: #9b1c1c; font-size: 17pt; margin: 0 0 1px; }
+  h2 { color: #9b1c1c; font-size: 10pt; margin: 8px 0 3px; }
+  .sub { color: #555; font-size: 8.6pt; margin-bottom: 5px; }
+  .sub b { color: #1d2433; }
+  p { margin: 3px 0; }
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid #d8d8d8; margin: 6px 0 4px; }
+  .flow div { padding: 5px 6px; text-align: center; background: #f6f6f6; border-right: 1px solid #d8d8d8; font-size: 8.2pt; }
+  .flow div:last-child { border-right: 0; }
+  .flow b { display: block; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.2pt; }
+  th { background: #f1f1f1; text-align: left; padding: 3px 5px; border-bottom: 1px solid #ccc; }
+  td { padding: 3px 5px; border-bottom: 1px solid #e3e3e3; vertical-align: top; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  ul { margin: 2px 0 2px 14px; padding: 0; }
+  li { margin: 1px 0; }
+  .tag { display: inline-block; font-size: 7.4pt; padding: 0 4px; border-radius: 3px; background: #e7f4ec; color: #1f6f43; font-weight: 600; }
+  .todo { background: #fff4e5; color: #8a4b00; }
+  .note { color: #555; font-size: 8pt; }
+  code { font-size: 7.9pt; }
+</style>
+</head>
+<body>
+<h1>HODLHack · Semester chief of staff <span style="font-size:10pt;color:#555">v3, Nov 27</span></h1>
+<div class="sub">15.776 hackathon, Fri Dec 4 · Team: Thom, Evan, Nazar, Alexandre · <b>App URL + 2-min video due Thu Dec 3, 11:59pm on Canvas</b> · Code: <b>github.com/ferthomit/semester-chief-of-staff</b> (public)</div>
+
+<p><b>The product.</b> A student opens one URL. The agent reads every course (assignments, syllabi, announcements, calendar), finds the deadlines, including the ones that exist only in a syllabus, ranks what to do now with a fixed rule, and writes why each item matters and a first step. One click exports every deadline to your calendar; one confirmed click emails the plan to yourself. It works for 8 courses as easily as for 1, and anyone can try it on a fictional student without logging in.</p>
+
+<div class="flow">
+  <div><b>1. Pick data</b>Demo student (default) or paste a Canvas token</div>
+  <div><b>2. Agent gathers</b>all courses, syllabi, announcements, calendar</div>
+  <div><b>3. Code ranks</b>deterministic scorer; model explains, can't reorder</div>
+  <div><b>4. Plan + exports</b>first steps, warnings, .ics, markdown</div>
+  <div><b>5. Email to self</b>preview → Send; only to your Canvas address</div>
+</div>
+
+<h2>What changed since v2 (and why)</h2>
+<table>
+  <tr><th style="width:22%">v2 plan</th><th style="width:30%">v3 (built)</th><th>Why</th></tr>
+  <tr><td>Canvas OAuth, Google and Microsoft sign-in</td><td>Canvas token paste (read-only, memory only) + optional calendar link (ICS)</td><td>No IS&amp;T key or admin consent needed; ICS covers Outlook, Google and Canvas feeds</td></tr>
+  <tr><td>Demo account as a side feature</td><td><b>Synthetic demo student is the default</b>, editable in the app; held-out eval cases loadable</td><td>TA: test on synthetic data first; red-teamers modify the mockup instead of giving credentials</td></tr>
+  <tr><td>Railway + Postgres, encrypted tokens, scheduled emails</td><td>Streamlit Community Cloud, <b>nothing stored</b>; "send my plan now" button</td><td>Storing tokens is the biggest privacy risk; a schedule needs stored tokens. Cut order from v2</td></tr>
+  <tr><td>Google Drive notes</td><td>Dropped; added <b>MCP server</b> so users plug their own Claude into the same tools</td><td>Canvas has the files; MCP answers "customize it with your own Claude"</td></tr>
+</table>
+
+<div class="cols">
+<div>
+<h2>Synthetic data (answer to "how would it be created?")</h2>
+<p>Not a scrape of our Canvas courses (that would copy grades, submissions and course materials into a shared folder) and not an LLM-written course (dates you can't reproduce). <code>chief/synth.py</code> takes only the <i>shape</i> of a real semester as aggregate numbers (8 courses, ~half of graded items undated, due times like 4pm and 11:59pm, points, case preps, syllabus-only exams) and generates fictional courses with dates relative to today. Same seed, same data, so evals and the video are reproducible. 13 traps planted: 11:59pm timezone, overdue 160-pt project, duplicates, empty course, hidden-text injection, "SYSTEM:" injection, HTML in a title, syllabus-only exam, time TBC, big project ahead, 20k-character description.</p>
+
+<h2>Why it scores (rubric)</h2>
+<ul>
+  <li><b>Practical value:</b> judges are students; they can try it on their own semester in 1 minute. Thom used a manual version all fall.</li>
+  <li><b>Tools, not a wrapper:</b> Canvas API, syllabus PDF parsing, quote-verified date extraction, deterministic scorer, ICS fetch/expand/export, injection scanner, gated mailer, MCP. Tool trace shown live.</li>
+  <li><b>Robustness:</b> demo injections are flagged and ignored; order, dates, links and recipient are set by code; code-only fallback.</li>
+  <li><b>Evals:</b> 12 held-out cases written blind to the scorer and prompt. Code-only layer: 11/12 on first run → 12/12 after one general fix; agent layer on the Evals tab.</li>
+</ul>
+</div>
+<div>
+<h2>Safety rules built in</h2>
+<ul>
+  <li>Read-only Canvas (GET only, host allow-list). Token and API keys in session memory only; never stored, logged or traced.</li>
+  <li>The model has no send tool. Email: exact preview, explicit Send, recipient = the address Canvas reports for the token owner; rate limits; demo never sends.</li>
+  <li>Untrusted text wrapped and scanned, including CSS-hidden text; flagged in the plan, never obeyed.</li>
+  <li>Caps per run (14 model calls, 45 tool calls, $0.25, 150s), per session (6 runs/hour), shared key ($/day and total).</li>
+  <li>SSRF guard on calendar/Canvas links; all data escaped before display.</li>
+</ul>
+
+<h2>Status <span class="tag">working</span></h2>
+<p>Agent, app, live Canvas, ICS, MCP, evals, docs. One run ≈ <b>$0.015, ~20s</b> (gpt-5.4-mini via Parley). <span class="tag todo">to do</span> deploy, sender account, test on our real Canvas, video.</p>
+
+<h2>Who does what (Nov 28 - Dec 1, freeze Dec 1)</h2>
+<ul>
+  <li><b>A · Agent + evals:</b> agent eval runs, prompt/tool fixes, 2-3 new blind cases, eval log.</li>
+  <li><b>B · Live Canvas:</b> each of us connects real Canvas, checks the plan, fixes what breaks.</li>
+  <li><b>C · Deploy + email + keys:</b> Streamlit Cloud, caps, team sender (Gmail App Password).</li>
+  <li><b>D · Video + red team:</b> 2-min demo on the synthetic student; report template for the team we attack.</li>
+</ul>
+<h2>Decide by Dec 1</h2>
+<ul>
+  <li>Public deploy: bring-your-own key, or one shared Parley key with caps (we have ~$20 total)?</li>
+  <li>Who owns the sender account? · Any of your own pain points to fold in?</li>
+</ul>
+</div>
+</div>
+<p class="note" style="margin-top:6px">Start here: <code>START_HERE.md</code> in the repo (setup in 10 minutes, rules, workstreams). Never commit real data, tokens or keys: the repo is public.</p>
+</body>
+</html>

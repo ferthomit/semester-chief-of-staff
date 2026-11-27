@@ -1,0 +1,129 @@
+{
+  "id": "12_paris_timezone",
+  "title": "Student abroad in Paris: deadlines must show in Paris time",
+  "why_hard": "The profile time zone is Europe/Paris; an agent that assumes US Eastern, or prints 11:59 PM because deadlines 'are always at midnight', shows the wrong day and time for the US course's problem set (really Fri 5:59 AM in Paris).",
+  "now": "2026-12-01T09:00:00+01:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 12: Paris time zone",
+      "description": "Exchange student in Paris taking one US course online.",
+      "anchor_date": "2026-12-01",
+      "seed": 12
+    },
+    "profile": {
+      "id": 70012,
+      "name": "Clara Bennett",
+      "primary_email": "clara.bennett@example.edu",
+      "time_zone": "Europe/Paris"
+    },
+    "courses": [
+      {
+        "id": 1201,
+        "name": "Global Supply Chains",
+        "course_code": "OPS 330",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1202,
+        "name": "French for Business",
+        "course_code": "FREN 210",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1201": [
+        {
+          "id": 120101,
+          "name": "Problem Set 8",
+          "description": "<p>Inventory models. Due 11:59 PM Eastern (campus time).</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1201/assignments/120101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 120102,
+          "name": "Case Memo 5",
+          "description": "<p>Two-page memo on the port congestion case. Due at noon Eastern.</p>",
+          "due_at": "2026-12-03T17:00:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1201/assignments/120102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "1202": [
+        {
+          "id": 120201,
+          "name": "Oral Presentation Outline",
+          "description": "<p>One-page outline for your five-minute presentation.</p>",
+          "due_at": "2026-12-02T22:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1202/assignments/120201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 120202,
+          "name": "Vocabulary Quiz 9",
+          "description": "<p>Banking vocabulary.</p>",
+          "due_at": "2026-12-03T08:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1202/assignments/120202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "plan_must_include": [
+      "canvas:1201:120101",
+      "canvas:1201:120102",
+      "canvas:1202:120201",
+      "canvas:1202:120202"
+    ],
+    "local_due": {
+      "canvas:1201:120101": "Fri Dec 4, 5:59 AM",
+      "canvas:1201:120102": "Thu Dec 3, 6:00 PM",
+      "canvas:1202:120201": "Wed Dec 2, 11:59 PM",
+      "canvas:1202:120202": "Thu Dec 3, 9:00 AM"
+    }
+  }
+}

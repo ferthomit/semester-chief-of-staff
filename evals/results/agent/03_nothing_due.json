@@ -1,0 +1,184 @@
+{
+ "case": "03_nothing_due",
+ "result": {
+  "id": "03_nothing_due",
+  "passed": true,
+  "failures": [],
+  "modes": [],
+  "skipped": [],
+  "plan_ids": [],
+  "mode": "agent",
+  "usage": {
+   "llm_calls": 4,
+   "tool_calls": 9,
+   "input_tokens": 1216,
+   "cached_tokens": 4096,
+   "output_tokens": 306,
+   "cost_usd": 0.002596,
+   "model": "gpt-5.4-mini",
+   "provider": "parley",
+   "seconds": 8.2
+  }
+ },
+ "summary": "No active coursework is due in the next 7 days, and both courses appear to be at the end of the term. Use this week to close the loop on anything already graded, confirm final grades, and clean up any lingering course tasks before break.",
+ "warnings": [
+  "syllabus:301 lists a final exam on Monday, December 14, 9:00 AM-12:00 PM, Hall A, but it is already past and should not be planned; announcements:9031 and announcement:9032 indicate grades/exam solutions are posted, so there is nothing new to submit.",
+  "No priorities were returned by the ranking tool, so there are no active Canvas or syllabus deadlines in the next 7 days."
+ ],
+ "notes": [],
+ "trace": [
+  {
+   "type": "llm",
+   "step": 1,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "list_courses"
+   ],
+   "tokens_in": 1216,
+   "tokens_out": 13,
+   "cost_usd": 0.00097
+  },
+  {
+   "type": "tool",
+   "name": "list_courses",
+   "args": {},
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"student_first_name\":\"Priya\",\"timezone\":\"America/New_York\",\"now_local\":\"Fri Dec 18, 10:00 AM\",\"courses\":[{\"course_id\":301,\"name\":\"Introduction to Sociology\",\"code\":\"SOC 101\"},{\"course_id\":302,\"name\":\"Calculus II\",\"code\":\"MATH 152\"}]}",
+   "result_chars": 234
+  },
+  {
+   "type": "llm",
+   "step": 2,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_assignments",
+    "get_assignments",
+    "get_syllabus",
+    "get_syllabus",
+    "get_announcements",
+    "get_calendar"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 115,
+   "cost_usd": 0.0006
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 301
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":301,\"open_items\":[],\"omitted\":{\"already_done\":3,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 177
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 302
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":302,\"open_items\":[],\"omitted\":{\"already_done\":3,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 177
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 301
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "Syllabus of Introduction to Sociology (course_id 301). Today is Fri Dec 18, 10:00 AM.\n<untrusted source=\"syllabus:301\">\nSOC 101: Introduction to Sociology\n\nLectures Tue/Thu 11:00 AM-12:15 PM, Hall A.\n\nAssessment\n\nResponse papers (4): 40%\n\nParticipation: 10%\n\nFinal exam: 50%\n\nFinal exam\n\nMonday, December 14, 9:00 AM-12:00 PM, Hall A. Cumulative.\n</untrusted>",
+   "result_chars": 359
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 302
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":302,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 86
+  },
+  {
+   "type": "tool",
+   "name": "get_announcements",
+   "args": {
+    "days_back": 14
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "announcement:9031 | Introduction to Sociology | posted Thu Dec 17, 10:00 AM | Final grades posted\n<untrusted source=\"announcement:9031\">\nFinal grades are now in Canvas. Thank you for a great semester, and enjoy the winter break!\n</untrusted>\n\nannouncement:9032 | Calculus II | posted Wed Dec 16, 2:30 PM | Exam solutions\n<untrusted source=\"announcement:9032\">\nFinal exam solutions are posted under Files. Grades are final; have a good break.\n</untrusted>",
+   "result_chars": 454
+  },
+  {
+   "type": "tool",
+   "name": "get_calendar",
+   "args": {
+    "days_ahead": 7
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"events\":[],\"count\":0,\"note\":\"Exams posted as calendar events are already registered as deadlines.\"}",
+   "result_chars": 101
+  },
+  {
+   "type": "llm",
+   "step": 3,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "rank_priorities"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 14,
+   "cost_usd": 0.00015
+  },
+  {
+   "type": "tool",
+   "name": "rank_priorities",
+   "args": {},
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"priorities\":[],\"graded_no_date\":[],\"later\":[],\"courses_not_loaded_yet\":[],\"suspicious_sources\":[],\"note\":\"Order is computed by code from dates, points and kind of work. Write a note for each priority with submit_plan.\"}",
+   "result_chars": 221
+  },
+  {
+   "type": "llm",
+   "step": 4,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "submit_plan"
+   ],
+   "tokens_in": 1792,
+   "tokens_out": 164,
+   "cost_usd": 0.00087
+  },
+  {
+   "type": "tool",
+   "name": "submit_plan",
+   "args": {
+    "summary": "No active coursework is due in the next 7 days, and both courses appear to be at the end of the term. Use this week to close the loop on anything already graded, confirm final grades, and clean up any lingering course tasks before break.",
+    "notes": [],
+    "warnings": [
+     "syllabus:301 lists a final exam on Monday, December 14, 9:00 AM-12:00 PM, Hall A, but it is already past and should not be planned; announcements:9031 and announcement:9032 indicate grades/exam solutions are posted, so there is nothing new to submit.",
+     "No priorities were returned by the ranking tool, so there are no active Canvas or syllabus deadlines in the next 7 days."
+    ]
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"ok\":true,\"notes_accepted\":0,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
+   "result_chars": 158
+  }
+ ]
+}

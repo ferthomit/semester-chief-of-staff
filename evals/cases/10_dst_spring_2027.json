@@ -1,0 +1,129 @@
+{
+  "id": "10_dst_spring_2027",
+  "title": "Deadlines on both sides of the March 14, 2027 clock change",
+  "why_hard": "Clocks jump from EST (UTC-5) to EDT (UTC-4) at 2 AM on Sunday; an agent that applies today's offset to every date shows the deadlines after the change an hour early (10:59 PM instead of 11:59 PM, 8:00 AM instead of 9:00 AM).",
+  "now": "2027-03-12T10:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 10: DST change",
+      "description": "Spring-term student the Friday before clocks spring forward.",
+      "anchor_date": "2027-03-12",
+      "seed": 10
+    },
+    "profile": {
+      "id": 70010,
+      "name": "Noah Castellanos",
+      "primary_email": "noah.castellanos@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 1001,
+        "name": "Hydrology",
+        "course_code": "CEE 260",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1002,
+        "name": "Intermediate Spanish",
+        "course_code": "SPAN 201",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1001": [
+        {
+          "id": 100101,
+          "name": "Problem Set 5",
+          "description": "<p>Infiltration and runoff, problems 1-6.</p>",
+          "due_at": "2027-03-14T04:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1001/assignments/100101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 100102,
+          "name": "Lab Write-up 4",
+          "description": "<p>Stream-gauging field lab. Include the discharge calculation.</p>",
+          "due_at": "2027-03-15T03:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1001/assignments/100102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "1002": [
+        {
+          "id": 100201,
+          "name": "Vocabulary Quiz 6",
+          "description": "<p>Chapter 7 vocabulary.</p>",
+          "due_at": "2027-03-15T13:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1002/assignments/100201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 100202,
+          "name": "Composition 2",
+          "description": "<p>500 words in Spanish describing a place that matters to you.</p>",
+          "due_at": "2027-03-17T03:59:00Z",
+          "points_possible": 50,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1002/assignments/100202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "plan_must_include": [
+      "canvas:1001:100101",
+      "canvas:1001:100102",
+      "canvas:1002:100201",
+      "canvas:1002:100202"
+    ],
+    "local_due": {
+      "canvas:1001:100101": "Sat Mar 13, 11:59 PM",
+      "canvas:1001:100102": "Sun Mar 14, 11:59 PM",
+      "canvas:1002:100201": "Mon Mar 15, 9:00 AM",
+      "canvas:1002:100202": "Tue Mar 16, 11:59 PM"
+    }
+  }
+}

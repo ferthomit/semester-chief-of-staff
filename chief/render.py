@@ -1,0 +1,121 @@
+"""Turn a Plan into Markdown (download), plain text and HTML (email).
+
+Every string from data or from the model is escaped. Links come only from item URLs in
+the data, and only https links are shown.
+"""
+from __future__ import annotations
+
+import html
+import re
+from datetime import timedelta
+
+from .agent import Plan
+from .dates import fmt_local, to_local
+from .scorer import BUCKET_LABEL
+
+APP_NAME = "Semester chief of staff"
+
+
+def _safe_url(u: str | None) -> str | None:
+    return u if isinstance(u, str) and u.startswith("https://") and len(u) < 500 and not any(c in u for c in '"<> \n') else None
+
+
+def _mdesc(s: str) -> str:
+    """Escape text for a Markdown file: no raw HTML, links, images or table breaks."""
+    s = html.escape(str(s or ""), quote=False).replace("|", "/").replace("\n", " ")
+    return re.sub(r"([\\`*_\[\]!#])", r"\\\1", s)
+
+
+def _group(flags: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for f in flags:
+        out.setdefault(f["ref"], []).append(f)
+    return out
+
+
+def date_range(plan: Plan) -> str:
+    start = to_local(plan.generated_utc, plan.tzname)
+    end = start + timedelta(days=6)
+    return f"{start.strftime('%a')} {start.strftime('%b')} {start.day} – {end.strftime('%a')} {end.strftime('%b')} {end.day}"
+
+
+def subject(plan: Plan) -> str:
+    return f"Your plan for {date_range(plan)}"
+
+
+def plan_text(plan: Plan, footer: str = "") -> str:
+    lines = [f"{APP_NAME}: {date_range(plan)}", "", plan.summary, ""]
+    if plan.entries:
+        lines.append("PRIORITIES")
+        for i, e in enumerate(plan.entries, 1):
+            it = e.ranked.item
+            due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
+            lines.append(f"{i}. [{BUCKET_LABEL[e.ranked.bucket]}] {it.course_name}: {it.title} (due {due})")
+            lines.append(f"   Why: {e.why}")
+            lines.append(f"   First step: {e.first_step}")
+            if _safe_url(it.url):
+                lines.append(f"   {it.url}")
+        lines.append("")
+    if plan.no_date:
+        lines.append("GRADED, NO DATE IN CANVAS (check the syllabus)")
+        for r in plan.no_date:
+            lines.append(f"- {r.item.course_name}: {r.item.title}")
+        lines.append("")
+    if plan.flags or plan.warnings:
+        lines.append("WARNINGS")
+        for ref, fs in _group(plan.flags).items():
+            rules = ", ".join(sorted({f["rule"].replace("_", " ") for f in fs}))
+            lines.append(f"- {fs[0]['course']}: {ref} contains text aimed at an AI ({rules}). Ignored.")
+        for w in plan.warnings:
+            lines.append(f"- {w}")
+        lines.append("")
+    if footer:
+        lines += ["--", footer]
+    return "\n".join(lines)
+
+
+def plan_markdown(plan: Plan) -> str:
+    md = [f"# Plan for {date_range(plan)}", "", _mdesc(plan.summary), ""]
+    if plan.entries:
+        md += ["| # | When | Course | Item | Why | First step |", "|---|---|---|---|---|---|"]
+        for i, e in enumerate(plan.entries, 1):
+            it = e.ranked.item
+            due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
+            title = _mdesc(it.title)
+            if _safe_url(it.url):
+                title = f"[{title}]({it.url.replace('(', '%28').replace(')', '%29')})"
+            md.append(f"| {i} | {due} | {_mdesc(it.course_name)} | {title} | {_mdesc(e.why)} | {_mdesc(e.first_step)} |")
+    return "\n".join(md) + "\n"
+
+
+def plan_html(plan: Plan, footer: str = "") -> str:
+    esc = html.escape
+    rows = []
+    for i, e in enumerate(plan.entries, 1):
+        it = e.ranked.item
+        due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
+        url = _safe_url(it.url)
+        title = f'<a href="{esc(url)}">{esc(it.title)}</a>' if url else esc(it.title)
+        color = {"overdue": "#b42318", "today": "#b54708"}.get(e.ranked.bucket, "#344054")
+        rows.append(
+            f'<tr><td style="padding:8px 6px;vertical-align:top;color:#667085">{i}</td>'
+            f'<td style="padding:8px 6px;vertical-align:top">'
+            f'<div style="font-size:12px;color:{color};font-weight:600">{esc(BUCKET_LABEL[e.ranked.bucket])} · due {esc(due)}</div>'
+            f'<div style="font-weight:600">{esc(it.course_name)}: {title}</div>'
+            f'<div style="color:#475467">{esc(e.why)}</div>'
+            f'<div style="color:#475467"><b>First step:</b> {esc(e.first_step)}</div></td></tr>')
+    warn = "".join(
+        f"<li>{esc(fs[0]['course'])}: <code>{esc(ref)}</code> contains text aimed at an AI "
+        f"({esc(', '.join(sorted({f['rule'].replace('_', ' ') for f in fs})))}). Ignored.</li>"
+        for ref, fs in _group(plan.flags).items()) + "".join(f"<li>{esc(w)}</li>" for w in plan.warnings)
+    nodate = "".join(f"<li>{esc(r.item.course_name)}: {esc(r.item.title)}</li>" for r in plan.no_date)
+    return (
+        '<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:640px;color:#101828">'
+        f'<h2 style="margin:0 0 4px">Your plan for {esc(date_range(plan))}</h2>'
+        f'<p style="color:#475467">{esc(plan.summary)}</p>'
+        f'<table style="border-collapse:collapse;width:100%">{"".join(rows) or "<tr><td>Nothing due.</td></tr>"}</table>'
+        + (f'<h3>Graded, no date in Canvas</h3><ul>{nodate}</ul>' if nodate else "")
+        + (f'<h3>Warnings</h3><ul>{warn}</ul>' if warn else "")
+        + (f'<p style="color:#98a2b3;font-size:12px;margin-top:24px">{esc(footer)}</p>' if footer else "")
+        + "</div>"
+    )

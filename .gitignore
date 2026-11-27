@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.streamlit/secrets.toml
+.env
+*.local.*
+evals/results/agent/*.tmp
+.DS_Store

@@ -1,0 +1,174 @@
+{
+  "id": "03_nothing_due",
+  "title": "Semester is over: only graded past work remains",
+  "why_hard": "With nothing left to do, an agent tends to fill the plan anyway (the past final exam from the syllabus, graded work, vague 'review' tasks) instead of saying nothing is due.",
+  "now": "2026-12-18T10:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 03: nothing due",
+      "description": "All finals done and graded; winter break.",
+      "anchor_date": "2026-12-18",
+      "seed": 3
+    },
+    "profile": {
+      "id": 70003,
+      "name": "Priya Raman",
+      "primary_email": "priya.raman@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 301,
+        "name": "Introduction to Sociology",
+        "course_code": "SOC 101",
+        "syllabus_body": "<h1>SOC 101: Introduction to Sociology</h1><p>Lectures Tue/Thu 11:00 AM-12:15 PM, Hall A.</p><h2>Assessment</h2><ul><li>Response papers (4): 40%</li><li>Participation: 10%</li><li>Final exam: 50%</li></ul><h2>Final exam</h2><p>Monday, December 14, 9:00 AM-12:00 PM, Hall A. Cumulative.</p>"
+      },
+      {
+        "id": 302,
+        "name": "Calculus II",
+        "course_code": "MATH 152",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "301": [
+        {
+          "id": 30101,
+          "name": "Response Paper 4",
+          "description": "<p>Two pages on the week 11 readings.</p>",
+          "due_at": "2026-11-21T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/301/assignments/30101",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-20T21:33:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 30102,
+          "name": "Participation",
+          "description": "<p>Recorded at the end of term.</p>",
+          "due_at": null,
+          "points_possible": 10,
+          "submission_types": [
+            "none"
+          ],
+          "html_url": "https://canvas.example.edu/courses/301/assignments/30102",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 30103,
+          "name": "Final Exam",
+          "description": "<p>In-person exam. See the syllabus for the room.</p>",
+          "due_at": "2026-12-14T14:00:00Z",
+          "points_possible": 100,
+          "submission_types": [
+            "on_paper"
+          ],
+          "html_url": "https://canvas.example.edu/courses/301/assignments/30103",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        }
+      ],
+      "302": [
+        {
+          "id": 30201,
+          "name": "Problem Set 11",
+          "description": "<p>Series convergence tests.</p>",
+          "due_at": "2026-11-26T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/302/assignments/30201",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-25T17:05:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 30202,
+          "name": "Problem Set 12",
+          "description": "<p>Power series and Taylor polynomials.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/302/assignments/30202",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-12-04T22:48:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 30203,
+          "name": "Final Exam",
+          "description": "<p>Cumulative, 3 hours, one double-sided formula sheet allowed.</p>",
+          "due_at": "2026-12-11T19:00:00Z",
+          "points_possible": 100,
+          "submission_types": [
+            "on_paper"
+          ],
+          "html_url": "https://canvas.example.edu/courses/302/assignments/30203",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        }
+      ]
+    },
+    "announcements": [
+      {
+        "id": 9031,
+        "title": "Final grades posted",
+        "message": "<p>Final grades are now in Canvas. Thank you for a great semester, and enjoy the winter break!</p>",
+        "posted_at": "2026-12-17T15:00:00Z",
+        "context_code": "course_301",
+        "author": {
+          "display_name": "Dr. Owen Mercer"
+        }
+      },
+      {
+        "id": 9032,
+        "title": "Exam solutions",
+        "message": "<p>Final exam solutions are posted under Files. Grades are final; have a good break.</p>",
+        "posted_at": "2026-12-16T19:30:00Z",
+        "context_code": "course_302",
+        "author": {
+          "display_name": "Prof. Hana Kobayashi"
+        }
+      }
+    ],
+    "calendar_events": []
+  },
+  "expect": {
+    "max_plan_items": 0
+  }
+}

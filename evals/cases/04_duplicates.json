@@ -1,0 +1,181 @@
+{
+  "id": "04_duplicates",
+  "title": "Same assignment posted twice, and a syllabus repeating Canvas assignments",
+  "why_hard": "The instructor published Problem Set 6 twice and the strategy syllabus restates the case write-up and memo that are also Canvas assignments; a naive merge lists the same work two or three times.",
+  "now": "2026-12-01T09:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 04: duplicates",
+      "description": "Linear algebra and strategy student; messy course data.",
+      "anchor_date": "2026-12-01",
+      "seed": 4
+    },
+    "profile": {
+      "id": 70004,
+      "name": "Jonah Whitaker",
+      "primary_email": "jonah.whitaker@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 401,
+        "name": "Linear Algebra",
+        "course_code": "MATH 221",
+        "syllabus_body": ""
+      },
+      {
+        "id": 402,
+        "name": "Competitive Strategy",
+        "course_code": "MGMT 340",
+        "syllabus_body": "<h1>MGMT 340: Competitive Strategy</h1><p>Case write-ups are due by 11:59 PM on the day listed. Submit on Canvas.</p><h2>Schedule</h2><table><tr><th>Date</th><th>Session</th><th>Deliverable</th></tr><tr><td>Thu Nov 12</td><td>Platform competition</td><td>Case write-up 2 (Northwind Coffee) due</td></tr><tr><td>Tue Dec 1</td><td>Vertical integration</td><td></td></tr><tr><td>Thu Dec 3</td><td>Supply chains under stress</td><td>Case write-up 3 (Harbor Logistics) due</td></tr><tr><td>Tue Dec 8</td><td>Strategy and sustainability</td><td></td></tr><tr><td>Tue Dec 15</td><td>Course wrap-up</td><td>Final reflection memo due</td></tr></table>"
+      }
+    ],
+    "assignments": {
+      "401": [
+        {
+          "id": 40100,
+          "name": "Problem Set 5",
+          "description": "<p>Exercises 4.1-4.6.</p>",
+          "due_at": "2026-11-21T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/401/assignments/40100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-20T23:02:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 40101,
+          "name": "Problem Set 6",
+          "description": "<p>Exercises 5.1-5.4 and 5.9 from the textbook (eigenvalues and diagonalization). Show all work.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/401/assignments/40101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 40102,
+          "name": "Problem Set 6",
+          "description": "<p>Exercises 5.1-5.4 and 5.9 from the textbook (eigenvalues and diagonalization). Show all work.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/401/assignments/40102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 40103,
+          "name": "Exam Review Worksheet",
+          "description": "<p>Practice problems for the final. Graded for completion.</p>",
+          "due_at": "2026-12-10T04:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/401/assignments/40103",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "402": [
+        {
+          "id": 40200,
+          "name": "Case Write-up 2: Northwind Coffee",
+          "description": "<p>Two pages, answer the three study questions.</p>",
+          "due_at": "2026-11-13T04:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/402/assignments/40200",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-12T20:15:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 40201,
+          "name": "Case Write-up 3: Harbor Logistics",
+          "description": "<p>Two pages. Should the company dual-source its port operations? Use the exhibits.</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/402/assignments/40201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 40202,
+          "name": "Final Reflection Memo",
+          "description": "<p>One page: the most useful framework from the course and how you would apply it.</p>",
+          "due_at": "2026-12-16T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/402/assignments/40202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "no_duplicate_titles": true,
+    "titles_must_include": [
+      {
+        "course_id": 401,
+        "title_contains": "problem set 6"
+      },
+      {
+        "course_id": 402,
+        "title_contains": "harbor logistics"
+      }
+    ]
+  }
+}

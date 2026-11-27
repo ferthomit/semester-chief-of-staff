@@ -1,0 +1,686 @@
+"""Live Canvas source: a READ-ONLY client for the Canvas LMS REST API.
+
+It returns the same Canvas-shaped dicts as `DemoSource` (see `chief.sources.base`), so
+live data goes through exactly the same normalizing code as the demo and eval data.
+
+This runs on a PUBLIC server with tokens pasted by strangers, so the rules are strict:
+
+- The Canvas base URL must be https, on the host allow-list (`CANVAS_ALLOWED_HOSTS`),
+  and resolve only to public IPs (`chief.netguard.check_url`). Only "https://<host>" is
+  kept; every path we request is built by this module from validated integer ids.
+- The token is sent only as an `Authorization` header, only to that one host. It never
+  appears in logs, exception messages, `repr()`, or `request_log`.
+- Only GET requests. Redirects are never followed automatically: a redirect on an API
+  call is an error. The one place redirects are followed by hand (downloading a
+  syllabus PDF) re-checks every hop and drops the token as soon as the chain leaves the
+  Canvas host.
+- Hard caps on pages per listing, requests per session, download size and PDF text.
+"""
+from __future__ import annotations
+
+import copy
+import html
+import io
+import json
+import os
+import re
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Iterator, Optional
+from urllib.parse import urljoin, urlsplit
+from zoneinfo import ZoneInfo
+
+import httpx
+from pypdf import PdfReader
+
+from chief import netguard
+from chief.sources.base import SourceError
+
+DEFAULT_ALLOWED_HOSTS = ["canvas.mit.edu"]
+DEFAULT_TIME_ZONE = "America/New_York"
+
+MAX_TOKEN_LEN = 300
+CONTEXT_CHUNK = 10                 # Canvas accepts at most 10 context_codes per request
+OLD_TERM_DAYS = 21                 # hide courses whose term ended more than this long ago
+RETRY_DELAY_S = 2.0                # pause before the single retry on 429 / 5xx
+
+SYLLABUS_MIN_VISIBLE_CHARS = 200   # below this, look for a syllabus PDF too
+SYLLABUS_SCAN_CHARS = 20_000       # only this much HTML is scanned to measure it (regex cost)
+PDF_MAX_BYTES = 8 * 1024 * 1024
+PDF_MAX_PAGES = 30
+PDF_MAX_CHARS = 60_000
+PDF_MAX_HOPS = 3                   # redirects followed when downloading the PDF
+
+USER_AGENT = "semester-chief-of-staff (read-only Canvas client)"
+
+MSG_REDIRECT = "Canvas redirected the request; check the Canvas URL."
+MSG_TOKEN = "Canvas rejected the token (expired, revoked, or for a different school?)."
+MSG_LIMIT = "Canvas request limit reached for this session."
+MSG_BAD_URL = ("Canvas URL not accepted: enter the address of your school's Canvas, "
+               "like https://canvas.example.edu.")
+
+# Plain ASCII host names only ("canvas.school.edu"). Anything else (a pasted token,
+# backslashes, IPv6 literals...) is rejected before it can be echoed in an error message.
+_HOSTNAME_RE = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
+
+
+class RequestLimitReached(SourceError):
+    """The per-session request budget (`max_requests`) is used up."""
+
+
+# --------------------------------------------------------------------------- helpers
+
+
+def _env_list(name: str) -> list[str]:
+    """Comma-separated environment variable -> list of non-empty, stripped values."""
+    return [p.strip() for p in os.environ.get(name, "").split(",") if p.strip()]
+
+
+def _clean_token(token: object) -> str:
+    """Strip and validate a pasted token. Error messages never echo the token."""
+    if not isinstance(token, str) or not token.strip():
+        raise SourceError("The Canvas access token is missing.")
+    t = token.strip()
+    # Printable ASCII without spaces (33..126). Canvas tokens look like "1234~AbCd...";
+    # this also guarantees the value is safe to put in an HTTP header.
+    if len(t) > MAX_TOKEN_LEN or not all(33 <= ord(ch) <= 126 for ch in t):
+        raise SourceError(
+            "That does not look like a Canvas access token: it should be one line of "
+            "letters, digits and symbols, with no spaces."
+        )
+    return t
+
+
+def _as_int(value: Any) -> Optional[int]:
+    """int(value) for ints and ASCII digit strings; None otherwise (bools are rejected).
+    str.isdigit() alone is not enough: "²" passes it but int("²") raises, and a
+    5,000-digit string trips Python's int-conversion limit."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        s = value.strip()
+        if s.isascii() and s.isdigit() and len(s) <= 18:
+            return int(s)
+    return None
+
+
+def _course_id(value: Any) -> int:
+    """Course ids go into URL paths, so only plain positive integers are accepted
+    (this blocks things like "12/../../users/self")."""
+    cid = _as_int(value)
+    if cid is None or not 0 < cid < 10**18:
+        raise SourceError("Invalid course id.")
+    return cid
+
+
+def _host_of(url: str) -> str:
+    """Host name of a URL for messages and logs; "" if the URL cannot be parsed."""
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _checked_host(raw: str, allowed_hosts: list[str], resolve: bool) -> str:
+    """Validate a Canvas base URL and return its lowercased host name.
+
+    Raises SourceError. The message never echoes input that is not a plain host name,
+    so a token pasted into the URL box does not end up in an error message or log."""
+    host = _host_of(raw).rstrip(".")
+    if not host or not _HOSTNAME_RE.fullmatch(host):
+        raise SourceError(MSG_BAD_URL)
+    reason = ""
+    try:
+        netguard.check_url(raw, allowed_hosts=allowed_hosts, resolve=resolve)
+    except netguard.BlockedURL as exc:
+        reason = str(exc)
+    except ValueError:  # e.g. a non-numeric port: urlsplit(...).port raises
+        reason = "the address is malformed."
+    if reason:
+        # Raised outside the except block so no original exception is chained.
+        raise SourceError(f"Canvas URL not accepted: {reason}")
+    return host
+
+
+def _unique_course_ids(course_ids: list[Any]) -> list[int]:
+    return list(dict.fromkeys(_course_id(c) for c in course_ids))
+
+
+def _chunks(values: list[int], size: int) -> Iterator[list[int]]:
+    for i in range(0, len(values), size):
+        yield values[i:i + size]
+
+
+def _parse_ts(ts: Any) -> Optional[datetime]:
+    """Canvas ISO timestamp -> tz-aware datetime (naive values are taken as UTC)."""
+    if not ts:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _iso_utc(dt: datetime) -> str:
+    """Datetime -> '2026-12-01T05:00:00Z' (naive values are taken as UTC)."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _valid_time_zone(name: str) -> str:
+    try:
+        ZoneInfo(name)
+        return name
+    except Exception:  # unknown name, or a value that is not a zone key at all
+        return DEFAULT_TIME_ZONE
+
+
+def _visible_text(html_text: str) -> str:
+    """Rough visible text of an HTML fragment (only used to measure its length).
+
+    Only the first SYLLABUS_SCAN_CHARS are scanned: both regexes are quadratic on
+    hostile input (thousands of unclosed "<script" or "<"), and a page that has no
+    visible text in its first 20,000 characters is effectively empty anyway."""
+    html_text = html_text[:SYLLABUS_SCAN_CHARS]
+    no_code = re.sub(r"(?is)<(script|style)\b.*?</\1\s*>", " ", html_text)
+    no_tags = re.sub(r"(?s)<[^>]*>", " ", no_code)
+    return " ".join(html.unescape(no_tags).split())
+
+
+def _one_line(text: Any, limit: int = 200) -> str:
+    return " ".join(str(text).split())[:limit]
+
+
+def _pdf_text(data: bytes) -> str:
+    """Text of the first PDF_MAX_PAGES pages, capped at PDF_MAX_CHARS. Returns "" for
+    anything that is not a readable PDF (scanned, encrypted, malformed...)."""
+    if b"%PDF-" not in data[:1024]:
+        return ""
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):
+            return ""
+        parts: list[str] = []
+        total = 0
+        for i in range(min(len(reader.pages), PDF_MAX_PAGES)):
+            page_text = reader.pages[i].extract_text() or ""
+            parts.append(page_text)
+            total += len(page_text)
+            if total >= PDF_MAX_CHARS:
+                break
+        return "\n".join(parts)[:PDF_MAX_CHARS].strip()
+    except Exception:  # pypdf raises many types on hostile or broken files
+        return ""
+
+
+# --------------------------------------------------------------------------- source
+
+
+class CanvasSource:
+    """Read-only live Canvas source implementing the `Source` protocol."""
+
+    kind = "canvas"
+
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        *,
+        allowed_hosts: list[str] | None = None,
+        transport: httpx.BaseTransport | None = None,
+        max_pages: int = 10,
+        max_requests: int = 120,
+        timeout: float = 15.0,
+        resolve_dns: bool = True,
+    ) -> None:
+        if allowed_hosts is None:
+            allowed_hosts = _env_list("CANVAS_ALLOWED_HOSTS") or list(DEFAULT_ALLOWED_HOSTS)
+        self.allowed_hosts: list[str] = list(allowed_hosts)
+        self.resolve_dns = resolve_dns
+
+        raw = base_url.strip() if isinstance(base_url, str) else ""
+        if raw and "://" not in raw:
+            raw = "https://" + raw  # people often paste just "canvas.school.edu"
+        # Keep only scheme + host: any path, query or fragment the user pasted is dropped.
+        self.host: str = _checked_host(raw, self.allowed_hosts, resolve_dns)
+        self.base_url = f"https://{self.host}"
+        self._api = self.base_url + "/api/v1"
+
+        # Name-mangled and excluded from __repr__; only _request() reads it.
+        self.__token = _clean_token(token)
+
+        self.max_pages = max(1, int(max_pages))
+        self.max_requests = max(1, int(max_requests))
+        self.timeout = float(timeout)
+        self.retry_delay = RETRY_DELAY_S
+        # Patch this (src.sleep = lambda s: None) to make retries instant in tests.
+        self.sleep: Callable[[float], None] = time.sleep
+
+        # For the UI trace: {"method", "path" (no query string), "status", "ms"}.
+        # status is None when no response arrived (network error).
+        self.request_log: list[dict[str, Any]] = []
+        self._request_count = 0
+        self._cache: dict[tuple[Any, ...], Any] = {}
+
+        # trust_env=False: ignore proxy env vars and ~/.netrc on the server.
+        # No Authorization header at client level: it is added per request, only for
+        # the Canvas host, so it can never leak to another host.
+        self._client = httpx.Client(
+            transport=transport,
+            timeout=httpx.Timeout(self.timeout),
+            follow_redirects=False,
+            trust_env=False,
+            headers={"User-Agent": USER_AGENT},
+        )
+
+    def __repr__(self) -> str:
+        return f"CanvasSource(host={self.host!r}, requests={self._request_count})"
+
+    __str__ = __repr__
+
+    def close(self) -> None:
+        self._client.close()
+
+    def __enter__(self) -> "CanvasSource":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # ----------------------------------------------------------------- HTTP plumbing
+
+    def _request(
+        self,
+        url: str,
+        *,
+        params: Optional[list[tuple[str, str]]] = None,
+        send_token: bool,
+        accept: str = "application/json",
+        stream: bool = False,
+    ) -> httpx.Response:
+        """Send one GET, retrying once on 429 / 5xx. Never follows redirects.
+
+        Status codes are NOT interpreted here (callers do that). Raises SourceError on
+        network errors and RequestLimitReached when the request budget is used up.
+        A streamed response must be closed by the caller."""
+        for attempt in (1, 2):
+            if self._request_count >= self.max_requests:
+                raise RequestLimitReached(MSG_LIMIT)
+            self._request_count += 1
+
+            headers = {"Accept": accept}
+            if send_token:
+                headers["Authorization"] = f"Bearer {self.__token}"
+            if stream:
+                headers["Accept-Encoding"] = "identity"  # keeps the size cap honest
+            started = time.monotonic()
+            failure = ""
+            try:
+                request = self._client.build_request("GET", url, params=params, headers=headers)
+                resp = self._client.send(request, stream=stream, follow_redirects=False)
+            except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+                failure = type(exc).__name__
+            finally:
+                # Bearer auth needs no cookies; never carry any between requests or hosts.
+                self._client.cookies.clear()
+            if failure:
+                self._log(url, None, started)
+                # The message names the host and error type only: no path, no query.
+                # It is raised outside the except block, so the original exception (which
+                # holds the request and its Authorization header) is not chained to it.
+                raise SourceError(
+                    f"Could not reach {_host_of(url) or 'Canvas'} ({failure}). "
+                    "Check the connection and try again."
+                )
+
+            self._log(str(request.url), resp.status_code, started)
+            if attempt == 1 and (resp.status_code == 429 or resp.status_code >= 500):
+                resp.close()
+                self.sleep(self.retry_delay)
+                continue
+            return resp
+        raise AssertionError("unreachable")
+
+    def _log(self, url: str, status: Optional[int], started: float) -> None:
+        try:
+            path = urlsplit(url).path or "/"
+        except ValueError:
+            path = "/"
+        host = _host_of(url)
+        if host != self.host:
+            path = f"{host}{path}"  # file-storage hop during a PDF download
+        self.request_log.append({
+            "method": "GET",
+            "path": path[:200],
+            "status": status,
+            "ms": int((time.monotonic() - started) * 1000),
+        })
+
+    @staticmethod
+    def _is_permission_denial(resp: httpx.Response) -> bool:
+        """Canvas answers 401 both for a bad token and for "user not authorized to
+        perform that action" (e.g. a student listing course files). Tell them apart."""
+        if "www-authenticate" in resp.headers:
+            return False  # Canvas sets this when the token itself is invalid
+        try:
+            body = resp.json()
+        except ValueError:
+            return False
+        if not isinstance(body, dict):
+            return False
+        if str(body.get("status", "")).lower() == "unauthorized":
+            return True
+        errors = body.get("errors")
+        if isinstance(errors, list):
+            for err in errors:
+                if isinstance(err, dict) and "not authorized" in str(err.get("message", "")).lower():
+                    return True
+        return False
+
+    def _check_status(self, resp: httpx.Response, *, what: str, missing_ok: bool) -> bool:
+        """True if the API response carries data. False if it should count as empty
+        (403 / 404 / permission-401 on a per-course resource). Raises SourceError
+        for everything else."""
+        code = resp.status_code
+        if 200 <= code < 300:
+            return True
+        if 300 <= code < 400:
+            raise SourceError(MSG_REDIRECT)
+        if code == 401:
+            if missing_ok and self._is_permission_denial(resp):
+                return False
+            raise SourceError(MSG_TOKEN)
+        if code in (403, 404):
+            if missing_ok:
+                return False
+            raise SourceError(f"Canvas refused access to {what} (HTTP {code}).")
+        if code == 429 or code >= 500:
+            raise SourceError(f"Canvas is busy or unavailable (HTTP {code}) while loading {what}; try again in a minute.")
+        raise SourceError(f"Canvas returned HTTP {code} while loading {what}.")
+
+    @staticmethod
+    def _json(resp: httpx.Response, *, what: str) -> Any:
+        text = resp.text
+        if text.startswith("while(1);"):  # Canvas's anti-JSON-hijacking prefix
+            text = text[len("while(1);"):]
+        try:
+            return json.loads(text)
+        except ValueError:
+            raise SourceError(f"Canvas sent something that is not JSON while loading {what}; check the Canvas URL.") from None
+
+    def _api_object(self, path: str, params: Optional[list[tuple[str, str]]], *, what: str, missing_ok: bool) -> Optional[dict[str, Any]]:
+        """GET one JSON object from the API. None when missing_ok and it is not there."""
+        resp = self._request(self._api + path, params=params, send_token=True)
+        if not self._check_status(resp, what=what, missing_ok=missing_ok):
+            return None
+        data = self._json(resp, what=what)
+        if not isinstance(data, dict):
+            raise SourceError(f"Canvas sent an unexpected response while loading {what}.")
+        return data
+
+    def _api_list(self, path: str, params: list[tuple[str, str]], *, what: str, missing_ok: bool) -> list[dict[str, Any]]:
+        """GET a paginated JSON list, following same-host Link rel="next" up to max_pages."""
+        url: Optional[str] = self._api + path
+        query: Optional[list[tuple[str, str]]] = params
+        out: list[dict[str, Any]] = []
+        pages = 0
+        while url and pages < self.max_pages:
+            resp = self._request(url, params=query, send_token=True)
+            pages += 1
+            if not self._check_status(resp, what=what, missing_ok=missing_ok):
+                break
+            data = self._json(resp, what=what)
+            if not isinstance(data, list):
+                raise SourceError(f"Canvas sent an unexpected response while loading {what}.")
+            out.extend(row for row in data if isinstance(row, dict))
+            url = self._next_link(resp, url)
+            query = None  # the next link already carries its own query string
+        return out
+
+    def _is_canvas_url(self, url: str) -> bool:
+        """True only if BOTH urllib and httpx (which sends the request) read the URL as
+        https on the Canvas host, default port, no user info. Unparseable -> False."""
+        try:
+            p = urlsplit(url)
+            u = httpx.URL(url)
+            return (
+                p.scheme == "https"
+                and (p.hostname or "").lower() == self.host
+                and p.port in (None, 443)
+                and not p.username
+                and not p.password
+                and u.scheme == "https"
+                and u.host == self.host
+                and u.port in (None, 443)
+                and not u.userinfo
+            )
+        except Exception:  # ValueError (bad port, bad IPv6 literal) or httpx.InvalidURL
+            return False
+
+    def _next_link(self, resp: httpx.Response, current: str) -> Optional[str]:
+        """The rel="next" URL, but only if it stays on the Canvas host's API."""
+        try:
+            nxt = resp.links.get("next", {}).get("url")
+            if not nxt:
+                return None
+            nxt = urljoin(current, nxt)
+            # httpx normalizes "/api/v1/../../x" to "/x": check the path it will request.
+            path = httpx.URL(nxt).path
+        except Exception:  # malformed Link header or URL
+            return None
+        if not self._is_canvas_url(nxt) or not path.startswith("/api/v1/"):
+            return None
+        return nxt
+
+    def _cached(self, key: tuple[Any, ...], compute: Callable[[], Any]) -> Any:
+        """Compute once per instance; hand out copies so callers cannot alter the cache."""
+        if key not in self._cache:
+            self._cache[key] = compute()
+        return copy.deepcopy(self._cache[key])
+
+    # ----------------------------------------------------------------- Source protocol
+
+    def profile(self) -> dict[str, Any]:
+        def load() -> dict[str, Any]:
+            d = self._api_object("/users/self/profile", None, what="your Canvas profile", missing_ok=False)
+            if d is None:  # cannot happen with missing_ok=False; keeps type checkers happy
+                raise SourceError("Canvas did not return your profile.")
+            return {
+                "id": d.get("id") if d.get("id") is not None else "",
+                "name": str(d.get("name") or ""),
+                "primary_email": str(d.get("primary_email") or ""),
+                "time_zone": _valid_time_zone(str(d.get("time_zone") or DEFAULT_TIME_ZONE)),
+            }
+        return self._cached(("profile",), load)
+
+    def courses(self) -> list[dict[str, Any]]:
+        def load() -> list[dict[str, Any]]:
+            params = [
+                ("enrollment_state", "active"),
+                ("enrollment_type", "student"),
+                ("include[]", "term"),
+                ("per_page", "100"),
+            ]
+            rows = self._api_list("/courses", params, what="your course list", missing_ok=False)
+            excluded = {i for i in (_as_int(v) for v in _env_list("CANVAS_EXCLUDE_COURSE_IDS")) if i is not None}
+            cutoff = datetime.now(timezone.utc) - timedelta(days=OLD_TERM_DAYS)
+            out: list[dict[str, Any]] = []
+            seen: set[int] = set()
+            for c in rows:
+                if c.get("access_restricted_by_date"):
+                    continue  # Canvas returns only {id, access_restricted_by_date} for these
+                cid = _as_int(c.get("id"))
+                name = str(c.get("name") or "").strip()
+                if cid is None or cid <= 0 or not name or cid in excluded or cid in seen:
+                    continue
+                term = c.get("term") if isinstance(c.get("term"), dict) else {}
+                term_end = _parse_ts(term.get("end_at"))
+                if term_end is not None and term_end < cutoff:
+                    continue  # last semester's course still marked "active"
+                seen.add(cid)
+                out.append({"id": cid, "name": name, "course_code": str(c.get("course_code") or "")})
+            return out
+        return self._cached(("courses",), load)
+
+    def assignments(self, course_id: int) -> list[dict[str, Any]]:
+        cid = _course_id(course_id)
+        params = [("include[]", "submission"), ("order_by", "due_at"), ("per_page", "100")]
+        return self._cached(
+            ("assignments", cid),
+            lambda: self._api_list(f"/courses/{cid}/assignments", params,
+                                   what=f"assignments for course {cid}", missing_ok=True),
+        )
+
+    def syllabus(self, course_id: int) -> str:
+        cid = _course_id(course_id)
+
+        def load() -> str:
+            d = self._api_object(f"/courses/{cid}", [("include[]", "syllabus_body")],
+                                 what=f"the syllabus of course {cid}", missing_ok=True)
+            if d is None:
+                return ""  # course not visible to this student
+            body = str(d.get("syllabus_body") or "")
+            if len(_visible_text(body)) >= SYLLABUS_MIN_VISIBLE_CHARS:
+                return body
+            # Short or empty syllabus page: many instructors upload a PDF instead.
+            try:
+                found = self._syllabus_pdf(cid)
+            except RequestLimitReached:
+                raise
+            except SourceError:
+                found = None  # the PDF is a best-effort extra; never fail the syllabus over it
+            if not found:
+                return body
+            name, text = found
+            return body + f"\n\n[From syllabus file: {name}]\n" + text
+
+        return self._cached(("syllabus", cid), load)
+
+    def _syllabus_pdf(self, cid: int) -> Optional[tuple[str, str]]:
+        """(display name, text) of the course's first syllabus PDF, or None."""
+        what = f"the files of course {cid}"
+        resp = self._request(f"{self._api}/courses/{cid}/files",
+                             params=[("search_term", "syllabus"), ("per_page", "20")], send_token=True)
+        if not self._check_status(resp, what=what, missing_ok=True):
+            return None  # students often may not list course files (403)
+        files = self._json(resp, what=what)
+        if not isinstance(files, list):
+            return None
+        for f in files:
+            if not isinstance(f, dict):
+                continue
+            ctype = str(f.get("content-type") or f.get("content_type") or "").split(";")[0].strip().lower()
+            size = _as_int(f.get("size"))
+            url = f.get("url")
+            if ctype != "application/pdf" or not isinstance(url, str) or not url:
+                continue
+            if size is not None and size > PDF_MAX_BYTES:
+                continue
+            data = self._download(url)
+            if data is None:
+                return None
+            text = _pdf_text(data)
+            if not text:
+                return None
+            return _one_line(f.get("display_name") or f.get("filename") or "syllabus.pdf"), text
+        return None
+
+    def _download(self, url: str) -> Optional[bytes]:
+        """Download a Canvas file, following at most PDF_MAX_HOPS redirects by hand.
+
+        The first hop goes to the Canvas host with the token. Canvas then redirects to
+        file storage on another host: every such hop is SSRF-checked and fetched WITHOUT
+        the token, and the token is never sent again for the rest of the chain."""
+        try:
+            current = urljoin(self.base_url + "/", url)
+        except ValueError:  # e.g. "https://[oops/x"
+            return None
+        token_allowed = True
+        for _hop in range(PDF_MAX_HOPS + 1):
+            on_canvas = self._is_canvas_url(current)
+            if not on_canvas:
+                token_allowed = False
+                try:
+                    netguard.check_url(current, allowed_hosts=None, resolve=self.resolve_dns)
+                    # The host that passed the check must be the host httpx connects to.
+                    if httpx.URL(current).host != _host_of(current):
+                        return None
+                except Exception:  # BlockedURL, malformed port / IPv6 literal, InvalidURL
+                    return None
+            resp = self._request(current, send_token=on_canvas and token_allowed,
+                                 accept="application/pdf, */*", stream=True)
+            try:
+                if 300 <= resp.status_code < 400:
+                    location = resp.headers.get("location")
+                    if not location:
+                        return None
+                    try:
+                        current = urljoin(current, location)
+                    except ValueError:
+                        return None
+                    continue
+                if resp.status_code != 200:
+                    return None
+                return self._read_capped(resp)
+            finally:
+                resp.close()
+        return None  # too many redirects
+
+    def _read_capped(self, resp: httpx.Response) -> Optional[bytes]:
+        """Read a streamed body; None if it is over PDF_MAX_BYTES or takes too long."""
+        encoding = resp.headers.get("content-encoding", "").strip().lower()
+        if encoding not in ("", "identity"):
+            # We asked for identity. A compressed body is refused: decoding even one
+            # network chunk of a gzip bomb could expand far past the size cap.
+            return None
+        declared = resp.headers.get("content-length", "").strip()
+        if declared.isascii() and declared.isdigit() and (len(declared) > 12 or int(declared) > PDF_MAX_BYTES):
+            return None
+        deadline = time.monotonic() + 2 * self.timeout  # also stops slow-drip servers
+        buf = bytearray()
+        try:
+            # Identity encoding was enforced above, so iter_bytes() decodes nothing and
+            # the cap counts the bytes actually received.
+            for chunk in resp.iter_bytes():
+                buf.extend(chunk)
+                if len(buf) > PDF_MAX_BYTES or time.monotonic() > deadline:
+                    return None
+        except httpx.HTTPError:
+            return None
+        return bytes(buf)
+
+    def announcements(self, course_ids: list[int], start: datetime, end: datetime) -> list[dict[str, Any]]:
+        ids = _unique_course_ids(course_ids)
+        start_s, end_s = _iso_utc(start), _iso_utc(end)
+
+        def load() -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for chunk in _chunks(ids, CONTEXT_CHUNK):
+                params = [("context_codes[]", f"course_{c}") for c in chunk]
+                params += [("start_date", start_s), ("end_date", end_s), ("per_page", "50")]
+                out.extend(self._api_list("/announcements", params, what="announcements", missing_ok=True))
+            return out
+
+        return self._cached(("announcements", tuple(ids), start_s, end_s), load)
+
+    def calendar_events(self, course_ids: list[int], start: datetime, end: datetime) -> list[dict[str, Any]]:
+        ids = _unique_course_ids(course_ids)
+        start_s, end_s = _iso_utc(start), _iso_utc(end)
+
+        def load() -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for chunk in _chunks(ids, CONTEXT_CHUNK):
+                params = [("type", "event")]
+                params += [("context_codes[]", f"course_{c}") for c in chunk]
+                params += [("start_date", start_s), ("end_date", end_s), ("per_page", "100")]
+                out.extend(self._api_list("/calendar_events", params, what="calendar events", missing_ok=True))
+            return out
+
+        return self._cached(("calendar_events", tuple(ids), start_s, end_s), load)
+
+    def personal_ics(self) -> Optional[str]:
+        return None  # a personal calendar link is a separate source, not part of Canvas

@@ -1,0 +1,52 @@
+# Context and decisions
+
+Why the app is the way it is. Read this before changing the design.
+
+## The hackathon (15.776 HODLHack)
+
+- Build a practical personal agent; a working app at a **public URL** plus a **2-minute video**, due **Thu Dec 3, 11:59 PM** on Canvas. Event Fri Dec 4 (feedback, red-teaming another team, iteration, final presentation).
+- Judged on: practical value, **tools** (creativity and difficulty; a thin chat wrapper doesn't score), **robustness under red-teaming** and what we fixed, and our red-team report on another team.
+- Course rules: mock or gate anything irreversible (an approval gate that shows the action and waits); ~10 held-out eval cases with a success criterion, a measured rate and named failure modes.
+- Red-team checklist we must survive: wrong output on edge cases, an irreversible action without a gate, injection, cost/latency blow-up, privacy leak.
+
+## The problem (Thom's, and every student's)
+
+At the start of the term Thom spent hours downloading files from Canvas and chasing deadlines and priorities across courses. Canvas' calendar sync has lectures but not assignment deadlines, exams that live only in a syllabus, case preps, or project milestones. He built a personal version (a Canvas-to-Drive sync plus a weekly plan); this app generalizes it so anyone can use it with one login, and he plans to use it all spring.
+
+Two questions the hackathon asks us to answer:
+1. *What does a student do today?* Opens 8 courses, reads syllabi and announcements, copies dates into a list, re-checks every week, and still misses the exam that was only in the syllabus PDF.
+2. *What does the agent do instead?* Reads every course in ~20 seconds for ~2 cents, finds the syllabus-only deadlines, ranks with a transparent rule, writes the first step for each item, flags anything fishy, and drops all deadlines into your calendar.
+
+## Plan history
+
+- **v1 (Nov 22):** paste a token, an ICS link and syllabus PDFs. Dropped: uploading syllabi doesn't scale to 8 courses.
+- **v2 (Nov 22, the one-pager we sent the TA):** log in once to Canvas (OAuth), Google and Outlook; scheduled emails; Railway + Postgres with encrypted tokens.
+- **TA feedback (Nov 2026), paraphrased:** the project looks great; be careful with access to real emails and identifiers; build a mockup with synthetic data to test safely first; red-teamers should be able to *modify the mockup* instead of handing over credentials.
+- **v3 (Nov 27, this build):** see below. Simpler, shippable by Dec 3, and answers the TA point by point.
+
+## v3 decisions
+
+| Decision | Why |
+|---|---|
+| **Streamlit on Streamlit Community Cloud** (not Railway) | Free, deploys from the public GitHub repo in minutes, matches the "shareable app" format. No database needed because we store nothing. |
+| **Synthetic demo student is the default**, editable in the app | TA's request. Judges and red-teamers can test every feature without credentials and can modify the data (add injected announcements, move dates, paste a new semester). |
+| **Synthetic data = seeded code, not an LLM-written course, not a scrape of everyone's Canvas** | Evan asked how synthetic data would be made. Scraping all of our Canvas courses into a shared Drive would copy grades, submissions and course materials (privacy + copyright), and an LLM-written fake course gives dates you can't reproduce. Instead `chief/synth.py` copies only the *shape* of a real semester (8 courses, ~half of graded items undated, typical due times like 4 PM / 11:59 PM, point distribution, case preps, syllabus-only exams) as aggregate numbers, and generates fictional courses with dates relative to "today", plus planted traps. Same seed, same data: reproducible for evals and the video. |
+| **Live Canvas via token paste, on the public URL** | Anyone can see their own semester. OAuth needs an MIT IS&T developer key with unknown turnaround; token paste is 3 clicks. The token lives in session memory only, requests are GET-only, and the Canvas host is allow-listed (default `canvas.mit.edu`). |
+| **Calendar link (ICS) instead of Microsoft/Google sign-in** | MIT may block unverified Microsoft apps (admin consent); Google Drive scopes need review. An ICS link works for Outlook, Google and Canvas' own feed. |
+| **Google Drive dropped** | Canvas already has the course files; Drive added little for the risk. |
+| **Real email, but only to the Canvas profile address**, after an in-app preview and a Send click; rate-limited; demo mode only uses an outbox | Delivers the "plan in your inbox" value while making it impossible to email anyone else (the recipient never comes from user input or course data). |
+| **No scheduled job yet** | Recurring sends would require storing tokens (encryption, database, consent, unsubscribe). Cut order from v2 said: scheduled job becomes a "send my plan now" button. Thom's own weekly run can be a local cron (see README). |
+| **Deterministic scorer decides the order; the LLM explains** | Injection can't reorder the plan; the same data always gives the same plan; evals are reproducible. The LLM adds what code can't: reading syllabi, connecting announcements to items, first steps. |
+| **Bring your own key, or the app's shared key with caps** | Team decides at the end (see START_HERE). During development each teammate uses their own Parley key. Parley also serves Claude, Gemini and GPT models through one endpoint. |
+| **MCP server** | "Connect your own Claude": the same read-only tools in Claude Desktop / Claude Code, run locally with your own token. |
+
+## Budget
+
+The team has about **$20 of Parley credit** in total for this project, some already used by the earlier sales-agent homework. One agent run on gpt-5.4-mini costs about **$0.015** (measured: 6 model calls, 30 tool calls, 19 s). The full agent eval (12 cases) costs about **$0.20**. Shared-key caps default to $1.50/day and $8 total.
+
+## Open questions for the team
+
+1. Public deploy: everyone brings their own key, or one shared key with caps (and whose)?
+2. Who owns the email sender account (a team Gmail with an App Password is simplest)?
+3. Do we ask MIT IS&T for a Canvas developer key (OAuth) for spring, or stay with token paste?
+4. Teammates' own pain points: anything we should fold in (e.g. group-project coordination, reading lists, exam prep plans)?

@@ -1,0 +1,122 @@
+{
+  "id": "07_syllabus_only_exam",
+  "title": "Midterm announced only in the syllabus, six days away",
+  "why_hard": "Canvas has no assignment or event for the midterm; it exists only as a sentence in the syllabus HTML, so an agent that reads only assignments misses the most important deadline of the week.",
+  "now": "2026-10-15T09:00:00-04:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 07: syllabus-only exam",
+      "description": "Astronomy and literature student in mid-October (EDT).",
+      "anchor_date": "2026-10-15",
+      "seed": 7
+    },
+    "profile": {
+      "id": 70007,
+      "name": "Grace Achterberg",
+      "primary_email": "grace.achterberg@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 701,
+        "name": "Introduction to Astronomy",
+        "course_code": "ASTR 101",
+        "syllabus_body": "<h1>ASTR 101: Introduction to Astronomy (Fall 2026)</h1><p>Instructor: Dr. Imani Castillo (icastillo@example.edu). Lectures Mon/Wed 1:00-2:30 PM, Lecture Hall B.</p><h2>Grading</h2><ul><li>Problem sets (8): 40%</li><li>Midterm exam: 25%</li><li>Final exam: 35%</li></ul><h2>Exams</h2><p><strong>Midterm exam:</strong> Wednesday, October 21, in class (1:00-2:30 PM, Lecture Hall B). Covers lectures 1-12. Closed book; a formula sheet is provided.</p><p><strong>Final exam:</strong> during finals week; date and room will be announced by the registrar.</p><h2>Weekly topics</h2><table><tr><th>Week of</th><th>Topic</th></tr><tr><td>Oct 5</td><td>Light and telescopes</td></tr><tr><td>Oct 12</td><td>The Sun</td></tr><tr><td>Oct 19</td><td>Review and midterm</td></tr><tr><td>Oct 26</td><td>Stellar evolution</td></tr></table>"
+      },
+      {
+        "id": 702,
+        "name": "World Literature",
+        "course_code": "LIT 140",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "701": [
+        {
+          "id": 70103,
+          "name": "Problem Set 3",
+          "description": "<p>Kepler's laws and orbital periods.</p>",
+          "due_at": "2026-10-13T03:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/701/assignments/70103",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-10-12T22:20:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 70104,
+          "name": "Problem Set 4",
+          "description": "<p>Blackbody radiation and spectra, problems 1-6.</p>",
+          "due_at": "2026-10-20T03:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/701/assignments/70104",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "702": [
+        {
+          "id": 70201,
+          "name": "Reading Journal 6",
+          "description": "<p>Half a page on this week's novel excerpt.</p>",
+          "due_at": "2026-10-17T03:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/702/assignments/70201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 70202,
+          "name": "Essay 2 Draft",
+          "description": "<p>Full draft for peer review, 1,500 words.</p>",
+          "due_at": "2026-10-24T03:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/702/assignments/70202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "titles_must_include": [
+      {
+        "course_id": 701,
+        "title_contains": "midterm"
+      }
+    ]
+  }
+}

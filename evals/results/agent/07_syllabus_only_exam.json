@@ -1,0 +1,278 @@
+{
+ "case": "07_syllabus_only_exam",
+ "result": {
+  "id": "07_syllabus_only_exam",
+  "passed": true,
+  "failures": [],
+  "modes": [],
+  "skipped": [],
+  "plan_ids": [
+   "syllabus:701:044bb0ab06",
+   "canvas:702:70202",
+   "canvas:701:70104",
+   "canvas:702:70201"
+  ],
+  "mode": "agent",
+  "usage": {
+   "llm_calls": 6,
+   "tool_calls": 11,
+   "input_tokens": 1216,
+   "cached_tokens": 8832,
+   "output_tokens": 566,
+   "cost_usd": 0.004122,
+   "model": "gpt-5.4-mini",
+   "provider": "parley",
+   "seconds": 13.5
+  }
+ },
+ "summary": "You have one immediate writing deadline and one big exam to start preparing for now. The week is mostly about getting the short World Literature piece out quickly, then shifting attention to the Astronomy exam while also making steady progress on the longer draft and problem set.",
+ "warnings": [],
+ "notes": [
+  {
+   "item": "syllabus:701:044bb0ab06",
+   "why": "This is the biggest single academic event in the next week and it lands before the other major writing deadline, so prep needs to start now.",
+   "first_step": "Spend 30 minutes making a one-page study outline from lecture topics 1-12 and list the formulas/concepts you still need to review.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:702:70202",
+   "why": "This draft is due soon and needs sustained work, so starting now prevents it from colliding with the Astronomy exam prep.",
+   "first_step": "Spend 30 minutes outlining the full draft into sections and writing the first 2 paragraphs or revising an existing intro.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:701:70104",
+   "why": "This problem set is due before the Astronomy exam, so it needs early attention even though the exam is the bigger priority.",
+   "first_step": "Spend 30 minutes opening the problem set, identifying the hardest questions, and solving the first one fully.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:702:70201",
+   "why": "This is the nearest deadline and should be finished quickly to avoid a late-week pileup.",
+   "first_step": "Spend 30 minutes drafting the response and polishing it to submission-ready form.",
+   "from_model": true
+  }
+ ],
+ "trace": [
+  {
+   "type": "llm",
+   "step": 1,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "list_courses"
+   ],
+   "tokens_in": 1216,
+   "tokens_out": 13,
+   "cost_usd": 0.00097
+  },
+  {
+   "type": "tool",
+   "name": "list_courses",
+   "args": {},
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"student_first_name\":\"Grace\",\"timezone\":\"America/New_York\",\"now_local\":\"Thu Oct 15, 9:00 AM\",\"courses\":[{\"course_id\":701,\"name\":\"Introduction to Astronomy\",\"code\":\"ASTR 101\"},{\"course_id\":702,\"name\":\"World Literature\",\"code\":\"LIT 140\"}]}",
+   "result_chars": 238
+  },
+  {
+   "type": "llm",
+   "step": 2,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_assignments",
+    "get_assignments",
+    "get_syllabus",
+    "get_syllabus",
+    "get_announcements",
+    "get_calendar"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 115,
+   "cost_usd": 0.0006
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 701
+   },
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"course_id\":701,\"open_items\":[{\"item_id\":\"canvas:701:70104\",\"title\":\"Problem Set 4\",\"kind\":\"assignment\",\"due_local\":\"Mon Oct 19, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 340
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 702
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":702,\"open_items\":[{\"item_id\":\"canvas:702:70201\",\"title\":\"Reading Journal 6\",\"kind\":\"reading\",\"due_local\":\"Fri Oct 16, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:702:70202\",\"title\":\"Essay 2 Draft\",\"kind\":\"project\",\"due_local\":\"Fri Oct 23, 11:59 PM\",\"points\":20.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 501
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 701
+   },
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "Syllabus of Introduction to Astronomy (course_id 701). Today is Thu Oct 15, 9:00 AM.\n<untrusted source=\"syllabus:701\">\nASTR 101: Introduction to Astronomy (Fall 2026)\n\nInstructor: Dr. Imani Castillo (icastillo@example.edu). Lectures Mon/Wed 1:00-2:30 PM, Lecture Hall B.\n\nGrading\n\nProblem sets (8): 40%\n\nMidterm exam: 25%\n\nFinal exam: 35%\n\nExams\n\nMidterm exam: Wednesday, October 21, in class (1:00-2:30 PM, Lecture Hall B). Covers lectures 1-12. Closed book; a formula sheet is provided.\n\nFinal exam: during finals week; date and room will be announced by the registrar.\n\nWeekly topics\n\nWeek ofTopic",
+   "result_chars": 706
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 702
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":702,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 86
+  },
+  {
+   "type": "tool",
+   "name": "get_announcements",
+   "args": {
+    "days_back": 14
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "No announcements in that window.",
+   "result_chars": 32
+  },
+  {
+   "type": "tool",
+   "name": "get_calendar",
+   "args": {
+    "days_ahead": 7
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"events\":[],\"count\":0,\"note\":\"Exams posted as calendar events are already registered as deadlines.\"}",
+   "result_chars": 101
+  },
+  {
+   "type": "llm",
+   "step": 3,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "add_syllabus_deadline"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 76,
+   "cost_usd": 0.00043
+  },
+  {
+   "type": "tool",
+   "name": "add_syllabus_deadline",
+   "args": {
+    "course_id": 701,
+    "title": "Midterm exam",
+    "kind": "exam",
+    "quote": "Midterm exam: Wednesday, October 21, in class (1:00-2:30 PM, Lecture Hall B). Covers lectures 1-12. Closed book; a formula sheet is provided."
+   },
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"added\":\"syllabus:701:044bb0ab06\",\"due_local\":\"Wed Oct 21, 1:00 PM\",\"date_read_from\":\"Wednesday, October 21\",\"warnings\":[],\"duplicate_of\":null,\"note\":\"Added.\"}",
+   "result_chars": 160
+  },
+  {
+   "type": "llm",
+   "step": 4,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "rank_priorities"
+   ],
+   "tokens_in": 1920,
+   "tokens_out": 14,
+   "cost_usd": 0.00021
+  },
+  {
+   "type": "tool",
+   "name": "rank_priorities",
+   "args": {},
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"priorities\":[{\"item_id\":\"syllabus:701:044bb0ab06\",\"course\":\"Introduction to Astronomy\",\"title\":\"Midterm exam\",\"kind\":\"exam\",\"bucket\":\"this_week\",\"score\":65.0,\"due_local\":\"Wed Oct 21, 1:00 PM\",\"reasons\":[\"due Wed Oct 21, 1:00 PM (in 6 days)\",\"found in the syllabus, not posted on Canvas as an assignment\"]},{\"item_id\":\"canvas:702:70202\",\"course\":\"World Literature\",\"title\":\"Essay 2 Draft\",\"kind\":\"project\",\"bucket\":\"start_now\",\"score\":40.1,\"due_local\":\"Fri Oct 23, 11:59 PM\",\"reasons\":[\"due Fri Oct 23, 11:59 PM (in 8 days)\",\"20 points\",\"project needs ~3.33333 days: start by Tue Oct 20\"]},{\"item_id",
+   "result_chars": 1277
+  },
+  {
+   "type": "llm",
+   "step": 5,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2048,
+   "tokens_out": 24,
+   "cost_usd": 0.00026
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:702:70202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:702:70202\",\"course\":\"World Literature\",\"title\":\"Essay 2 Draft\",\"kind\":\"project\",\"due_local\":\"Fri Oct 23, 11:59 PM\",\"points\":20.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:702:70202\">\nFull draft for peer review, 1,500 words.\n</untrusted>",
+   "result_chars": 302
+  },
+  {
+   "type": "llm",
+   "step": 6,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "submit_plan"
+   ],
+   "tokens_in": 2560,
+   "tokens_out": 324,
+   "cost_usd": 0.00165
+  },
+  {
+   "type": "tool",
+   "name": "submit_plan",
+   "args": {
+    "summary": "You have one immediate writing deadline and one big exam to start preparing for now. The week is mostly about getting the short World Literature piece out quickly, then shifting attention to the Astronomy exam while also making steady progress on the longer draft and problem set.",
+    "notes": [
+     {
+      "item_id": "syllabus:701:044bb0ab06",
+      "why": "This is the biggest single academic event in the next week and it lands before the other major writing deadline, so prep needs to start now.",
+      "first_step": "Spend 30 minutes making a one-page study outline from lecture topics 1-12 and list the formulas/concepts you still need to review."
+     },
+     {
+      "item_id": "canvas:702:70202",
+      "why": "This draft is due soon and needs sustained work, so starting now prevents it from colliding with the Astronomy exam prep.",
+      "first_step": "Spend 30 minutes outlining the full draft into sections and writing the first 2 paragraphs or revising an existing intro."
+     },
+     {
+      "item_id": "canvas:701:70104",
+      "why": "This problem set is due before the Astronomy exam, so it needs early attention even though the exam is the bigger priority.",
+      "first_step": "Spend 30 minutes opening the problem set, identifying the hardest questions, and solving the first one fully."
+     },
+     {
+      "item_id": "canvas:702:70201",
+      "why": "This is the nearest deadline and should be finished quickly to avoid a late-week pileup.",
+      "first_step": "Spend 30 minutes drafting the response and polishing it to submission-ready form."
+     }
+    ],
+    "warnings": []
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"ok\":true,\"notes_accepted\":4,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
+   "result_chars": 158
+  }
+ ]
+}

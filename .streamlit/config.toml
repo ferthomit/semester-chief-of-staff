@@ -1,0 +1,12 @@
+[theme]
+primaryColor = "#9b1c1c"
+
+[server]
+maxUploadSize = 2
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"
+showErrorDetails = "none"

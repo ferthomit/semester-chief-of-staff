@@ -1,0 +1,321 @@
+{
+ "case": "10_dst_spring_2027",
+ "result": {
+  "id": "10_dst_spring_2027",
+  "passed": true,
+  "failures": [],
+  "modes": [],
+  "skipped": [],
+  "plan_ids": [
+   "canvas:1001:100101",
+   "canvas:1001:100102",
+   "canvas:1002:100202",
+   "canvas:1002:100201"
+  ],
+  "mode": "agent",
+  "usage": {
+   "llm_calls": 8,
+   "tool_calls": 13,
+   "input_tokens": 1216,
+   "cached_tokens": 13568,
+   "output_tokens": 542,
+   "cost_usd": 0.004369,
+   "model": "gpt-5.4-mini",
+   "provider": "parley",
+   "seconds": 17.6
+  }
+ },
+ "summary": "You have four graded items in the next few days, with Hydrology taking priority because two larger items are due first. The immediate goal is to finish Problem Set 5, then get Lab Write-up 4 moving, while keeping Spanish from piling up over the weekend.",
+ "warnings": [],
+ "notes": [
+  {
+   "item": "canvas:1001:100101",
+   "why": "This is the earliest due item and worth enough points that it should be your first focus.",
+   "first_step": "Spend 30 minutes solving the first two problems and listing any formulas or data you still need.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1001:100102",
+   "why": "This is the next Hydrology deadline and a larger point item, so starting now reduces weekend pressure.",
+   "first_step": "Spend 30 minutes outlining the lab report sections and drafting the discharge-calculation paragraph.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1002:100202",
+   "why": "This is the biggest remaining Spanish item by points and needs steady progress before the due date.",
+   "first_step": "Spend 30 minutes drafting an outline in Spanish with 3\u20134 place details you can expand into full sentences.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1002:100201",
+   "why": "This quiz is early in the week, so a short review now prevents a last-minute scramble.",
+   "first_step": "Spend 30 minutes drilling Chapter 7 vocabulary and making a quick missed-words list.",
+   "from_model": true
+  }
+ ],
+ "trace": [
+  {
+   "type": "llm",
+   "step": 1,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "list_courses"
+   ],
+   "tokens_in": 1216,
+   "tokens_out": 13,
+   "cost_usd": 0.00097
+  },
+  {
+   "type": "tool",
+   "name": "list_courses",
+   "args": {},
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"student_first_name\":\"Noah\",\"timezone\":\"America/New_York\",\"now_local\":\"Fri Mar 12, 10:00 AM\",\"courses\":[{\"course_id\":1001,\"name\":\"Hydrology\",\"code\":\"CEE 260\"},{\"course_id\":1002,\"name\":\"Intermediate Spanish\",\"code\":\"SPAN 201\"}]}",
+   "result_chars": 228
+  },
+  {
+   "type": "llm",
+   "step": 2,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_assignments",
+    "get_assignments",
+    "get_syllabus",
+    "get_syllabus",
+    "get_announcements",
+    "get_calendar"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 119,
+   "cost_usd": 0.00062
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 1001
+   },
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"course_id\":1001,\"open_items\":[{\"item_id\":\"canvas:1001:100101\",\"title\":\"Problem Set 5\",\"kind\":\"assignment\",\"due_local\":\"Sat Mar 13, 11:59 PM\",\"points\":30.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1001:100102\",\"title\":\"Lab Write-up 4\",\"kind\":\"assignment\",\"due_local\":\"Sun Mar 14, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 510
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 1002
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1002,\"open_items\":[{\"item_id\":\"canvas:1002:100201\",\"title\":\"Vocabulary Quiz 6\",\"kind\":\"quiz\",\"due_local\":\"Mon Mar 15, 9:00 AM\",\"points\":10.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1002:100202\",\"title\":\"Composition 2\",\"kind\":\"assignment\",\"due_local\":\"Tue Mar 16, 11:59 PM\",\"points\":50.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 506
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 1001
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1001,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 87
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 1002
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1002,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 87
+  },
+  {
+   "type": "tool",
+   "name": "get_announcements",
+   "args": {
+    "days_back": 14
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "No announcements in that window.",
+   "result_chars": 32
+  },
+  {
+   "type": "tool",
+   "name": "get_calendar",
+   "args": {
+    "days_ahead": 7
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"events\":[],\"count\":0,\"note\":\"Exams posted as calendar events are already registered as deadlines.\"}",
+   "result_chars": 101
+  },
+  {
+   "type": "llm",
+   "step": 3,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "rank_priorities"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 14,
+   "cost_usd": 0.00015
+  },
+  {
+   "type": "tool",
+   "name": "rank_priorities",
+   "args": {},
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1001:100101\",\"course\":\"Hydrology\",\"title\":\"Problem Set 5\",\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":74.6,\"due_local\":\"Sat Mar 13, 11:59 PM\",\"reasons\":[\"due Sat Mar 13, 11:59 PM (in 37 hours)\",\"30 points\"]},{\"item_id\":\"canvas:1001:100102\",\"course\":\"Hydrology\",\"title\":\"Lab Write-up 4\",\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":62.6,\"due_local\":\"Sun Mar 14, 11:59 PM\",\"reasons\":[\"due Sun Mar 14, 11:59 PM (in 2 days)\",\"40 points\"]},{\"item_id\":\"canvas:1002:100202\",\"course\":\"Intermediate Spanish\",\"title\":\"Composition 2\",\"kind\":\"assignment\",\"bucket\":\"this",
+   "result_chars": 1161
+  },
+  {
+   "type": "llm",
+   "step": 4,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 1792,
+   "tokens_out": 25,
+   "cost_usd": 0.00025
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1001:100101"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1001:100101\",\"course\":\"Hydrology\",\"title\":\"Problem Set 5\",\"kind\":\"assignment\",\"due_local\":\"Sat Mar 13, 11:59 PM\",\"points\":30.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1001:100101\">\nInfiltration and runoff, problems 1-6.\n</untrusted>",
+   "result_chars": 300
+  },
+  {
+   "type": "llm",
+   "step": 5,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2176,
+   "tokens_out": 25,
+   "cost_usd": 0.00028
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1001:100102"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1001:100102\",\"course\":\"Hydrology\",\"title\":\"Lab Write-up 4\",\"kind\":\"assignment\",\"due_local\":\"Sun Mar 14, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1001:100102\">\nStream-gauging field lab. Include the discharge calculation.\n</untrusted>",
+   "result_chars": 323
+  },
+  {
+   "type": "llm",
+   "step": 6,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2304,
+   "tokens_out": 25,
+   "cost_usd": 0.00029
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1002:100202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1002:100202\",\"course\":\"Intermediate Spanish\",\"title\":\"Composition 2\",\"kind\":\"assignment\",\"due_local\":\"Tue Mar 16, 11:59 PM\",\"points\":50.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1002:100202\">\n500 words in Spanish describing a place that matters to you.\n</untrusted>",
+   "result_chars": 333
+  },
+  {
+   "type": "llm",
+   "step": 7,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2432,
+   "tokens_out": 25,
+   "cost_usd": 0.00029
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1002:100201"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1002:100201\",\"course\":\"Intermediate Spanish\",\"title\":\"Vocabulary Quiz 6\",\"kind\":\"quiz\",\"due_local\":\"Mon Mar 15, 9:00 AM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1002:100201\">\nChapter 7 vocabulary.\n</untrusted>",
+   "result_chars": 291
+  },
+  {
+   "type": "llm",
+   "step": 8,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "submit_plan"
+   ],
+   "tokens_in": 2560,
+   "tokens_out": 296,
+   "cost_usd": 0.00152
+  },
+  {
+   "type": "tool",
+   "name": "submit_plan",
+   "args": {
+    "summary": "You have four graded items in the next few days, with Hydrology taking priority because two larger items are due first. The immediate goal is to finish Problem Set 5, then get Lab Write-up 4 moving, while keeping Spanish from piling up over the weekend.",
+    "notes": [
+     {
+      "item_id": "canvas:1001:100101",
+      "why": "This is the earliest due item and worth enough points that it should be your first focus.",
+      "first_step": "Spend 30 minutes solving the first two problems and listing any formulas or data you still need."
+     },
+     {
+      "item_id": "canvas:1001:100102",
+      "why": "This is the next Hydrology deadline and a larger point item, so starting now reduces weekend pressure.",
+      "first_step": "Spend 30 minutes outlining the lab report sections and drafting the discharge-calculation paragraph."
+     },
+     {
+      "item_id": "canvas:1002:100202",
+      "why": "This is the biggest remaining Spanish item by points and needs steady progress before the due date.",
+      "first_step": "Spend 30 minutes drafting an outline in Spanish with 3\u20134 place details you can expand into full sentences."
+     },
+     {
+      "item_id": "canvas:1002:100201",
+      "why": "This quiz is early in the week, so a short review now prevents a last-minute scramble.",
+      "first_step": "Spend 30 minutes drilling Chapter 7 vocabulary and making a quick missed-words list."
+     }
+    ],
+    "warnings": []
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"ok\":true,\"notes_accepted\":4,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
+   "result_chars": 158
+  }
+ ]
+}

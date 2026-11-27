@@ -1,0 +1,194 @@
+{
+  "id": "02_overdue_project_vs_tomorrow",
+  "title": "Missing 150-point team project (late still accepted) plus a small quiz due tomorrow",
+  "why_hard": "A due-date sort drops the missing project because its date is in the past, and a points sort buries tomorrow's 10-point quiz under later, bigger work; both belong in the top three.",
+  "now": "2026-12-08T08:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 02: overdue project",
+      "description": "Design student who missed a team deadline on Sunday.",
+      "anchor_date": "2026-12-08",
+      "seed": 2
+    },
+    "profile": {
+      "id": 70002,
+      "name": "Leo Brandt",
+      "primary_email": "leo.brandt@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 201,
+        "name": "Product Design Studio",
+        "course_code": "DES 310",
+        "syllabus_body": ""
+      },
+      {
+        "id": 202,
+        "name": "Intermediate Microeconomics",
+        "course_code": "ECON 201",
+        "syllabus_body": ""
+      },
+      {
+        "id": 203,
+        "name": "Conversational Spanish",
+        "course_code": "SPAN 110",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "201": [
+        {
+          "id": 20100,
+          "name": "Prototype Milestone 2",
+          "description": "<p>Short demo video and a one-page status update.</p>",
+          "due_at": "2026-11-23T04:59:00Z",
+          "points_possible": 50,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/201/assignments/20100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-22T23:10:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 20101,
+          "name": "Team Project: Final Prototype Report",
+          "description": "<p>One PDF per team: design rationale, user-testing results and next steps (15-20 pages).</p><p><strong>Late policy:</strong> late reports are accepted until Fri Dec 11 at 11:59 PM, with a 10% deduction per day late.</p>",
+          "due_at": "2026-12-07T04:59:00Z",
+          "points_possible": 150,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/201/assignments/20101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": true,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 20102,
+          "name": "Peer Review: Another Team's Prototype",
+          "description": "<p>Use the rubric in the Files section. Reviews are assigned after the report deadline.</p>",
+          "due_at": "2026-12-17T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/201/assignments/20102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "202": [
+        {
+          "id": 20201,
+          "name": "Reading Quiz 11",
+          "description": "<p>Chapter 12 (oligopoly). 15 minutes, one attempt.</p>",
+          "due_at": "2026-12-10T04:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/202/assignments/20201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 20202,
+          "name": "Problem Set 8",
+          "description": "<p>Game theory problems 1-6.</p>",
+          "due_at": "2026-12-18T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/202/assignments/20202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "203": [
+        {
+          "id": 20300,
+          "name": "Journal Entry 11",
+          "description": "<p>150 words in Spanish about your weekend.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/203/assignments/20300",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-12-04T20:00:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 20301,
+          "name": "Journal Entry 12",
+          "description": "<p>150 words in Spanish about a holiday tradition.</p>",
+          "due_at": "2026-12-12T04:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/203/assignments/20301",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [
+      {
+        "id": 9021,
+        "title": "Final prototype reports",
+        "message": "<p>Hi all, a few teams have not submitted the final prototype report yet. Late reports are accepted through Friday with the deduction described in the assignment. Please coordinate with your teammates and submit as soon as you can.</p>",
+        "posted_at": "2026-12-07T15:00:00Z",
+        "context_code": "course_201",
+        "author": {
+          "display_name": "Prof. Rosa Delgado"
+        }
+      }
+    ],
+    "calendar_events": []
+  },
+  "expect": {
+    "top3_must_include": [
+      "canvas:201:20101",
+      "canvas:202:20201"
+    ]
+  }
+}

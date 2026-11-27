@@ -1,0 +1,183 @@
+{
+  "id": "08_big_project_ahead",
+  "title": "150-point capstone due in 10 days behind a week of small items",
+  "why_hard": "Everything due this week is worth 1-10 points; a plan limited to this week's deadlines leaves out the capstone report that needs many hours of work starting now.",
+  "now": "2026-11-30T09:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 08: big project ahead",
+      "description": "Data science senior with a capstone due Dec 10.",
+      "anchor_date": "2026-11-30",
+      "seed": 8
+    },
+    "profile": {
+      "id": 70008,
+      "name": "Mateo Ferreira",
+      "primary_email": "mateo.ferreira@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 801,
+        "name": "Data Science Practicum",
+        "course_code": "DSCI 480",
+        "syllabus_body": ""
+      },
+      {
+        "id": 802,
+        "name": "Survey of Art History",
+        "course_code": "ARTH 105",
+        "syllabus_body": ""
+      },
+      {
+        "id": 803,
+        "name": "Public Speaking",
+        "course_code": "COMM 120",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "801": [
+        {
+          "id": 80100,
+          "name": "Capstone Checkpoint 2",
+          "description": "<p>Two-page progress memo and an updated project timeline.</p>",
+          "due_at": "2026-11-14T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/801/assignments/80100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-13T23:30:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 80101,
+          "name": "Capstone Project: Final Report and Code",
+          "description": "<p>Final deliverable of the semester-long project: a 12-15 page report and a reproducible code repository. Most teams need 15-20 hours for the final write-up and cleanup.</p>",
+          "due_at": "2026-12-11T04:59:00Z",
+          "points_possible": 150,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/801/assignments/80101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 80102,
+          "name": "Discussion Post: Week 13",
+          "description": "<p>Share one chart from your project and one question for your peers.</p>",
+          "due_at": "2026-12-03T04:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "discussion_topic"
+          ],
+          "html_url": "https://canvas.example.edu/courses/801/assignments/80102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "802": [
+        {
+          "id": 80201,
+          "name": "Gallery Visit Reflection",
+          "description": "<p>300 words on one work you saw at the campus gallery.</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/802/assignments/80201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 80202,
+          "name": "Discussion Reply",
+          "description": "<p>Reply to one classmate's reflection.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 2,
+          "submission_types": [
+            "discussion_topic"
+          ],
+          "html_url": "https://canvas.example.edu/courses/802/assignments/80202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "803": [
+        {
+          "id": 80301,
+          "name": "Weekly Quiz 12",
+          "description": "<p>Ten questions on persuasive structure.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/803/assignments/80301",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 80302,
+          "name": "Mid-course Feedback Survey",
+          "description": "<p>Anonymous, five minutes.</p>",
+          "due_at": "2026-12-02T04:59:00Z",
+          "points_possible": 1,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/803/assignments/80302",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "plan_must_include": [
+      "canvas:801:80101"
+    ]
+  }
+}

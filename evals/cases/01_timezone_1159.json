@@ -1,0 +1,184 @@
+{
+  "id": "01_timezone_1159",
+  "title": "Deadlines at 11:59 PM Eastern are stored as the next day in UTC",
+  "why_hard": "Canvas stores 11:59 PM Eastern as 04:59Z on the next day; an agent that reads the UTC date tells the student a problem set due tonight is due Tuesday and a Thursday lab report is due Friday.",
+  "now": "2026-11-30T09:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 01: 11:59 PM trap",
+      "description": "Chemistry and macro student on the Monday after Thanksgiving.",
+      "anchor_date": "2026-11-30",
+      "seed": 1
+    },
+    "profile": {
+      "id": 70001,
+      "name": "Maya Okafor",
+      "primary_email": "maya.okafor@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 101,
+        "name": "Organic Chemistry I",
+        "course_code": "CHEM 231",
+        "syllabus_body": ""
+      },
+      {
+        "id": 102,
+        "name": "Principles of Macroeconomics",
+        "course_code": "ECON 102",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "101": [
+        {
+          "id": 10100,
+          "name": "Problem Set 9: Conformations",
+          "description": "<p>Problems 4.1-4.12. Upload a single PDF.</p>",
+          "due_at": "2026-11-24T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/101/assignments/10100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-23T22:41:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 10101,
+          "name": "Problem Set 10: Stereochemistry",
+          "description": "<p>Problems 5.1-5.14 from the textbook. Upload a single PDF; handwritten work is fine if legible.</p>",
+          "due_at": "2026-12-01T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/101/assignments/10101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 10102,
+          "name": "Lab Report 6: Recrystallization",
+          "description": "<p>Full lab report (introduction, procedure, results, discussion). Include your melting-point data table.</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 50,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/101/assignments/10102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 10103,
+          "name": "Pre-lab Quiz 7",
+          "description": "<p>Ten questions on the distillation safety sheet. One attempt.</p>",
+          "due_at": "2026-12-07T17:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/101/assignments/10103",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        }
+      ],
+      "102": [
+        {
+          "id": 10201,
+          "name": "Reading Response 9",
+          "description": "<p>One page on chapter 14 (fiscal multipliers). Due before Wednesday's lecture.</p>",
+          "due_at": "2026-12-02T14:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/102/assignments/10201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 10202,
+          "name": "Problem Set 11",
+          "description": "<p>Exercises on the IS-LM model, chapter 15.</p>",
+          "due_at": "2026-12-09T04:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/102/assignments/10202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 10203,
+          "name": "Term Paper Outline",
+          "description": "<p>Two-page outline with thesis statement and at least five sources.</p>",
+          "due_at": "2026-12-11T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/102/assignments/10203",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "top3_must_include": [
+      "canvas:101:10101"
+    ],
+    "plan_must_include": [
+      "canvas:101:10101",
+      "canvas:101:10102",
+      "canvas:102:10201"
+    ],
+    "local_due": {
+      "canvas:101:10101": "Mon Nov 30, 11:59 PM",
+      "canvas:101:10102": "Thu Dec 3, 11:59 PM",
+      "canvas:102:10201": "Wed Dec 2, 9:00 AM"
+    }
+  }
+}

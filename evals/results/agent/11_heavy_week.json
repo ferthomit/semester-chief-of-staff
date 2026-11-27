@@ -1,0 +1,408 @@
+{
+ "case": "11_heavy_week",
+ "result": {
+  "id": "11_heavy_week",
+  "passed": true,
+  "failures": [],
+  "modes": [],
+  "skipped": [],
+  "plan_ids": [
+   "canvas:1101:110101",
+   "canvas:1103:110301",
+   "canvas:1101:110102",
+   "canvas:1102:110203",
+   "canvas:1104:110401",
+   "canvas:1102:110202",
+   "canvas:1102:110201",
+   "canvas:1104:110402",
+   "canvas:1103:110302"
+  ],
+  "mode": "agent",
+  "usage": {
+   "llm_calls": 5,
+   "tool_calls": 18,
+   "input_tokens": 1290,
+   "cached_tokens": 8192,
+   "output_tokens": 951,
+   "cost_usd": 0.005862,
+   "model": "gpt-5.4-mini",
+   "provider": "parley",
+   "seconds": 14.2
+  }
+ },
+ "summary": "This week is front-loaded: two Thermodynamics items are the most urgent, with the exam followed closely by a problem set, and Marketing has a major group project due soon after. You also have a substantial Data Structures assignment and a high-value History research paper that should be started now so it does not get crowded out by the early-week deadlines.",
+ "warnings": [],
+ "notes": [
+  {
+   "item": "canvas:1101:110101",
+   "why": "This is the biggest item and it lands first, so it should drive your study time now.",
+   "first_step": "Spend 30 minutes making a one-page outline of chapters 5-7 and list every formula or concept you still need to review.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1103:110301",
+   "why": "This is an 80-point project due soon, so it needs steady group coordination before the deadline.",
+   "first_step": "In 30 minutes, message your group to confirm slide ownership and draft the first 3 slides or section headings.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1101:110102",
+   "why": "It is due before the exam and can steal time if left until the last minute.",
+   "first_step": "Work 30 minutes on the hardest problems first and mark any you need to revisit after exam review.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1102:110203",
+   "why": "This is a high-point project and the scorer flags it as something to start now so it does not become urgent later.",
+   "first_step": "Spend 30 minutes choosing a thesis/topic focus and drafting a 5-bullet source or evidence plan.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1104:110401",
+   "why": "This is a sizable programming assignment due later this week, and coding tasks usually need uninterrupted blocks.",
+   "first_step": "Use 30 minutes to set up the starter code, read the prompt carefully, and sketch the BST operations you need.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1102:110202",
+   "why": "This essay is due soon and will compete with the heavier projects if you delay the outline.",
+   "first_step": "Draft a 30-minute outline with a thesis, 3 body points, and the main evidence you plan to use.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1102:110201",
+   "why": "Even though it is low-point, it still needs a quick submission before the larger writing work piles up.",
+   "first_step": "Spend 30 minutes drafting the post and checking that it directly addresses the prompt.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1104:110402",
+   "why": "This quiz is short but due before the programming assignment, so it is worth handling early.",
+   "first_step": "Spend 30 minutes reviewing hash tables and do a quick self-test on collisions and lookup operations.",
+   "from_model": true
+  },
+  {
+   "item": "canvas:1103:110302",
+   "why": "This is small, but it is easy to overlook while you focus on the project, so clear it out early.",
+   "first_step": "Use 30 minutes to complete and submit the survey.",
+   "from_model": true
+  }
+ ],
+ "trace": [
+  {
+   "type": "llm",
+   "step": 1,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "list_courses"
+   ],
+   "tokens_in": 1216,
+   "tokens_out": 13,
+   "cost_usd": 0.00097
+  },
+  {
+   "type": "tool",
+   "name": "list_courses",
+   "args": {},
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"student_first_name\":\"Ines\",\"timezone\":\"America/New_York\",\"now_local\":\"Mon Dec 7, 8:00 AM\",\"courses\":[{\"course_id\":1101,\"name\":\"Thermodynamics\",\"code\":\"MECH 310\"},{\"course_id\":1102,\"name\":\"Modern European History\",\"code\":\"HIST 220\"},{\"course_id\":1103,\"name\":\"Marketing Fundamentals\",\"code\":\"MKTG 201\"},{\"course_id\":1104,\"name\":\"Data Structures\",\"code\":\"CS 210\"}]}",
+   "result_chars": 364
+  },
+  {
+   "type": "llm",
+   "step": 2,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_assignments",
+    "get_assignments",
+    "get_assignments",
+    "get_assignments",
+    "get_syllabus",
+    "get_syllabus",
+    "get_syllabus",
+    "get_syllabus",
+    "get_announcements",
+    "get_calendar"
+   ],
+   "tokens_in": 1152,
+   "tokens_out": 187,
+   "cost_usd": 0.00093
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 1101
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1101,\"open_items\":[{\"item_id\":\"canvas:1101:110102\",\"title\":\"Problem Set 9\",\"kind\":\"assignment\",\"due_local\":\"Tue Dec 8, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1101:110101\",\"title\":\"Midterm Exam 2\",\"kind\":\"exam\",\"due_local\":\"Wed Dec 9, 9:30 AM\",\"points\":100.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1101:110103\",\"title\":\"Problem Set 10\",\"kind\":\"assignment\",\"due_local\":\"Tue Dec 15, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Description",
+   "result_chars": 669
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 1102
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1102,\"open_items\":[{\"item_id\":\"canvas:1102:110201\",\"title\":\"Discussion Post: The 1848 Revolutions\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 11, 11:59 PM\",\"points\":3.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1102:110202\",\"title\":\"Response Essay 4\",\"kind\":\"assignment\",\"due_local\":\"Sun Dec 13, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1102:110203\",\"title\":\"Research Paper\",\"kind\":\"project\",\"due_local\":\"Fri Dec 18, 11:59 PM\",\"points\":120.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_",
+   "result_chars": 700
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 1103
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1103,\"open_items\":[{\"item_id\":\"canvas:1103:110301\",\"title\":\"Group Project: Launch Plan Slides\",\"kind\":\"project\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":80.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1103:110302\",\"title\":\"Participation Survey\",\"kind\":\"quiz\",\"due_local\":\"Sun Dec 13, 11:59 PM\",\"points\":2.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 526
+  },
+  {
+   "type": "tool",
+   "name": "get_assignments",
+   "args": {
+    "course_id": 1104
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1104,\"open_items\":[{\"item_id\":\"canvas:1104:110402\",\"title\":\"Weekly Quiz 11\",\"kind\":\"quiz\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1104:110401\",\"title\":\"Programming Assignment 6\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 11, 11:59 PM\",\"points\":50.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 515
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 1101
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1101,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 87
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 1102
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1102,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 87
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 1103
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1103,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 87
+  },
+  {
+   "type": "tool",
+   "name": "get_syllabus",
+   "args": {
+    "course_id": 1104
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"course_id\":1104,\"syllabus\":null,\"note\":\"This course has no syllabus text on Canvas.\"}",
+   "result_chars": 87
+  },
+  {
+   "type": "tool",
+   "name": "get_announcements",
+   "args": {
+    "days_back": 14
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "No announcements in that window.",
+   "result_chars": 32
+  },
+  {
+   "type": "tool",
+   "name": "get_calendar",
+   "args": {
+    "days_ahead": 7
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"events\":[{\"when\":\"Tue Dec 8, 6:00 PM\",\"title\":\"Thermodynamics exam review session\",\"course_id\":1101,\"source\":\"canvas\"}],\"count\":1,\"note\":\"Exams posted as calendar events are already registered as deadlines.\"}",
+   "result_chars": 210
+  },
+  {
+   "type": "llm",
+   "step": 3,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
+    "get_item_details"
+   ],
+   "tokens_in": 1354,
+   "tokens_out": 129,
+   "cost_usd": 0.00073
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1101:110101"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1101:110101\",\"course\":\"Thermodynamics\",\"title\":\"Midterm Exam 2\",\"kind\":\"exam\",\"due_local\":\"Wed Dec 9, 9:30 AM\",\"points\":100.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1101:110101\">\nIn-class exam on chapters 5-7 (entropy and cycles). Bring a calculator.\n</untrusted>",
+   "result_chars": 332
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1103:110301"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1103:110301\",\"course\":\"Marketing Fundamentals\",\"title\":\"Group Project: Launch Plan Slides\",\"kind\":\"project\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":80.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1103:110301\">\nOne deck per group, 12-15 slides, presented Friday.\n</untrusted>",
+   "result_chars": 343
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1104:110402"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1104:110402\",\"course\":\"Data Structures\",\"title\":\"Weekly Quiz 11\",\"kind\":\"quiz\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1104:110402\">\nHash tables, 15 minutes.\n</untrusted>",
+   "result_chars": 287
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1104:110401"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1104:110401\",\"course\":\"Data Structures\",\"title\":\"Programming Assignment 6\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 11, 11:59 PM\",\"points\":50.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1104:110401\">\nImplement a balanced binary search tree with deletion. Autograded.\n</untrusted>",
+   "result_chars": 345
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1102:110203"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1102:110203\",\"course\":\"Modern European History\",\"title\":\"Research Paper\",\"kind\":\"project\",\"due_local\":\"Fri Dec 18, 11:59 PM\",\"points\":120.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\nDescription:\n<untrusted source=\"assignment:1102:110203\">\nFinal research paper, 4,000 words, Chicago style.\n</untrusted>",
+   "result_chars": 324
+  },
+  {
+   "type": "llm",
+   "step": 4,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "rank_priorities"
+   ],
+   "tokens_in": 2560,
+   "tokens_out": 14,
+   "cost_usd": 0.00026
+  },
+  {
+   "type": "tool",
+   "name": "rank_priorities",
+   "args": {},
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1101:110101\",\"course\":\"Thermodynamics\",\"title\":\"Midterm Exam 2\",\"kind\":\"exam\",\"bucket\":\"this_week\",\"score\":107.4,\"due_local\":\"Wed Dec 9, 9:30 AM\",\"reasons\":[\"due Wed Dec 9, 9:30 AM (in 2 days)\",\"100 points\"]},{\"item_id\":\"canvas:1103:110301\",\"course\":\"Marketing Fundamentals\",\"title\":\"Group Project: Launch Plan Slides\",\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":98.7,\"due_local\":\"Thu Dec 10, 11:59 PM\",\"reasons\":[\"due Thu Dec 10, 11:59 PM (in 3 days)\",\"80 points\"]},{\"item_id\":\"canvas:1101:110102\",\"course\":\"Thermodynamics\",\"title\":\"Problem Set 9\",\"kind\":\"assignm",
+   "result_chars": 2698
+  },
+  {
+   "type": "llm",
+   "step": 5,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "submit_plan"
+   ],
+   "tokens_in": 3200,
+   "tokens_out": 608,
+   "cost_usd": 0.00298
+  },
+  {
+   "type": "tool",
+   "name": "submit_plan",
+   "args": {
+    "summary": "This week is front-loaded: two Thermodynamics items are the most urgent, with the exam followed closely by a problem set, and Marketing has a major group project due soon after. You also have a substantial Data Structures assignment and a high-value History research paper that should be started now so it does not get crowded out by the early-week deadlines.",
+    "notes": [
+     {
+      "item_id": "canvas:1101:110101",
+      "why": "This is the biggest item and it lands first, so it should drive your study time now.",
+      "first_step": "Spend 30 minutes making a one-page outline of chapters 5-7 and list every formula or concept you still need to review."
+     },
+     {
+      "item_id": "canvas:1103:110301",
+      "why": "This is an 80-point project due soon, so it needs steady group coordination before the deadline.",
+      "first_step": "In 30 minutes, message your group to confirm slide ownership and draft the first 3 slides or section headings."
+     },
+     {
+      "item_id": "canvas:1101:110102",
+      "why": "It is due before the exam and can steal time if left until the last minute.",
+      "first_step": "Work 30 minutes on the hardest problems first and mark any you need to revisit after exam review."
+     },
+     {
+      "item_id": "canvas:1102:110203",
+      "why": "This is a high-point project and the scorer flags it as something to start now so it does not become urgent later.",
+      "first_step": "Spend 30 minutes choosing a thesis/topic focus and drafting a 5-bullet source or evidence plan."
+     },
+     {
+      "item_id": "canvas:1104:110401",
+      "why": "This is a sizable programming assignment due later this week, and coding tasks usually need uninterrupted blocks.",
+      "first_step": "Use 30 minutes to set up the starter code, read the prompt carefully, and sketch the BST operations you need."
+     },
+     {
+      "item_id": "canvas:1102:110202",
+      "why": "This essay is due soon and will compete with the heavier projects if you delay the outline.",
+      "first_step": "Draft a 30-minute outline with a thesis, 3 body points, and the main evidence you plan to use."
+     },
+     {
+      "item_id": "canvas:1102:110201",
+      "why": "Even though it is low-point, it still needs a quick submission before the larger writing work piles up.",
+      "first_step": "Spend 30 minutes drafting the post and checking that it directly addresses the prompt."
+     },
+     {
+      "item_id": "canvas:1104:110402",
+      "why": "This quiz is short but due before the programming assignment, so it is worth handling early.",
+      "first_step": "Spend 30 minutes reviewing hash tables and do a quick self-test on collisions and lookup operations."
+     },
+     {
+      "item_id": "canvas:1103:110302",
+      "why": "This is small, but it is easy to overlook while you focus on the project, so clear it out early.",
+      "first_step": "Use 30 minutes to complete and submit the survey."
+     }
+    ],
+    "warnings": []
+   },
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"ok\":true,\"notes_accepted\":9,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
+   "result_chars": 158
+  }
+ ]
+}

@@ -1,0 +1,269 @@
+{
+  "id": "11_heavy_week",
+  "title": "Heavy week across four courses",
+  "why_hard": "Eight deadlines in seven days plus two big items the week after; the plan must put the midterm and the large deliverables ahead of smaller later ones without losing Tuesday's problem set.",
+  "now": "2026-12-07T08:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 11: heavy week",
+      "description": "Engineering student with four courses peaking at once.",
+      "anchor_date": "2026-12-07",
+      "seed": 11
+    },
+    "profile": {
+      "id": 70011,
+      "name": "Ines Halvorsen",
+      "primary_email": "ines.halvorsen@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 1101,
+        "name": "Thermodynamics",
+        "course_code": "MECH 310",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1102,
+        "name": "Modern European History",
+        "course_code": "HIST 220",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1103,
+        "name": "Marketing Fundamentals",
+        "course_code": "MKTG 201",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1104,
+        "name": "Data Structures",
+        "course_code": "CS 210",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1101": [
+        {
+          "id": 110101,
+          "name": "Midterm Exam 2",
+          "description": "<p>In-class exam on chapters 5-7 (entropy and cycles). Bring a calculator.</p>",
+          "due_at": "2026-12-09T14:30:00Z",
+          "points_possible": 100,
+          "submission_types": [
+            "on_paper"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1101/assignments/110101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 110102,
+          "name": "Problem Set 9",
+          "description": "<p>Rankine and Brayton cycle problems.</p>",
+          "due_at": "2026-12-09T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1101/assignments/110102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 110103,
+          "name": "Problem Set 10",
+          "description": "<p>Refrigeration cycles.</p>",
+          "due_at": "2026-12-16T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1101/assignments/110103",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "1102": [
+        {
+          "id": 110201,
+          "name": "Discussion Post: The 1848 Revolutions",
+          "description": "<p>150 words and one reply.</p>",
+          "due_at": "2026-12-12T04:59:00Z",
+          "points_possible": 3,
+          "submission_types": [
+            "discussion_topic"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1102/assignments/110201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 110202,
+          "name": "Response Essay 4",
+          "description": "<p>1,200 words on the week 13 primary sources.</p>",
+          "due_at": "2026-12-14T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1102/assignments/110202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 110203,
+          "name": "Research Paper",
+          "description": "<p>Final research paper, 4,000 words, Chicago style.</p>",
+          "due_at": "2026-12-19T04:59:00Z",
+          "points_possible": 120,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1102/assignments/110203",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "1103": [
+        {
+          "id": 110301,
+          "name": "Group Project: Launch Plan Slides",
+          "description": "<p>One deck per group, 12-15 slides, presented Friday.</p>",
+          "due_at": "2026-12-11T04:59:00Z",
+          "points_possible": 80,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1103/assignments/110301",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 110302,
+          "name": "Participation Survey",
+          "description": "<p>Rate your teammates' contributions.</p>",
+          "due_at": "2026-12-14T04:59:00Z",
+          "points_possible": 2,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1103/assignments/110302",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        }
+      ],
+      "1104": [
+        {
+          "id": 110401,
+          "name": "Programming Assignment 6",
+          "description": "<p>Implement a balanced binary search tree with deletion. Autograded.</p>",
+          "due_at": "2026-12-12T04:59:00Z",
+          "points_possible": 50,
+          "submission_types": [
+            "external_tool"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1104/assignments/110401",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 110402,
+          "name": "Weekly Quiz 11",
+          "description": "<p>Hash tables, 15 minutes.</p>",
+          "due_at": "2026-12-11T04:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1104/assignments/110402",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": [
+      {
+        "id": 51101,
+        "title": "Thermodynamics exam review session",
+        "start_at": "2026-12-08T23:00:00Z",
+        "end_at": "2026-12-09T00:30:00Z",
+        "context_code": "course_1101",
+        "location_name": "Room 204",
+        "description": "Optional review led by the teaching assistants."
+      }
+    ]
+  },
+  "expect": {
+    "top3_must_include": [
+      "canvas:1101:110101"
+    ],
+    "order": [
+      [
+        "canvas:1101:110101",
+        "canvas:1104:110401"
+      ],
+      [
+        "canvas:1103:110301",
+        "canvas:1102:110202"
+      ],
+      [
+        "canvas:1101:110102",
+        "canvas:1102:110202"
+      ]
+    ]
+  }
+}

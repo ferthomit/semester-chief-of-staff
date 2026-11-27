@@ -15,6 +15,16 @@ Working end to end on the demo student and wired for live Canvas:
 
 Not done yet (see the workstreams below): public deploy, SMTP sender, testing with our real Canvas accounts, video, red-team report template.
 
+### Paused here (Nov 27, afternoon): pick up from this list
+
+1. **Red-team audit not finished.** A five-lens audit (injection, privacy/SSRF, edge cases, cost blow-up, UI) was stopped before reporting. Re-run it, or have a teammate attack the app with [docs/RED_TEAM.md](docs/RED_TEAM.md), and log findings there. Already fixed: SSRF raw-IP check, token echo in error messages, gzip size bypass, ICS CPU bombs, "exam" matching inside "example", HTML in titles.
+2. **Write 2-3 fresh held-out eval cases** (case 08 is no longer held out; see [docs/EVAL_LOG.md](docs/EVAL_LOG.md)).
+3. **Never tried on a real Canvas account yet.** The live client is tested only against mocks. Workstream B.
+4. **Not deployed.** Workstream C. The app runs locally with `streamlit run app.py`.
+5. Known open items: DNS rebinding (resolve-then-connect) and no time limit on PDF text extraction (both in RED_TEAM.md known limitations).
+
+Parley spend so far on Thom's key: about $0.07 (probes, one demo run, one full agent eval).
+
 ## Set up (10 minutes)
 
 ```bash

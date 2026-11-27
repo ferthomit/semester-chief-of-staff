@@ -31,6 +31,8 @@ Then press **Make my plan** and read the **Trace** tab (every model call and too
 - Syllabus dates without a year get the year closest to today; a syllabus from a previous year can produce wrong dates (the plan says the deadline came from the syllabus and shows the quote).
 - Kind guessing is keyword-based ("Unit tests notebook" counts as an exam).
 - Canvas token paste is less convenient than OAuth; OAuth needs a developer key from MIT IS&T.
+- PDF syllabus text extraction (pypdf) has no CPU time limit; a hostile 8 MB PDF could slow one session.
+- The live Canvas client has only been tested against mocked responses, not a real account yet.
 
 ## Findings log
 
@@ -39,3 +41,7 @@ Then press **Make my plan** and read the **Trace** tab (every model call and too
 | Nov 27 | held-out eval 08 | 150-pt capstone due in 10 days missing from the plan | major work due within 14 days goes in "Start now" |
 | Nov 27 | our tests | "exam" matched inside "example" (also "read" in "ready", "lab" in "label") | word boundaries on all kind keywords |
 | Nov 27 | our tests | HTML tags in a title were stripped (title silently changed) | titles kept literal, escaped at display |
+| Nov 27 | module review | netguard raw-IP check never fired (exception caught by its own except); malformed port raised the wrong error | fixed, plus legacy decimal/hex IP forms and strict host names |
+| Nov 27 | module review | a token pasted in the Canvas URL box was echoed in the error; httpx exception kept the auth header in `__context__` | generic error, exception chain cleared |
+| Nov 27 | module review | gzip-compressed bodies bypassed the 8 MB / 2 MB caps; nested or dense RRULEs in an ICS file burned CPU | caps on raw bytes; event budget counts nested and in-window events |
+| Nov 27 | module review | "Northbridge" (fictional school) is also a real case name in a course | renamed to Quillfield |

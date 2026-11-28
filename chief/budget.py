@@ -2,13 +2,17 @@
 
 - RunLimits: per agent run (LLM calls, tool calls, dollars, seconds).
 - Ledger: a small JSON file shared by all sessions of one server. It holds spend on the
-  app's shared key (daily and total caps), run counts for rate limits, and email sends.
+  app's shared key (daily and total caps), in-flight reservations (a run reserves its
+  per-run cap before it starts, so concurrent runs cannot overshoot the caps), run counts
+  for rate limits, and email sends (keyed by a salted hash, never by address).
   On Streamlit Community Cloud the disk resets when the app restarts, so the ledger is a
   speed bump, not a vault; Parley's own monthly credit limit is the hard backstop.
 """
 from __future__ import annotations
 
 import fcntl
+import hashlib
+import hmac
 import json
 import os
 import time
@@ -17,6 +21,16 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
+
+
+# Key for hashing client identifiers (e.g. the visitor's IP) into rate-limit bucket names.
+# Lives in this module (imported once per process), not in app.py (re-run on every click).
+_CLIENT_SALT = (os.environ.get("CLIENT_HASH_SALT") or "").encode("utf-8") or os.urandom(32)
+
+
+def client_key(raw: str) -> str:
+    """Salted hash of a client identifier: rate limits per visitor without storing the IP."""
+    return hmac.new(_CLIENT_SALT, str(raw).strip().lower().encode("utf-8"), hashlib.sha256).hexdigest()[:24]
 
 
 def env_float(name: str, default: float) -> float:
@@ -37,7 +51,7 @@ def env_int(name: str, default: int) -> int:
 class RunLimits:
     max_llm_calls: int = 14
     max_tool_calls: int = 45
-    max_cost_usd: float = 0.30
+    max_cost_usd: float = 0.25
     max_seconds: float = 150.0
 
 
@@ -81,15 +95,23 @@ class Ledger:
         with self._locked() as d:
             return float(d.get("spend_day", {}).get(self._today(), 0.0)), float(d.get("spend_total", 0.0))
 
-    def shared_allowed(self, daily_cap: float, total_cap: float) -> tuple[bool, str]:
+    def shared_allowed(self, daily_cap: float, total_cap: float, need: float = 0.0) -> tuple[bool, str]:
+        """True if today's and the total spend leave at least `need` dollars (pass the
+        per-run cap before starting a run; 0 just checks the caps are not reached)."""
         day, total = self.shared_spend()
-        if total >= total_cap:
+        if total >= total_cap or (need and total + need > total_cap + 1e-9):
             return False, f"The app's shared key has used its total budget (${total_cap:.2f}). Use your own key."
-        if day >= daily_cap:
+        if day >= daily_cap or (need and day + need > daily_cap + 1e-9):
             return False, f"The app's shared key has used today's budget (${daily_cap:.2f}). Use your own key or try tomorrow (UTC)."
         return True, ""
 
-    def add_shared_spend(self, usd: float) -> None:
+    def add_shared_spend(self, usd: float, run_id: str | None = None) -> None:
+        """Book spend (call it after every model call, not after the run). With `run_id`,
+        the same amount is taken off that run's reservation, so it is not counted twice."""
+        try:
+            usd = max(0.0, float(usd))
+        except (TypeError, ValueError):
+            return
         with self._locked() as d:
             sd = d.setdefault("spend_day", {})
             today = self._today()
@@ -97,8 +119,69 @@ class Ledger:
             for k in sorted(sd)[:-14]:
                 sd.pop(k, None)
             d["spend_total"] = round(float(d.get("spend_total", 0.0)) + usd, 6)
+            res = d.get("reserved")
+            if run_id and isinstance(res, dict) and run_id in res:
+                amount, started = res[run_id]
+                res[run_id] = [round(max(0.0, float(amount) - usd), 6), started]
+
+    # ---- reservations (concurrent runs) ----------------------------------------
+    RESERVATION_TTL_S = 900  # a run that died without releasing stops holding budget after this
+
+    def _live_reservations(self, d: dict, now: float) -> dict:
+        res = d.get("reserved")
+        res = res if isinstance(res, dict) else {}
+        live = {k: v for k, v in res.items()
+                if isinstance(v, list) and len(v) == 2 and now - float(v[1]) < self.RESERVATION_TTL_S}
+        d["reserved"] = live
+        return live
+
+    def reserve_shared(self, run_id: str, amount: float, daily_cap: float, total_cap: float) -> tuple[bool, str]:
+        """Reserve `amount` (the per-run cap) before a run starts. Refused unless today's and
+        the total spend, plus every other run's reservation, plus `amount` fit in the caps."""
+        now = time.time()
+        with self._locked() as d:
+            live = self._live_reservations(d, now)
+            held = sum(float(v[0]) for k, v in live.items() if k != run_id)
+            day = float(d.get("spend_day", {}).get(self._today(), 0.0))
+            total = float(d.get("spend_total", 0.0))
+            if total + held + amount > total_cap + 1e-9:
+                return False, (f"The app's shared key has used its total budget (${total_cap:.2f}), "
+                               "counting runs in progress. Use your own key.")
+            if day + held + amount > daily_cap + 1e-9:
+                return False, (f"The app's shared key has used today's budget (${daily_cap:.2f}), "
+                               "counting runs in progress. Use your own key or try tomorrow (UTC).")
+            live[run_id] = [round(float(amount), 6), now]
+            return True, ""
+
+    def release_shared(self, run_id: str) -> None:
+        with self._locked() as d:
+            self._live_reservations(d, time.time()).pop(run_id, None)
+
+    def reserved_total(self) -> float:
+        with self._locked() as d:
+            return round(sum(float(v[0]) for v in self._live_reservations(d, time.time()).values()), 6)
 
     # ---- rate limits ----------------------------------------------------------
+    def hit_all(self, buckets: list[tuple[str, int, int]]) -> str | None:
+        """Atomically check several (bucket, limit, window_s) limits and record one event in
+        each only if ALL pass. Returns None, or the name of the first bucket that is full
+        (and then records nothing, so a refused request uses up no other limit)."""
+        now = time.time()
+        with self._locked() as d:
+            rl = d.setdefault("rate", {})
+            fresh = {}
+            for bucket, limit, window_s in buckets:
+                events = [t for t in rl.get(bucket, []) if now - t < window_s]
+                if len(events) >= limit:
+                    return bucket
+                fresh[bucket] = events
+            for bucket, events in fresh.items():
+                events.append(now)
+                rl[bucket] = events[-500:]
+            for k in [k for k, v in rl.items() if not v or now - max(v) > 2 * 86400]:
+                rl.pop(k, None)
+            return None
+
     def hit(self, bucket: str, limit: int, window_s: int) -> bool:
         """Record one event in `bucket`; return False (and don't record) if the limit for
         the sliding window is already reached."""

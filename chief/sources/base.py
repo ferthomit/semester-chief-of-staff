@@ -69,12 +69,9 @@ class Source(Protocol):
 
 
 def _parse(ts: Optional[str]) -> Optional[datetime]:
-    if not ts:
-        return None
-    try:
-        return datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-    except ValueError:
-        return None
+    """Aware UTC (a value without an offset is taken as UTC, like Canvas), or None."""
+    from ..dates import parse_iso
+    return parse_iso(ts)
 
 
 class DemoSource:
@@ -88,15 +85,18 @@ class DemoSource:
         self.snap = copy.deepcopy(snapshot)
 
     def profile(self) -> dict[str, Any]:
-        return dict(self.snap.get("profile") or {})
+        p = self.snap.get("profile")
+        return dict(p) if isinstance(p, dict) else {}
 
     def courses(self) -> list[dict[str, Any]]:
-        return [c for c in (self.snap.get("courses") or []) if isinstance(c, dict) and "id" in c]
+        cs = self.snap.get("courses")
+        return [c for c in cs if isinstance(c, dict) and "id" in c] if isinstance(cs, list) else []
 
     def assignments(self, course_id: int) -> list[dict[str, Any]]:
-        a = self.snap.get("assignments") or {}
+        a = self.snap.get("assignments")
+        a = a if isinstance(a, dict) else {}
         rows = a.get(str(course_id)) or a.get(course_id) or []
-        return [r for r in rows if isinstance(r, dict)]
+        return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
     def syllabus(self, course_id: int) -> str:
         for c in self.courses():

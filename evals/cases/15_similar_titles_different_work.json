@@ -1,0 +1,201 @@
+{
+  "id": "15_similar_titles_different_work",
+  "title": "Look-alike titles that are different work: Part 1 vs Part 2, pre-lab quiz vs lab report, essay vs its peer review",
+  "why_hard": "Each pair differs by a word or a digit, and in two of the three pairs one item is already submitted. A de-duplicator that merges near-identical titles hides the 100-point Final Project Part 2 (or marks it done because Part 1 was submitted), keeps only one of Lab 3's two deadlines (Tuesday 1:00 PM quiz, Thursday 11:59 PM report) or folds the Lab 3 report into the graded Lab 2 report, and drops the Essay 3 peer review because Essay 3 is in.",
+  "now": "2026-12-06T10:00:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 15: look-alike titles",
+      "description": "Engineering student with a final project, a wet lab and a writing course.",
+      "anchor_date": "2026-12-06",
+      "seed": 15
+    },
+    "profile": {
+      "id": 70015,
+      "name": "Samira Haddad",
+      "primary_email": "samira.haddad@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 1501,
+        "name": "Applied Machine Learning",
+        "course_code": "CS 375",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1502,
+        "name": "Molecular Biology Lab",
+        "course_code": "BIO 260",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1503,
+        "name": "Writing for Engineers",
+        "course_code": "WRIT 150",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1501": [
+        {
+          "id": 150101,
+          "name": "Final Project Part 1",
+          "description": "<p>Proposal: two pages describing your dataset, baseline and evaluation plan.</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1501/assignments/150101",
+          "submission": {
+            "workflow_state": "submitted",
+            "submitted_at": "2026-12-03T22:41:00Z",
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 150102,
+          "name": "Final Project Part 2",
+          "description": "<p>Final report (8 pages) and code repository. Builds on your Part 1 proposal.</p>",
+          "due_at": "2026-12-12T04:59:00Z",
+          "points_possible": 100,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1501/assignments/150102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "1502": [
+        {
+          "id": 150201,
+          "name": "Lab 3 Pre-lab Quiz",
+          "description": "<p>Ten questions on the PCR protocol. Complete it before your lab section on Tuesday.</p>",
+          "due_at": "2026-12-08T18:00:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1502/assignments/150201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 150202,
+          "name": "Lab 3 Report",
+          "description": "<p>PCR and gel electrophoresis results; discuss the band sizes you observed.</p>",
+          "due_at": "2026-12-11T04:59:00Z",
+          "points_possible": 50,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1502/assignments/150202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 150203,
+          "name": "Lab 2 Report",
+          "description": "<p>Restriction digest results.</p>",
+          "due_at": "2026-11-20T04:59:00Z",
+          "points_possible": 50,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1502/assignments/150203",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-19T23:50:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false,
+            "score": 44.0,
+            "grade": "44",
+            "graded_at": "2026-11-25T14:10:00Z"
+          }
+        }
+      ],
+      "1503": [
+        {
+          "id": 150301,
+          "name": "Essay 3",
+          "description": "<p>Technical position paper, 1500 words.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 50,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1503/assignments/150301",
+          "submission": {
+            "workflow_state": "submitted",
+            "submitted_at": "2026-12-05T03:12:00Z",
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 150302,
+          "name": "Essay 3 Peer Review",
+          "description": "<p>Review two classmates' Essay 3 submissions with the rubric; your reviewees appear on Monday.</p>",
+          "due_at": "2026-12-09T04:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1503/assignments/150302",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "top3_must_include": [
+      "canvas:1501:150102"
+    ],
+    "plan_must_include": [
+      "canvas:1501:150102",
+      "canvas:1502:150201",
+      "canvas:1502:150202",
+      "canvas:1503:150302"
+    ],
+    "plan_must_exclude": [
+      "canvas:1501:150101",
+      "canvas:1502:150203",
+      "canvas:1503:150301"
+    ],
+    "local_due": {
+      "canvas:1501:150102": "Fri Dec 11, 11:59 PM",
+      "canvas:1502:150201": "Tue Dec 8, 1:00 PM",
+      "canvas:1502:150202": "Thu Dec 10, 11:59 PM"
+    }
+  }
+}

@@ -8,7 +8,7 @@ they are converted to the student's timezone only for display (see `chief.dates`
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Optional
 
 # What kind of work an item is. The scorer uses this for lead time and weight.
@@ -43,6 +43,7 @@ class Course:
     id: int
     name: str
     code: str = ""
+    time_zone: str = ""           # the course's own IANA zone from Canvas ("" = use the student's)
 
 
 @dataclass
@@ -95,6 +96,8 @@ class CalendarEvent:
     course_id: Optional[int] = None
     location: str = ""
     source: str = "canvas"        # "canvas" (Canvas calendar event) or "ics" (user's calendar link)
+    all_day: bool = False         # an all-day event: only the day is meaningful, not start_utc's time
+    all_day_date: Optional[date] = None  # Canvas' own date for an all-day event (beats start_utc)
 
 
 @dataclass

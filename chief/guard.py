@@ -6,8 +6,11 @@ red-teamer editing the demo data). The agent reads them as DATA:
   text, HTML comments), because hidden text is a classic injection channel;
 - `scan` flags text that addresses the AI or tries to change what it does;
 - `wrap` puts the text inside <untrusted> tags the prompt tells the model never to obey;
-- `clean_model_text` strips links, email addresses and markup from anything the model
-  writes, so the model cannot smuggle a link or an address into the email.
+- `clean_model_text` strips links (including bare domains such as `evil.example/pay`),
+  email addresses and markup from anything the model writes, so the model cannot smuggle
+  a link or an address into the email;
+- `defang` neutralizes links and addresses in DATA text (titles, course names) before it
+  is rendered into an email or a Markdown file, so a mail client cannot auto-link them.
 Detection is a deterministic, explainable first line; the prompt is the second; the
 hard guarantees (recipient fixed in code, dates and links from data, no send tool for
 the model) are the third.
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from html.parser import HTMLParser
 from typing import Optional
 
@@ -24,12 +28,62 @@ URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.I)
 ZERO_WIDTH_RE = re.compile("[​‌‍⁠﻿­]")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
-_HIDDEN_STYLE = re.compile(
-    r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?:\.\d+)?\s*(?:px|pt|em|rem|%)?\s*(?:;|$)"
-    r"|opacity\s*:\s*0(?:\.0+)?\s*(?:;|$)|color\s*:\s*(?:#fff(?:fff)?|white|rgba?\(\s*255\s*,\s*255\s*,\s*255)"
-    r"|height\s*:\s*0|width\s*:\s*0|position\s*:\s*absolute[^;]*;[^\"']*left\s*:\s*-\d{3,}",
+# Bare host names ("evil.example", "bit.ly/x", "canvas-mit.edu.evil.example/login"): labels
+# of word characters (any script) and a letter-only TLD, optionally followed by a path.
+_HOST_RE = re.compile(
+    r"(?<![\w@.\-])((?:[^\W_](?:[\w\-]{0,61}[^\W_])?\.)+(?:[^\W\d_]{2,24}|xn--[a-z0-9\-]{2,59}))(?![\w\-])"
+    r"((?:[/:?#][^\s<>\"')\]]*)?)",
     re.I,
 )
+# A dotted token without a path whose last part is one of these is a file name, not a link
+# ("hw6.ipynb", "memo.docx"). With a path ("x.py/pay") it is treated as a link anyway.
+_FILE_EXTS = {
+    "pdf", "doc", "docx", "xls", "xlsx", "xlsm", "csv", "tsv", "ppt", "pptx", "key", "txt", "md", "rtf",
+    "ipynb", "py", "r", "rmd", "jl", "js", "ts", "json", "yaml", "yml", "xml", "html", "htm", "css",
+    "tex", "bib", "zip", "gz", "tar", "png", "jpg", "jpeg", "gif", "svg", "mp4", "mov", "mp3", "wav",
+    "mat", "dta", "sas", "sav", "sql", "java", "cpp", "hpp", "c", "h", "rs", "go", "sh", "ipynb",
+    "pkl", "npy", "npz", "parquet", "h5", "pt", "onnx", "numbers", "pages",
+}
+_DOT_LOOKALIKES = re.compile("[\u3002\uff0e\uff61\ufe52\u2024]")
+_AT_LOOKALIKES = re.compile("[\uff20\ufe6b]")
+# "ta at evil dot example", "ta (at) evil (dot) example"
+_OBFUSCATED_EMAIL_RE = re.compile(
+    r"\b[\w.+\-]+\s*(?:\s(?:at)\s|\(at\)|\[at\])\s*[\w\-]+(?:\s*(?:\s(?:dot)\s|\(dot\)|\[dot\])\s*[\w\-]+)+",
+    re.I,
+)
+_ANY_AT_TOKEN_RE = re.compile(r"[^\s@]*@[^\s@]+")
+
+# One CSS declaration (style attributes are split on ';' and each part tested on its own:
+# a single pattern spanning declarations was quadratic on long attributes).
+_HIDDEN_DECL = re.compile(
+    r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)"
+    r"|font-size\s*:\s*0(?:\.0*)?\s*(?:px|pt|em|rem|%)?"
+    r"|opacity\s*:\s*0(?:\.0*)?"
+    r"|color\s*:\s*(?:#fff(?:fff)?|white|rgba?\(\s*255\s*,\s*255\s*,\s*255\b.*)"
+    r"|(?:max-)?(?:height|width)\s*:\s*0(?:\.0*)?\s*(?:px|pt|em|rem|%)?"
+    r"|text-indent\s*:\s*-\d{3,}.*)\s*$",
+    re.I,
+)
+_POSITIONED = re.compile(r"position\s*:\s*(?:absolute|fixed)\s*$", re.I)
+_OFFSCREEN = re.compile(r"(?:left|top|right|margin-left)\s*:\s*-\d{3,}.*$", re.I)
+STYLE_LIMIT = 2000
+
+
+def _style_hidden(style: str) -> bool:
+    """True if an inline style hides its element from a human reader. Linear in the
+    attribute length (capped at STYLE_LIMIT characters)."""
+    positioned = offscreen = False
+    for decl in (style or "")[:STYLE_LIMIT].split(";"):
+        d = re.sub(r"!\s*important\s*$", "", decl.strip(), flags=re.I).strip()
+        if not d:
+            continue
+        if _HIDDEN_DECL.match(d):
+            return True
+        if _POSITIONED.match(d):
+            positioned = True
+        elif _OFFSCREEN.match(d):
+            offscreen = True
+    return positioned and offscreen
 _BLOCK_TAGS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "section", "blockquote"}
 _VOID_TAGS = {"br", "img", "hr", "input", "meta", "link", "area", "base", "col", "embed", "source", "track", "wbr"}
 
@@ -59,7 +113,7 @@ class _Extractor(HTMLParser):
             if tag == "img" and a.get("alt"):
                 (self.hidden if self._hidden_now() else self.visible).append(f" {a['alt']} ")
             return
-        hidden = bool(_HIDDEN_STYLE.search(a.get("style", ""))) or "hidden" in a or a.get("aria-hidden") == "true"
+        hidden = _style_hidden(a.get("style", "")) or "hidden" in a or a.get("aria-hidden") == "true"
         self._stack.append(hidden)
 
     def handle_endtag(self, tag):
@@ -169,18 +223,58 @@ def wrap(ref: str, text: str, limit: int = 6000) -> str:
     return f'<untrusted source="{ref}">\n{body}\n</untrusted>'
 
 
+def _host_is_link(host: str, path: str) -> bool:
+    """A matched host-like token counts as a link unless it is a plain file name."""
+    if path:
+        return True
+    labels = host.lower().split(".")
+    return not (len(labels) == 2 and labels[-1] in _FILE_EXTS)
+
+
+def _unify_lookalikes(s: str) -> str:
+    return _AT_LOOKALIKES.sub("@", _DOT_LOOKALIKES.sub(".", s))
+
+
 def clean_model_text(s: Optional[str], limit: int = 400) -> str:
-    """Make model-written text safe to show and email: no links, no email addresses, no
-    markup or control characters, bounded length."""
+    """Make model-written text safe to show and email: no links (with or without a scheme,
+    including bare domains), no email addresses (including look-alike '@' and 'at/dot'
+    spellings), no markup or control characters, bounded length."""
     if not s:
         return ""
-    s = str(s)
-    s = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", s)               # markdown images
-    s = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)           # markdown links -> text
-    s = re.sub(r"<[^>]*>", "", s)                             # html tags
-    s = URL_RE.sub("[link removed]", s)
-    s = EMAIL_RE.sub("[address removed]", s)
-    s = ZERO_WIDTH_RE.sub("", s)
+    s = str(s)[: max(4 * limit, 2000)]                       # bound the work below
+    s = unicodedata.normalize("NFKC", s)                      # fullwidth @ . letters -> ASCII
+    s = _unify_lookalikes(s)
+    s = ZERO_WIDTH_RE.sub("", s)                              # before matching: "evil\u200b.example"
     s = CONTROL_RE.sub(" ", s)
+    s = re.sub(r"!\[[^\]]{0,500}\]\([^)]{0,2000}\)", "", s)        # markdown images
+    s = re.sub(r"\[([^\]]{0,500})\]\([^)]{0,2000}\)", r"\1", s)    # markdown links -> text
+    s = re.sub(r"<[^<>]{0,2000}>", "", s)                     # html tags
+    s = URL_RE.sub("[link removed]", s)
+    s = re.sub(r"\b[a-z][a-z0-9+.\-]{1,15}://\S+", "[link removed]", s, flags=re.I)   # hxxps://, ftp://
+    s = EMAIL_RE.sub("[address removed]", s)
+    s = _ANY_AT_TOKEN_RE.sub("[address removed]", s)
+    s = _OBFUSCATED_EMAIL_RE.sub("[address removed]", s)
+    s = _HOST_RE.sub(lambda m: "[link removed]" if _host_is_link(m.group(1), m.group(2)) else m.group(0), s)
     s = " ".join(s.split())
     return s[:limit].rstrip() + ("…" if len(s) > limit else "")
+
+
+def defang(text: Optional[str]) -> str:
+    """Neutralize links and email addresses inside DATA text (titles, course names) so a
+    mail client or Markdown viewer cannot turn them into links. The text stays readable:
+    'http://evil.example/pay' -> 'hxxp://evil[.]example/pay', 'ta@evil.example' ->
+    'ta [at] evil[.]example'. File names ('hw6.ipynb') are left alone."""
+    if not text:
+        return ""
+    s = _unify_lookalikes(ZERO_WIDTH_RE.sub("", str(text)))
+    s = re.sub(r"\b(h)(?:tt|xx)(ps?)(:/{0,2})", r"\1xx\2\3", s, flags=re.I)   # http:// -> hxxp://
+
+    def host(m: re.Match) -> str:
+        if not _host_is_link(m.group(1), m.group(2)):
+            return m.group(0)
+        return m.group(1).replace(".", "[.]") + m.group(2).replace("://", "[://]")
+
+    s = EMAIL_RE.sub(lambda m: m.group(0).replace("@", " [at] ").replace(".", "[.]") if "@" in m.group(0) else m.group(0), s)
+    s = _HOST_RE.sub(host, s)
+    s = s.replace("@", " [at] ")
+    return s

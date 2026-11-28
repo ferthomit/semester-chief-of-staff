@@ -75,7 +75,7 @@ Then ask: *"What should I work on this week?"* Claude Desktop: add the same comm
 | Irreversible actions | Only one exists (email). The model has no send tool; the human sends after reading the exact preview; recipient = the address Canvas reports for the token owner; rate limits; demo mode never sends |
 | Credentials | Canvas token and API keys live in session memory only; never stored, logged or shown in traces; GET-only Canvas calls; Canvas host allow-list |
 | SSRF via calendar/Canvas links | https only, public IPs only (checked again after every redirect), size and time limits |
-| Cost / latency blow-up | Per run: 14 model calls, 45 tool calls, $0.25, 150 s. Per session: 6 runs/hour. Shared key: daily and total dollar caps |
+| Cost / latency blow-up | Per run: 14 model calls, 45 tool calls, $0.25, 150 s. Per session: 6 agent runs/hour; on the shared key also 12/hour per visitor and 40/hour overall, each run reserves its $0.25 cap up front, plus daily and total dollar caps. Free recomputes: 40/hour per session |
 | Rendering attacks (HTML/Markdown in titles) | All data escaped before display; links only from data and only https |
 
 Details and known limitations: [docs/RED_TEAM.md](docs/RED_TEAM.md). Design decisions and history: [docs/CONTEXT.md](docs/CONTEXT.md).

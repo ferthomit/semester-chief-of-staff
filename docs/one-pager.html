@@ -61,7 +61,7 @@
   <li><b>Practical value:</b> judges are students; they can try it on their own semester in 1 minute. Thom used a manual version all fall.</li>
   <li><b>Tools, not a wrapper:</b> Canvas API, syllabus PDF parsing, quote-verified date extraction, deterministic scorer, ICS fetch/expand/export, injection scanner, gated mailer, MCP. Tool trace shown live.</li>
   <li><b>Robustness:</b> demo injections are flagged and ignored; order, dates, links and recipient are set by code; code-only fallback.</li>
-  <li><b>Evals:</b> 12 held-out cases written blind to the scorer and prompt. Code-only layer: 11/12 on first run → 12/12 after one general fix. Agent layer: 12/12 for $0.049 total.</li>
+  <li><b>Evals:</b> 15 cases (1-12 written blind to the code). Code-only: 11/12 on first run → fixed; now 15/15. Agent: 15/15 for $0.06 total. A 5-lens red-team audit found 36 issues; all fixed or documented.</li>
 </ul>
 </div>
 <div>
@@ -70,7 +70,7 @@
   <li>Read-only Canvas (GET only, host allow-list). Token and API keys in session memory only; never stored, logged or traced.</li>
   <li>The model has no send tool. Email: exact preview, explicit Send, recipient = the address Canvas reports for the token owner; rate limits; demo never sends.</li>
   <li>Untrusted text wrapped and scanned, including CSS-hidden text; flagged in the plan, never obeyed.</li>
-  <li>Caps per run (14 model calls, 45 tool calls, $0.25, 150s), per session (6 runs/hour), shared key ($/day and total).</li>
+  <li>Caps per run (14 model calls, 45 tool calls, $0.25, 150s), per session and per visitor, shared key ($ reserved per run, per day, total).</li>
   <li>SSRF guard on calendar/Canvas links; all data escaped before display.</li>
 </ul>
 

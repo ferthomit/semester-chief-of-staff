@@ -36,6 +36,10 @@ BUCKET_LABEL = {
     "no_date": "Graded, no date in Canvas",
 }
 PLAN_BUCKETS = ("overdue", "today", "this_week", "start_now")
+PLAN_LIMIT = 12             # priorities shown, beyond the Canvas work that is always shown
+CANVAS_ALWAYS_BUCKETS = ("overdue", "today", "this_week")
+CANVAS_ALWAYS_MAX = 40      # sanity bound on "always shown" (a 5,000-assignment demo JSON)
+OTHER_ALWAYS_MAX = 3        # best-scored calendar exams / syllabus deadlines shown even when Canvas fills the plan
 MISSING_GIVE_UP_DAYS = 21   # missing work older than this is shown but not boosted
 MAJOR_LOOKAHEAD_DAYS = 14   # exams, projects and 50+ point items due within this window are 'start now'
 
@@ -128,6 +132,9 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
             reasons.append("time not given (syllabus): confirm in class or on Canvas")
         if it.source == "syllabus":
             reasons.append("found in the syllabus, not posted on Canvas as an assignment")
+        for f in it.flags:
+            if f.startswith("date_warning:"):
+                reasons.append(f"date check: {f.split(':', 1)[1]}")
         if "suspicious_text" in it.flags:
             reasons.append("its description contains instructions aimed at an AI (ignored)")
         out.append(Ranked(it, round(score, 1), bucket, start_by, reasons))
@@ -136,6 +143,45 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
     return out
 
 
-def plan_items(ranked: list[Ranked], limit: int = 12) -> list[Ranked]:
-    """The priorities shown in the plan: overdue / today / this week / start-now, by score."""
-    return [r for r in ranked if r.bucket in PLAN_BUCKETS][:limit]
+def plan_select(ranked: list[Ranked], limit: int = PLAN_LIMIT) -> tuple[list[Ranked], list[Ranked]]:
+    """Split the plan-bucket items (overdue / today / this week / start-now) into
+    (shown, hidden), both in score order.
+
+    Every Canvas assignment that is overdue, due today or due in the next 7 days is
+    always shown. The other slots (up to `limit` in total) go to the remaining Canvas
+    work first, then to calendar exams and syllabus lines, so items registered from a
+    syllabus can never push real Canvas work out of the plan.
+
+    On top of that, the best OTHER_ALWAYS_MAX calendar exams / syllabus deadlines are
+    always shown (even past `limit`), so a real exam is never hidden behind an optional
+    reading in a busy week. A flood of syllabus lines adds at most that many rows."""
+    cand = [r for r in ranked if r.bucket in PLAN_BUCKETS]
+    must = [r for r in cand if r.item.source == "canvas_assignment" and r.bucket in CANVAS_ALWAYS_BUCKETS]
+    must = must[:CANVAS_ALWAYS_MAX]
+    chosen = {id(r) for r in must}
+    room = max(0, limit - len(must))
+    source_rank = {"canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
+    rest = sorted((r for r in cand if id(r) not in chosen),
+                  key=lambda r: source_rank.get(r.item.source, 3))     # stable: keeps score order
+    chosen |= {id(r) for r in rest[:room]}
+    chosen |= {id(r) for r in [r for r in cand if r.item.source != "canvas_assignment"][:OTHER_ALWAYS_MAX]}
+    shown = [r for r in cand if id(r) in chosen]
+    hidden = [r for r in cand if id(r) not in chosen]
+    return shown, hidden
+
+
+def plan_split(ranked: list[Ranked], limit: int = PLAN_LIMIT) -> tuple[list[Ranked], int]:
+    """(shown, hidden_count): the priorities shown in the plan and how many more are due
+    or need starting but did not fit ("N more due this week")."""
+    shown, hidden = plan_select(ranked, limit)
+    return shown, len(hidden)
+
+
+def hidden_plan_items(ranked: list[Ranked], limit: int = PLAN_LIMIT) -> list[Ranked]:
+    """The plan-bucket items that did not fit (for 'N more due this week')."""
+    return plan_select(ranked, limit)[1]
+
+
+def plan_items(ranked: list[Ranked], limit: int = PLAN_LIMIT) -> list[Ranked]:
+    """The priorities shown in the plan (see plan_select), by score."""
+    return plan_select(ranked, limit)[0]

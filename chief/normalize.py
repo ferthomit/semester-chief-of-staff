@@ -5,13 +5,15 @@ the Deadlines tab, the MCP server and the evals.
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Iterable, Optional
+from zoneinfo import ZoneInfo
 
 from . import guard
-from .dates import parse_iso
+from .dates import DEFAULT_TZ, end_of_local_day, local_day, parse_iso
 from .models import Announcement, CalendarEvent, Course, Item
 
 ONLINE_TYPES = {"online_upload", "online_text_entry", "online_url", "online_quiz", "media_recording", "student_annotation"}
@@ -41,12 +43,22 @@ def guess_kind(title: str, submission_types: Iterable[str] = (), is_quiz: bool =
     return "assignment" if (points or 0) > 0 or (st & ONLINE_TYPES) else "other"
 
 
+def _submission_types(raw: dict[str, Any]) -> set[str]:
+    """Canvas gives a list of strings; anything else (a string, nested lists) is ignored."""
+    v = raw.get("submission_types")
+    return {t for t in v if isinstance(t, str)} if isinstance(v, list) else set()
+
+
 def _status(raw: dict[str, Any], due: Optional[datetime], now: datetime) -> str:
     sub = raw.get("submission") or {}
     if not isinstance(sub, dict):
         sub = {}
     if sub.get("excused"):
         return "excused"
+    # Canvas' missing-submission policy auto-grades unsubmitted work (workflow_state
+    # 'graded', score 0) but keeps missing=true: that is still missing work, not done.
+    if (sub.get("missing") or sub.get("late_policy_status") == "missing") and not sub.get("submitted_at"):
+        return "missing"
     state = str(sub.get("workflow_state") or "")
     if state == "graded" and (sub.get("submitted_at") or sub.get("score") is not None or sub.get("grade")):
         return "graded"
@@ -56,21 +68,36 @@ def _status(raw: dict[str, Any], due: Optional[datetime], now: datetime) -> str:
         return "graded"
     if sub.get("missing"):
         return "missing"
-    types = set(raw.get("submission_types") or [])
+    types = _submission_types(raw)
     if due and due < now and (types & ONLINE_TYPES) and not sub.get("submitted_at"):
         return "missing"
     return "open"
 
 
+def _valid_zone(name: Any) -> str:
+    """An IANA zone name we can load, or "" (then the student's zone is used)."""
+    name = str(name or "").strip()[:64]
+    if not name:
+        return ""
+    try:
+        ZoneInfo(name)
+    except Exception:
+        return ""
+    return name
+
+
 def course_map(courses: list[dict[str, Any]]) -> dict[int, Course]:
     out = {}
     for c in courses:
+        if not isinstance(c, dict):
+            continue
         try:
             cid = int(c["id"])
         except (KeyError, TypeError, ValueError):
             continue
         name = guard.plain(str(c.get("name") or ""), 200) or f"Course {cid}"
-        out[cid] = Course(id=cid, name=name, code=str(c.get("course_code") or "")[:60])
+        out[cid] = Course(id=cid, name=name, code=guard.plain(str(c.get("course_code") or ""), 60),
+                          time_zone=_valid_zone(c.get("time_zone")))
     return out
 
 
@@ -100,7 +127,7 @@ def assignment_item(raw: dict[str, Any], course: Course, now: datetime) -> Optio
         course_id=course.id,
         course_name=course.name,
         title=title,
-        kind=guess_kind(title, raw.get("submission_types") or [], bool(raw.get("is_quiz_assignment")), pts),
+        kind=guess_kind(title, _submission_types(raw), bool(raw.get("is_quiz_assignment")), pts),
         source="canvas_assignment",
         due_utc=due,
         time_known=True,
@@ -162,15 +189,31 @@ def calendar_event(raw: dict[str, Any], courses: dict[int, Course]) -> Optional[
         course_id=cid,
         location=guard.plain(str(raw.get("location_name") or ""), 200),
         source="canvas",
+        all_day=bool(raw.get("all_day")),
+        all_day_date=_iso_date(raw.get("all_day_date")) if raw.get("all_day") else None,
     )
 
 
-def event_item(ev: CalendarEvent, courses: dict[int, Course]) -> Optional[Item]:
+def _iso_date(v: Any) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(v).strip()[:10]) if v else None
+    except ValueError:
+        return None
+
+
+def event_item(ev: CalendarEvent, courses: dict[int, Course], tzname: Optional[str] = DEFAULT_TZ) -> Optional[Item]:
     """Canvas calendar events that are exams/presentations become deadlines too
-    (instructors often post the exam only as a calendar event). Review sessions don't."""
+    (instructors often post the exam only as a calendar event). Review sessions don't.
+    An all-day event only gives a day: due 23:59 local that day, time unknown (so it
+    does not show '12:00 AM' or drop out of the plan on the morning of the exam)."""
     if ev.course_id is None or not EXAM_EVENT_RE.search(ev.title) or re.search(r"\breview\b|\boffice hours?\b", ev.title, re.I):
         return None
     course = courses.get(ev.course_id)
+    due, time_known = ev.start_utc, True
+    if ev.all_day:
+        tz = (course.time_zone if course and course.time_zone else None) or tzname
+        day = ev.all_day_date or local_day(ev.start_utc, tz)
+        due, time_known = end_of_local_day(day, tz), False
     return Item(
         id=ev.id,
         course_id=ev.course_id,
@@ -178,8 +221,8 @@ def event_item(ev: CalendarEvent, courses: dict[int, Course]) -> Optional[Item]:
         title=ev.title,
         kind=guess_kind(ev.title),
         source="calendar_event",
-        due_utc=ev.start_utc,
-        time_known=True,
+        due_utc=due,
+        time_known=time_known,
         status="open",
         description=f"Calendar event{(' at ' + ev.location) if ev.location else ''}.",
     )
@@ -207,60 +250,154 @@ def _tokens(title: str) -> set[str]:
     joined = " ".join(words)
     m = re.search(r"\b(?:problemset|pset|ps|hw|homework|assignment)\s*#?\s*(\d+)", joined)
     if m:
-        out.add(f"#{m.group(1)}")
+        out.add(f"#{int(m.group(1))}")
     return out
 
 
+def _numbers(tokens: set[str]) -> set[str]:
+    return {t.lstrip("#") for t in tokens if t.isdigit() or t.startswith("#")}
+
+
+def _numbers_agree(ta: set[str], tb: set[str]) -> bool:
+    """Numbered items must have exactly the same numbers ("Problem Set 6 Part 1" is not
+    "Problem Set 6 Part 2"). An unnumbered title agrees with any."""
+    na, nb = _numbers(ta), _numbers(tb)
+    return not (na and nb) or na == nb
+
+
+def _norm_title(title: str) -> str:
+    return " ".join(title.casefold().split())
+
+
 def similar_titles(a: str, b: str) -> bool:
-    na, nb = " ".join(a.lower().split()), " ".join(b.lower().split())
-    if na == nb:
+    """Same work under two wordings (a syllabus line or calendar event vs the Canvas
+    assignment). Distinct Canvas assignments do NOT use this rule (see dedupe)."""
+    if _norm_title(a) == _norm_title(b):
         return True
     ta, tb = _tokens(a), _tokens(b)
     if not ta or not tb:
         return False
-    # Numbered items must agree on the number ("Problem Set 6" vs "Problem Set 7").
-    nums_a = {t for t in ta if t.isdigit() or t.startswith("#")}
-    nums_b = {t for t in tb if t.isdigit() or t.startswith("#")}
-    if nums_a and nums_b and not (nums_a & nums_b):
+    if not _numbers_agree(ta, tb):
         return False
     jac = len(ta & tb) / len(ta | tb)
     return jac >= 0.6 or (min(len(ta), len(tb)) >= 2 and (ta <= tb or tb <= ta))
 
 
+_EXAM_KW_RE = re.compile(r"\b(mid-?terms?|finals?|exams?|examinations?|quiz(?:zes)?)\b", re.I)
+EXAM_WINDOW_HOURS = 3.0
+
+
+def _exam_keywords(title: str) -> set[str]:
+    out = set()
+    for m in _EXAM_KW_RE.finditer(title):
+        w = m.group(1).lower().replace("-", "")
+        out.add("midterm" if w.startswith("mid") else "final" if w.startswith("final")
+                else "exam" if w.startswith("exam") else "quiz")
+    return out
+
+
+def same_exam(a: Item, b: Item) -> bool:
+    """'Midterm' (calendar event) and 'Midterm exam' (syllabus) at the same time are one
+    exam: same course, different sources, both exam/quiz, due within 3 hours, a shared
+    keyword (midterm/final/exam/quiz) and the same numbers."""
+    if a.course_id != b.course_id or a.source == b.source:
+        return False
+    if a.kind not in ("exam", "quiz") or b.kind not in ("exam", "quiz"):
+        return False
+    if not (a.due_utc and b.due_utc) or abs((a.due_utc - b.due_utc).total_seconds()) > EXAM_WINDOW_HOURS * 3600:
+        return False
+    ka, kb = _exam_keywords(a.title), _exam_keywords(b.title)
+    if not (ka & kb):
+        return False
+    sa, sb = ka - {"exam"}, kb - {"exam"}
+    if sa and sb and not (sa & sb):          # "Midterm exam" vs "Final exam"
+        return False
+    return _numbers_agree(_tokens(a.title), _tokens(b.title))
+
+
+def _same_work(kept: Item, it: Item) -> tuple[bool, bool]:
+    """(is a duplicate, exact copy). Two Canvas assignments with different ids are
+    different work unless their titles are identical (the same work posted twice)."""
+    if kept.source == "canvas_assignment" and it.source == "canvas_assignment":
+        exact = _norm_title(kept.title) == _norm_title(it.title)
+        return exact, exact
+    return (similar_titles(kept.title, it.title) or same_exam(kept, it)), False
+
+
 _SOURCE_RANK = {"canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
+UNDATED_COMPARE_CAP = 200     # undated items are compared with at most this many undated ones
+WINDOW_COMPARE_CAP = 400      # and dated items with at most this many neighbours in the window
+
+
+def _id_key(item_id: str) -> tuple:
+    """Natural sort for ids: 'canvas:1:9' before 'canvas:1:12'."""
+    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in item_id.split(":"))
 
 
 def dedupe(items: list[Item], window_hours: float = 36.0) -> list[Item]:
-    """Flag duplicates (same course, similar title, due within `window_hours`) with
-    'duplicate_of:<id>'. The kept copy is the most authoritative: a Canvas assignment
-    beats a calendar event beats a syllabus line; among equals, the one with points /
-    the lower id. Returns the same list (items mutated in place)."""
-    ordered = sorted(items, key=lambda i: (_SOURCE_RANK.get(i.source, 9), i.points is None, i.id))
+    """Flag duplicates with 'duplicate_of:<id>'. The kept copy is the most authoritative:
+    a Canvas assignment beats a calendar event beats a syllabus line; among equals, the one
+    with points / the lower id. Rules:
+    - two Canvas assignments: only identical titles (whitespace and case aside);
+    - otherwise: same course, due within `window_hours`, similar titles with the same
+      numbers, or the same exam (see same_exam);
+    - a 'done' status is copied from a dropped exact copy only.
+    Only items in the same course and time window are compared (sorted by due date), so
+    this stays fast on large courses. Returns the same list (items mutated in place)."""
+    ordered = sorted(items, key=lambda i: (_SOURCE_RANK.get(i.source, 9), i.points is None, _id_key(i.id)))
+    window = window_hours * 3600
+    dated: dict[int, list[tuple[float, int]]] = {}       # course -> sorted (timestamp, index into kept)
+    undated: dict[int, list[int]] = {}
+    exact_canvas: dict[tuple[int, str], list[int]] = {}  # (course, normalized title) -> kept indexes
     kept: list[Item] = []
     for it in ordered:
         if any(f.startswith("duplicate_of:") for f in it.flags):
             continue
-        dup_of = None
-        for k in kept:
-            if k.course_id != it.course_id:
-                continue
-            if k.due_utc and it.due_utc:
-                if abs((k.due_utc - it.due_utc).total_seconds()) > window_hours * 3600:
-                    continue
-            elif k.due_utc or it.due_utc:
-                continue
-            if similar_titles(k.title, it.title):
-                dup_of = k
-                break
+        dup_of, exact = None, False
+        if it.source == "canvas_assignment":
+            # Only another Canvas copy with the identical title can be a duplicate, and
+            # Canvas items are processed first: a dictionary lookup is enough.
+            for k_i in exact_canvas.get((it.course_id, _norm_title(it.title)), []):
+                k = kept[k_i]
+                if _in_window(k, it, window):
+                    dup_of, exact = k, True
+                    break
+        else:
+            if it.due_utc is None:
+                cands = undated.get(it.course_id, [])[:UNDATED_COMPARE_CAP]
+            else:
+                lst = dated.get(it.course_id, [])
+                ts = it.due_utc.timestamp()
+                lo = bisect.bisect_left(lst, (ts - window, -1))
+                hi = bisect.bisect_right(lst, (ts + window, len(kept) + 1))
+                cands = sorted((idx for _, idx in lst[lo:hi]))[:WINDOW_COMPARE_CAP]
+            for k_i in cands:       # kept order = authority order
+                k = kept[k_i]
+                is_dup, ex = _same_work(k, it)
+                if is_dup:
+                    dup_of, exact = k, ex
+                    break
         if dup_of:
             it.flags.append(f"duplicate_of:{dup_of.id}")
-            # If the dropped copy says "done", trust it for the kept one too
-            # (e.g. the same work posted twice and submitted under one of them).
-            if it.done and not dup_of.done:
+            # The same work posted twice and submitted under one of the copies: done.
+            if exact and it.done and not dup_of.done:
                 dup_of.status = it.status
+            continue
+        idx = len(kept)
+        kept.append(it)
+        if it.due_utc is None:
+            undated.setdefault(it.course_id, []).append(idx)
         else:
-            kept.append(it)
+            bisect.insort(dated.setdefault(it.course_id, []), (it.due_utc.timestamp(), idx))
+        if it.source == "canvas_assignment":
+            exact_canvas.setdefault((it.course_id, _norm_title(it.title)), []).append(idx)
     return items
+
+
+def _in_window(a: Item, b: Item, window_s: float) -> bool:
+    if a.due_utc and b.due_utc:
+        return abs((a.due_utc - b.due_utc).total_seconds()) <= window_s
+    return a.due_utc is None and b.due_utc is None
 
 
 def is_duplicate(item: Item) -> bool:

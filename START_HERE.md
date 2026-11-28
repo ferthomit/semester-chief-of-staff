@@ -11,19 +11,22 @@ Working end to end on the demo student and wired for live Canvas:
 - Agent loop with 9 tools, deterministic scorer, syllabus deadline extraction with code-verified quotes, injection flagging, caps and code-only fallback. One run: ~$0.015, ~20 s on gpt-5.4-mini.
 - Streamlit app: plan, all-deadlines table, editable demo data (red-team playground), trace, evals, `.ics` export, gated email (outbox in demo).
 - Live Canvas client (token paste), calendar link (ICS), MCP server.
-- 12 held-out eval cases, written blind to the scorer and prompt. Results on the **Evals** tab and in `evals/results/latest.json`.
+- 15 eval cases (1-12 written blind to the scorer and prompt; 13-15 added from the red-team findings). Code-only layer 15/15; agent layer 15/15 ($0.062 for all 15 on gpt-5.4-mini). Results on the **Evals** tab and in `evals/results/latest.json`.
+- Red-team audit done (Nov 27): 36 confirmed findings, fixed and re-checked (the per-visitor run limit only partly: see known limitations); summary in [docs/RED_TEAM.md](docs/RED_TEAM.md). 243 offline tests.
+- Video script with a timed shot list: [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md). Red-team report template for the team we attack: [docs/RED_TEAM_REPORT_TEMPLATE.md](docs/RED_TEAM_REPORT_TEMPLATE.md). Check your own Canvas from the terminal: `python scripts/live_check.py` (or `--demo`).
 
-Not done yet (see the workstreams below): public deploy, SMTP sender, testing with our real Canvas accounts, video, red-team report template.
+Not done yet: public deploy, SMTP sender, a test on a real Canvas account, the video.
 
-### Paused here (Nov 27, afternoon): pick up from this list
+### Pick up from here (working draft, Nov 27 night)
 
-1. **Red-team audit not finished.** A five-lens audit (injection, privacy/SSRF, edge cases, cost blow-up, UI) was stopped before reporting. Re-run it, or have a teammate attack the app with [docs/RED_TEAM.md](docs/RED_TEAM.md), and log findings there. Already fixed: SSRF raw-IP check, token echo in error messages, gzip size bypass, ICS CPU bombs, "exam" matching inside "example", HTML in titles.
-2. **Write 2-3 fresh held-out eval cases** (case 08 is no longer held out; see [docs/EVAL_LOG.md](docs/EVAL_LOG.md)).
-3. **Never tried on a real Canvas account yet.** The live client is tested only against mocks. Workstream B.
-4. **Not deployed.** Workstream C. The app runs locally with `streamlit run app.py`.
-5. Known open items: DNS rebinding (resolve-then-connect) and no time limit on PDF text extraction (both in RED_TEAM.md known limitations).
+1. **Deploy** (workstream C, ~10 min): share.streamlit.io → Create app → repo `ferthomit/semester-chief-of-staff`, branch `main`, file `app.py`, Python 3.12. With no secrets the app already works: demo student, free Quick plan, all-deadlines table, and the AI plan for anyone who pastes their own key. Optional secrets (template in `.streamlit/secrets.toml.example`): a shared Parley key with caps, SMTP for real email. After deploy, open the URL in a private window and run the Quick plan once.
+2. **Try it on a real Canvas account** (workstream B): `python scripts/live_check.py` first (asks for the token without echoing it), then the app. The live client is tested only against mocks. Use a token with a 1-week expiry and delete it afterwards.
+3. **Record the video** (workstream D) from [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md): demo student, pretend date 2026/11/30, record 9 AM-5 PM Eastern, rehearse once with the free Quick plan. Fill in the eval numbers below.
+4. **Evals for the video / report:** code-only 15/15, agent 15/15 ($0.062). For a truly held-out rate, have someone who hasn't read `chief/` write 2-3 new cases and run `python -m evals.run_evals --agent` (~$0.07).
+5. **Decide by Dec 1:** shared key or bring-your-own on the public URL; who owns the email sender account.
+6. Known open items (RED_TEAM.md, known limitations): DNS rebinding, no time limit on PDF text extraction, the per-visitor run limit relies on a forgeable header.
 
-Parley spend so far on Thom's key: about $0.07 (probes, one demo run, one full agent eval).
+Parley spend so far on Thom's key: under $0.30 (probes, demo runs, two full agent evals, a few red-team runs). Parley's usage page is exact.
 
 ## Set up (10 minutes)
 

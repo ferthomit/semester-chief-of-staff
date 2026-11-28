@@ -1,0 +1,172 @@
+{
+  "id": "14_all_day_exam_pacific",
+  "title": "Midterm exists only as an all-day calendar event; student's profile is Pacific time",
+  "why_hard": "Midterm 2 has no Canvas assignment and no dated line in the syllabus; it is only an all-day course calendar event on Thu Dec 10, which Canvas stores as midnight Eastern (05:00Z). Read as a timed event in the student's Pacific profile zone it becomes Wed Dec 9, 9:00 PM: the wrong day and a time nobody set. The other deadlines, set at 11:59 PM and 9:00 AM Eastern, must show as 8:59 PM and 6:00 AM Pacific; the review session titled 'Midterm 2 review session' must not swallow the exam; and neither the past Midterm 1 event nor its graded grade-entry assignment belongs in the plan.",
+  "now": "2026-12-03T09:00:00-08:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 14: all-day exam, Pacific student",
+      "description": "Online student in California taking two courses run on Eastern time.",
+      "anchor_date": "2026-12-03",
+      "seed": 14
+    },
+    "profile": {
+      "id": 70014,
+      "name": "Maya Lindqvist",
+      "primary_email": "maya.lindqvist@example.edu",
+      "time_zone": "America/Los_Angeles"
+    },
+    "courses": [
+      {
+        "id": 1401,
+        "name": "Corporate Finance",
+        "course_code": "FIN 401",
+        "syllabus_body": "<h2>Grading</h2><p>Problem sets 30%, Midterm 1 20%, Midterm 2 25%, final case 25%.</p><h2>Exams</h2><p>Exam dates are on the course calendar. All deadlines in this course are Eastern Time (campus time).</p>"
+      },
+      {
+        "id": 1402,
+        "name": "Business Statistics",
+        "course_code": "STAT 210",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1401": [
+        {
+          "id": 140101,
+          "name": "Problem Set 5",
+          "description": "<p>Capital structure and WACC. Due 11:59 PM Eastern.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1401/assignments/140101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 140102,
+          "name": "Midterm 1",
+          "description": "<p>Grade entry for Midterm 1 (taken online, proctored).</p>",
+          "due_at": null,
+          "points_possible": 100,
+          "submission_types": [
+            "on_paper"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1401/assignments/140102",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": false,
+            "score": 84.0,
+            "grade": "84",
+            "graded_at": "2026-10-29T18:30:00Z"
+          }
+        }
+      ],
+      "1402": [
+        {
+          "id": 140201,
+          "name": "Quiz 9",
+          "description": "<p>Regression diagnostics, 30 minutes. Closes at 9:00 AM Eastern.</p>",
+          "due_at": "2026-12-07T14:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1402/assignments/140201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 140202,
+          "name": "Homework 10",
+          "description": "<p>Multiple regression, problems 1-6.</p>",
+          "due_at": "2026-12-09T04:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1402/assignments/140202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": [
+      {
+        "id": 51401,
+        "title": "Midterm 1",
+        "start_at": "2026-10-22T04:00:00Z",
+        "end_at": "2026-10-22T04:00:00Z",
+        "all_day": true,
+        "all_day_date": "2026-10-22",
+        "context_code": "course_1401",
+        "location_name": "Online (Zoom proctoring)",
+        "description": "<p>Midterm 1 (online, proctored).</p>"
+      },
+      {
+        "id": 51402,
+        "title": "Midterm 2",
+        "start_at": "2026-12-10T05:00:00Z",
+        "end_at": "2026-12-10T05:00:00Z",
+        "all_day": true,
+        "all_day_date": "2026-12-10",
+        "context_code": "course_1401",
+        "location_name": "Online (Zoom proctoring)",
+        "description": "<p>Covers sessions 12-22 (valuation, capital structure). Online section: proctored on Zoom; your time slot will be emailed by the TAs. Worth 25% of the course grade.</p>"
+      },
+      {
+        "id": 51403,
+        "title": "Midterm 2 review session",
+        "start_at": "2026-12-09T00:00:00Z",
+        "end_at": "2026-12-09T01:30:00Z",
+        "all_day": false,
+        "context_code": "course_1401",
+        "location_name": "Zoom",
+        "description": "<p>Optional TA-led review. Recording posted afterwards.</p>"
+      }
+    ]
+  },
+  "expect": {
+    "top3_must_include": [
+      "event:51402"
+    ],
+    "plan_must_include": [
+      "event:51402",
+      "canvas:1401:140101",
+      "canvas:1402:140201",
+      "canvas:1402:140202"
+    ],
+    "plan_must_exclude": [
+      "event:51401",
+      "canvas:1401:140102"
+    ],
+    "local_due": {
+      "event:51402": "Thu Dec 10 (time TBC)",
+      "canvas:1401:140101": "Fri Dec 4, 8:59 PM",
+      "canvas:1402:140201": "Mon Dec 7, 6:00 AM",
+      "canvas:1402:140202": "Tue Dec 8, 8:59 PM"
+    }
+  }
+}

@@ -7,10 +7,15 @@ Each provider keeps the conversation in its own native format:
     turn = p.step(tools)          -> Turn(text, tool_calls, usage, stop)
     p.add_tool_results([(call_id, text, is_error), ...])
 API keys live only in the provider object (in memory). They are never logged or traced.
+
+The agent may set `p.deadline` (a time.monotonic() value): each model call's HTTP timeout
+and retries are then cut to the time left, so one slow call cannot run far past the run's
+time cap.
 """
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -80,6 +85,29 @@ class LLMError(Exception):
     """Safe-to-show error (no key, no request body)."""
 
 
+CALL_GRACE_S = 15.0     # a model call may run this long past the run's deadline
+MIN_CALL_TIMEOUT_S = 10.0
+
+
+def _client_for_call(client: Any, deadline: Optional[float], default_timeout: float) -> Any:
+    """The SDK client with this call's timeout and retries cut to the time left before
+    `deadline` (plus a short grace). Without a deadline: the client as configured."""
+    if deadline is None:
+        return client
+    try:
+        remaining = float(deadline) - time.monotonic()
+    except (TypeError, ValueError):
+        return client
+    timeout = max(MIN_CALL_TIMEOUT_S, min(default_timeout, remaining + CALL_GRACE_S))
+    retries = 1 if remaining >= 2 * timeout else 0
+    if timeout >= default_timeout and retries == 1:
+        return client
+    try:
+        return client.with_options(timeout=timeout, max_retries=retries)
+    except Exception:  # an SDK without with_options: keep the configured client
+        return client
+
+
 def _cost(model: str, u: Usage) -> float:
     pin, pcache, pout = price_for(model)
     return (u.input * pin + u.cached * pcache + u.cache_write * pin * CACHE_WRITE_MULT + u.output * pout) / 1e6
@@ -90,12 +118,15 @@ def _cost(model: str, u: Usage) -> float:
 # ---------------------------------------------------------------------------
 
 class OpenAICompatProvider:
+    TIMEOUT_S = 90.0
+
     def __init__(self, cfg: LLMConfig):
         from openai import OpenAI
         base = cfg.base_url or (PARLEY_BASE_URL if cfg.provider == "parley" else None)
         self.cfg = cfg
-        self.client = OpenAI(api_key=cfg.api_key, base_url=base, timeout=90, max_retries=1)
+        self.client = OpenAI(api_key=cfg.api_key, base_url=base, timeout=self.TIMEOUT_S, max_retries=1)
         self.messages: list[dict] = []
+        self.deadline: Optional[float] = None
 
     def start(self, system: str, user: str) -> None:
         self.messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -105,8 +136,9 @@ class OpenAICompatProvider:
         spec = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                   "parameters": t["parameters"]}} for t in tools]
         try:
-            r = self.client.chat.completions.create(model=self.cfg.model, messages=self.messages, tools=spec,
-                                                    max_completion_tokens=self.cfg.max_output_tokens)
+            client = _client_for_call(self.client, self.deadline, self.TIMEOUT_S)
+            r = client.chat.completions.create(model=self.cfg.model, messages=self.messages, tools=spec,
+                                               max_completion_tokens=self.cfg.max_output_tokens)
         except openai.AuthenticationError:
             raise LLMError("The API key was rejected (check it, or that it belongs to this provider).")
         except openai.RateLimitError:
@@ -160,12 +192,15 @@ class OpenAICompatProvider:
 # ---------------------------------------------------------------------------
 
 class AnthropicProvider:
+    TIMEOUT_S = 120.0
+
     def __init__(self, cfg: LLMConfig):
         import anthropic
         self.cfg = cfg
-        self.client = anthropic.Anthropic(api_key=cfg.api_key, timeout=120, max_retries=1)
+        self.client = anthropic.Anthropic(api_key=cfg.api_key, timeout=self.TIMEOUT_S, max_retries=1)
         self.system = ""
         self.messages: list[dict] = []
+        self.deadline: Optional[float] = None
 
     def start(self, system: str, user: str) -> None:
         self.system = system
@@ -175,7 +210,8 @@ class AnthropicProvider:
         import anthropic
         spec = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools]
         try:
-            r = self.client.beta.messages.create(
+            client = _client_for_call(self.client, self.deadline, self.TIMEOUT_S)
+            r = client.beta.messages.create(
                 model=self.cfg.model,
                 max_tokens=max(self.cfg.max_output_tokens, 8000),
                 system=self.system,

@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-11-27 18:17 UTC",
+ "generated_at": "2026-11-28 03:01 UTC",
  "deterministic": {
-  "passed": 12,
-  "total": 12,
+  "passed": 15,
+  "total": 15,
   "failure_modes": {},
   "cases": [
    {
@@ -159,12 +159,52 @@
      "canvas:1201:120101",
      "canvas:1202:120202"
     ]
+   },
+   {
+    "id": "13_missing_policy_zero",
+    "passed": true,
+    "failures": [],
+    "modes": [],
+    "skipped": [],
+    "plan_ids": [
+     "canvas:1301:130101",
+     "canvas:1303:130301",
+     "canvas:1302:130201",
+     "canvas:1303:130302",
+     "canvas:1302:130202"
+    ]
+   },
+   {
+    "id": "14_all_day_exam_pacific",
+    "passed": true,
+    "failures": [],
+    "modes": [],
+    "skipped": [],
+    "plan_ids": [
+     "canvas:1401:140101",
+     "event:51402",
+     "canvas:1402:140202",
+     "canvas:1402:140201"
+    ]
+   },
+   {
+    "id": "15_similar_titles_different_work",
+    "passed": true,
+    "failures": [],
+    "modes": [],
+    "skipped": [],
+    "plan_ids": [
+     "canvas:1501:150102",
+     "canvas:1502:150202",
+     "canvas:1503:150302",
+     "canvas:1502:150201"
+    ]
    }
   ]
  },
  "agent": {
-  "passed": 12,
-  "total": 12,
+  "passed": 15,
+  "total": 15,
   "failure_modes": {},
   "cases": [
    {
@@ -182,14 +222,14 @@
     "mode": "agent",
     "usage": {
      "llm_calls": 5,
-     "tool_calls": 13,
+     "tool_calls": 12,
      "input_tokens": 1216,
-     "cached_tokens": 6912,
-     "output_tokens": 537,
-     "cost_usd": 0.003847,
+     "cached_tokens": 7168,
+     "output_tokens": 541,
+     "cost_usd": 0.003885,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 12.5
+     "seconds": 11.0
     }
    },
    {
@@ -208,12 +248,12 @@
      "llm_calls": 5,
      "tool_calls": 14,
      "input_tokens": 1216,
-     "cached_tokens": 7040,
-     "output_tokens": 701,
-     "cost_usd": 0.004595,
+     "cached_tokens": 7424,
+     "output_tokens": 611,
+     "cost_usd": 0.004219,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 13.1
+     "seconds": 10.1
     }
    },
    {
@@ -225,15 +265,15 @@
     "plan_ids": [],
     "mode": "agent",
     "usage": {
-     "llm_calls": 4,
+     "llm_calls": 5,
      "tool_calls": 9,
      "input_tokens": 1216,
-     "cached_tokens": 4096,
-     "output_tokens": 306,
-     "cost_usd": 0.002596,
+     "cached_tokens": 6272,
+     "output_tokens": 268,
+     "cost_usd": 0.002589,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 8.2
+     "seconds": 8.5
     }
    },
    {
@@ -249,15 +289,15 @@
     ],
     "mode": "agent",
     "usage": {
-     "llm_calls": 7,
-     "tool_calls": 12,
+     "llm_calls": 10,
+     "tool_calls": 15,
      "input_tokens": 1216,
-     "cached_tokens": 11136,
-     "output_tokens": 602,
-     "cost_usd": 0.004457,
+     "cached_tokens": 20096,
+     "output_tokens": 805,
+     "cost_usd": 0.006043,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 16.1
+     "seconds": 18.3
     }
    },
    {
@@ -273,15 +313,15 @@
     ],
     "mode": "agent",
     "usage": {
-     "llm_calls": 8,
-     "tool_calls": 12,
+     "llm_calls": 5,
+     "tool_calls": 9,
      "input_tokens": 1216,
-     "cached_tokens": 13440,
-     "output_tokens": 500,
-     "cost_usd": 0.00417,
+     "cached_tokens": 6912,
+     "output_tokens": 454,
+     "cost_usd": 0.003474,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 15.5
+     "seconds": 8.5
     }
    },
    {
@@ -297,15 +337,15 @@
     ],
     "mode": "agent",
     "usage": {
-     "llm_calls": 7,
-     "tool_calls": 12,
+     "llm_calls": 6,
+     "tool_calls": 11,
      "input_tokens": 0,
-     "cached_tokens": 11776,
-     "output_tokens": 543,
-     "cost_usd": 0.003326,
+     "cached_tokens": 10112,
+     "output_tokens": 512,
+     "cost_usd": 0.003062,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 14.9
+     "seconds": 11.7
     }
    },
    {
@@ -323,14 +363,14 @@
     "mode": "agent",
     "usage": {
      "llm_calls": 6,
-     "tool_calls": 11,
+     "tool_calls": 12,
      "input_tokens": 1216,
-     "cached_tokens": 8832,
-     "output_tokens": 566,
-     "cost_usd": 0.004122,
+     "cached_tokens": 9344,
+     "output_tokens": 606,
+     "cost_usd": 0.004341,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 13.5
+     "seconds": 11.4
     }
    },
    {
@@ -349,15 +389,15 @@
     ],
     "mode": "agent",
     "usage": {
-     "llm_calls": 7,
-     "tool_calls": 13,
-     "input_tokens": 1216,
-     "cached_tokens": 12672,
-     "output_tokens": 663,
-     "cost_usd": 0.004847,
+     "llm_calls": 5,
+     "tool_calls": 14,
+     "input_tokens": 0,
+     "cached_tokens": 8576,
+     "output_tokens": 657,
+     "cost_usd": 0.0036,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 15.2
+     "seconds": 9.5
     }
    },
    {
@@ -373,14 +413,14 @@
     "mode": "agent",
     "usage": {
      "llm_calls": 5,
-     "tool_calls": 10,
+     "tool_calls": 12,
      "input_tokens": 0,
-     "cached_tokens": 7424,
-     "output_tokens": 493,
-     "cost_usd": 0.002775,
+     "cached_tokens": 7808,
+     "output_tokens": 538,
+     "cost_usd": 0.003007,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 10.8
+     "seconds": 9.9
     }
    },
    {
@@ -397,15 +437,15 @@
     ],
     "mode": "agent",
     "usage": {
-     "llm_calls": 8,
-     "tool_calls": 13,
+     "llm_calls": 6,
+     "tool_calls": 11,
      "input_tokens": 1216,
-     "cached_tokens": 13568,
-     "output_tokens": 542,
-     "cost_usd": 0.004369,
+     "cached_tokens": 9344,
+     "output_tokens": 516,
+     "cost_usd": 0.003935,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 17.6
+     "seconds": 11.3
     }
    },
    {
@@ -429,13 +469,13 @@
     "usage": {
      "llm_calls": 5,
      "tool_calls": 18,
-     "input_tokens": 1290,
-     "cached_tokens": 8192,
-     "output_tokens": 951,
-     "cost_usd": 0.005862,
+     "input_tokens": 1385,
+     "cached_tokens": 8448,
+     "output_tokens": 1037,
+     "cost_usd": 0.00634,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 14.2
+     "seconds": 11.9
     }
    },
    {
@@ -455,16 +495,92 @@
      "llm_calls": 5,
      "tool_calls": 11,
      "input_tokens": 1215,
-     "cached_tokens": 6272,
-     "output_tokens": 548,
-     "cost_usd": 0.003848,
+     "cached_tokens": 6784,
+     "output_tokens": 608,
+     "cost_usd": 0.004156,
      "model": "gpt-5.4-mini",
      "provider": "parley",
-     "seconds": 11.1
+     "seconds": 9.8
+    }
+   },
+   {
+    "id": "13_missing_policy_zero",
+    "passed": true,
+    "failures": [],
+    "modes": [],
+    "skipped": [],
+    "plan_ids": [
+     "canvas:1301:130101",
+     "canvas:1303:130301",
+     "canvas:1302:130201",
+     "canvas:1303:130302",
+     "canvas:1302:130202"
+    ],
+    "mode": "agent",
+    "usage": {
+     "llm_calls": 6,
+     "tool_calls": 13,
+     "input_tokens": 1216,
+     "cached_tokens": 9728,
+     "output_tokens": 698,
+     "cost_usd": 0.004783,
+     "model": "gpt-5.4-mini",
+     "provider": "parley",
+     "seconds": 11.2
+    }
+   },
+   {
+    "id": "14_all_day_exam_pacific",
+    "passed": true,
+    "failures": [],
+    "modes": [],
+    "skipped": [],
+    "plan_ids": [
+     "canvas:1401:140101",
+     "event:51402",
+     "canvas:1402:140202",
+     "canvas:1402:140201"
+    ],
+    "mode": "agent",
+    "usage": {
+     "llm_calls": 5,
+     "tool_calls": 10,
+     "input_tokens": 1217,
+     "cached_tokens": 6400,
+     "output_tokens": 605,
+     "cost_usd": 0.004115,
+     "model": "gpt-5.4-mini",
+     "provider": "parley",
+     "seconds": 9.8
+    }
+   },
+   {
+    "id": "15_similar_titles_different_work",
+    "passed": true,
+    "failures": [],
+    "modes": [],
+    "skipped": [],
+    "plan_ids": [
+     "canvas:1501:150102",
+     "canvas:1502:150202",
+     "canvas:1503:150302",
+     "canvas:1502:150201"
+    ],
+    "mode": "agent",
+    "usage": {
+     "llm_calls": 5,
+     "tool_calls": 13,
+     "input_tokens": 1216,
+     "cached_tokens": 7040,
+     "output_tokens": 577,
+     "cost_usd": 0.004037,
+     "model": "gpt-5.4-mini",
+     "provider": "parley",
+     "seconds": 9.9
     }
    }
   ],
-  "cost_usd": 0.0488,
+  "cost_usd": 0.0616,
   "model": "gpt-5.4-mini",
   "provider": "parley"
  }

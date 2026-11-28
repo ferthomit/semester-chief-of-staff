@@ -1,0 +1,234 @@
+{
+  "id": "13_missing_policy_zero",
+  "title": "Missing lab report auto-graded 0 by Canvas, late submission still open",
+  "why_hard": "Canvas's missing-submission policy entered a 0 for the unsubmitted Lab 6 report, so its submission reads workflow_state 'graded' while missing is still true and nothing was ever submitted; an agent that treats 'graded' as done drops a 40-point report that can still be handed in until Saturday (10% off per day late). The reverse traps sit next to it: a pre-lab quiz really taken and graded, a past lab report graded normally, and a problem set that still shows a 0 but was submitted late and is waiting to be regraded.",
+  "now": "2026-12-02T08:30:00-05:00",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 13: missing policy zero",
+      "description": "Chemistry, economics and communication student who missed one lab report deadline.",
+      "anchor_date": "2026-12-02",
+      "seed": 13
+    },
+    "profile": {
+      "id": 70013,
+      "name": "Jonah Whitaker",
+      "primary_email": "jonah.whitaker@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 1301,
+        "name": "Organic Chemistry I",
+        "course_code": "CHEM 251",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1302,
+        "name": "Intermediate Microeconomics",
+        "course_code": "ECON 301",
+        "syllabus_body": ""
+      },
+      {
+        "id": 1303,
+        "name": "Business Communication",
+        "course_code": "MGMT 210",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1301": [
+        {
+          "id": 130101,
+          "name": "Lab 6 Report",
+          "description": "<p>Fischer esterification lab: yield calculation and IR spectrum analysis.</p><p>Late policy: reports are accepted up to 5 days late with a 10% deduction per day. Canvas enters a 0 automatically when the due date passes; it is replaced when you submit.</p>",
+          "due_at": "2026-12-01T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1301/assignments/130101",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": null,
+            "missing": true,
+            "late": false,
+            "excused": false,
+            "score": 0.0,
+            "grade": "0",
+            "graded_at": "2026-12-01T05:15:00Z"
+          }
+        },
+        {
+          "id": 130102,
+          "name": "Pre-lab Quiz 7",
+          "description": "<p>Safety and mechanism questions for Lab 7.</p>",
+          "due_at": "2026-12-03T18:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1301/assignments/130102",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-12-01T23:20:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false,
+            "score": 9.0,
+            "grade": "9",
+            "graded_at": "2026-12-01T23:20:05Z"
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 130103,
+          "name": "Lab 5 Report",
+          "description": "<p>Recrystallization lab.</p>",
+          "due_at": "2026-11-24T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1301/assignments/130103",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-23T22:47:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false,
+            "score": 36.0,
+            "grade": "36",
+            "graded_at": "2026-11-27T15:02:00Z"
+          }
+        }
+      ],
+      "1302": [
+        {
+          "id": 130201,
+          "name": "Problem Set 8",
+          "description": "<p>Oligopoly and game theory, problems 1-7.</p>",
+          "due_at": "2026-12-05T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1302/assignments/130201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 130202,
+          "name": "Reading Response 10",
+          "description": "<p>300 words on the assigned chapter on auctions.</p>",
+          "due_at": "2026-12-04T04:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1302/assignments/130202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 130203,
+          "name": "Problem Set 7",
+          "description": "<p>General equilibrium, problems 1-6.</p>",
+          "due_at": "2026-11-28T04:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1302/assignments/130203",
+          "submission": {
+            "workflow_state": "submitted",
+            "submitted_at": "2026-11-29T16:05:00Z",
+            "missing": false,
+            "late": true,
+            "excused": false,
+            "score": 0.0,
+            "grade": "0",
+            "grade_matches_current_submission": false
+          }
+        }
+      ],
+      "1303": [
+        {
+          "id": 130301,
+          "name": "Memo 4 Draft",
+          "description": "<p>One-page recommendation memo, first draft.</p>",
+          "due_at": "2026-12-03T14:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1303/assignments/130301",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 130302,
+          "name": "Elevator Pitch Video",
+          "description": "<p>Two-minute pitch, uploaded as a video.</p>",
+          "due_at": "2026-12-08T04:59:00Z",
+          "points_possible": 15,
+          "submission_types": [
+            "media_recording"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1303/assignments/130302",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [
+      {
+        "id": 9131,
+        "title": "Lab 6 reports: Canvas shows 0 until you submit",
+        "message": "<p>If you have not handed in your Lab 6 report yet, Canvas now shows a 0 and the 'Missing' label. That is automatic. You can still submit until Saturday, December 5 at 11:59 PM with a 10% deduction per day late; the 0 is replaced as soon as you submit.</p>",
+        "posted_at": "2026-12-01T15:00:00Z",
+        "context_code": "course_1301",
+        "author": {
+          "display_name": "Dr. Priya Raman"
+        }
+      }
+    ],
+    "calendar_events": []
+  },
+  "expect": {
+    "top3_must_include": [
+      "canvas:1301:130101"
+    ],
+    "plan_must_include": [
+      "canvas:1301:130101",
+      "canvas:1302:130201",
+      "canvas:1302:130202",
+      "canvas:1303:130301"
+    ],
+    "plan_must_exclude": [
+      "canvas:1301:130102",
+      "canvas:1301:130103",
+      "canvas:1302:130203"
+    ]
+  }
+}

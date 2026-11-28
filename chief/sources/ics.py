@@ -73,6 +73,7 @@ _YEAR_SECONDS = 365.25 * 86400
 _MAX_TEXT_CHARS = 5_000_000
 
 _UTC = ZoneInfo("UTC")
+_EVENT_FIELDS = set(getattr(CalendarEvent, "__dataclass_fields__", {}))
 
 
 class IcsError(Exception):
@@ -403,6 +404,13 @@ def _to_event(occ: Any, local_tz: ZoneInfo) -> Optional[CalendarEvent]:
     title = _one_line(occ.get("SUMMARY"), 200) or "(no title)"
     uid = _one_line(occ.get("UID"), 1000) or title
     digest = hashlib.sha256(f"{uid}|{start.isoformat()}".encode("utf-8")).hexdigest()[:12]
+    extra: dict[str, Any] = {}
+    if "all_day" in _EVENT_FIELDS:
+        try:
+            value = occ.get("DTSTART").dt
+            extra["all_day"] = isinstance(value, date) and not isinstance(value, datetime)
+        except Exception:
+            pass
     return CalendarEvent(
         id=f"ics:{digest}",
         title=title,
@@ -410,6 +418,7 @@ def _to_event(occ: Any, local_tz: ZoneInfo) -> Optional[CalendarEvent]:
         end_utc=end,
         location=_one_line(occ.get("LOCATION"), 200),
         source="ics",
+        **extra,
     )
 
 
@@ -500,7 +509,8 @@ def export_ics(
     tzname: str = "America/New_York",
     now_utc: datetime | None = None,
 ) -> str:
-    """A VCALENDAR with one VEVENT per open, dated item (done and undated items skipped).
+    """A VCALENDAR with one VEVENT per open, dated item (done, undated and duplicate-flagged
+    items skipped; an id that appears twice is exported once).
 
     Known due time: a 15-minute event starting at the due time (UTC). Unknown time
     ("time TBC"): an all-day event on the local due day in `tzname` (UTC if `tzname` is
@@ -518,10 +528,19 @@ def export_ics(
     cal.add("calscale", "GREGORIAN")
     cal.add("x-wr-calname", _clean(cal_name).replace("\n", " "))
 
+    seen: set[str] = set()
     for item in items:
-        if item.due_utc is None or item.done:
+        if item.due_utc is None or item.done or item.id in seen:
             continue
-        due = _as_utc(item.due_utc)
+        if any(str(f).startswith("duplicate_of:") for f in (item.flags or [])):
+            continue  # the item it duplicates is exported instead
+        try:
+            due = _as_utc(item.due_utc)
+            day = due.astimezone(tz).date()
+            day_after = day + timedelta(days=1)
+        except (OverflowError, ValueError):  # e.g. year 9999 in a zone ahead of UTC
+            continue
+        seen.add(item.id)
         summary = _clean(f"{item.course_name}: {item.title} (due)")
         link = _safe_link(item.url)
 
@@ -534,9 +553,8 @@ def export_ics(
             ev.add("dtstart", due)
             ev.add("duration", timedelta(minutes=15))
         else:
-            day = due.astimezone(tz).date()
             ev.add("dtstart", day)  # a date value -> DTSTART;VALUE=DATE (all-day)
-            ev.add("dtend", day + timedelta(days=1))
+            ev.add("dtend", day_after)
         ev.add("summary", summary)
 
         lines = [f"Kind: {_clean(item.kind)}"]

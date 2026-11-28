@@ -14,7 +14,10 @@ This runs on a PUBLIC server with tokens pasted by strangers, so the rules are s
   call is an error. The one place redirects are followed by hand (downloading a
   syllabus PDF) re-checks every hop and drops the token as soon as the chain leaves the
   Canvas host.
-- Hard caps on pages per listing, requests per session, download size and PDF text.
+- Hard caps on pages per listing, requests per plan (`reset_request_budget()` is called at
+  the start of each plan), download size and PDF text.
+- Responses are cached per session for CACHE_TTL_S; announcements and calendar events are
+  cached by their window rounded to the hour, so plans made close together reuse them.
 """
 from __future__ import annotations
 
@@ -43,6 +46,10 @@ MAX_TOKEN_LEN = 300
 CONTEXT_CHUNK = 10                 # Canvas accepts at most 10 context_codes per request
 OLD_TERM_DAYS = 21                 # hide courses whose term ended more than this long ago
 RETRY_DELAY_S = 2.0                # pause before the single retry on 429 / 5xx
+MAX_REQUESTS_PER_PLAN = 300        # request budget, reset at the start of every plan
+CACHE_TTL_S = 30 * 60              # cached Canvas responses are re-fetched after this
+WINDOW_ROUND_S = 3600              # announcement / calendar cache key: window rounded to the hour
+REQUEST_LOG_MAX = 1000             # entries kept in request_log (for the Trace tab)
 
 SYLLABUS_MIN_VISIBLE_CHARS = 200   # below this, look for a syllabus PDF too
 SYLLABUS_SCAN_CHARS = 20_000       # only this much HTML is scanned to measure it (regex cost)
@@ -55,7 +62,7 @@ USER_AGENT = "semester-chief-of-staff (read-only Canvas client)"
 
 MSG_REDIRECT = "Canvas redirected the request; check the Canvas URL."
 MSG_TOKEN = "Canvas rejected the token (expired, revoked, or for a different school?)."
-MSG_LIMIT = "Canvas request limit reached for this session."
+MSG_LIMIT = "Canvas request limit reached for this plan."
 MSG_BAD_URL = ("Canvas URL not accepted: enter the address of your school's Canvas, "
                "like https://canvas.example.edu.")
 
@@ -65,7 +72,7 @@ _HOSTNAME_RE = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 
 
 class RequestLimitReached(SourceError):
-    """The per-session request budget (`max_requests`) is used up."""
+    """The per-plan request budget (`max_requests`) is used up."""
 
 
 # --------------------------------------------------------------------------- helpers
@@ -179,6 +186,25 @@ def _valid_time_zone(name: str) -> str:
         return DEFAULT_TIME_ZONE
 
 
+def _course_time_zone(value: Any) -> str:
+    """A course's own IANA time zone, or "" (then the student's profile zone applies)."""
+    name = str(value or "").strip()
+    if not name or len(name) > 64:
+        return ""
+    try:
+        ZoneInfo(name)
+    except Exception:
+        return ""
+    return name
+
+
+def _window_key(dt: datetime) -> int:
+    """Cache-key form of a window bound: epoch seconds rounded down to the hour."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return int(dt.timestamp()) // WINDOW_ROUND_S
+
+
 def _visible_text(html_text: str) -> str:
     """Rough visible text of an HTML fragment (only used to measure its length).
 
@@ -233,9 +259,10 @@ class CanvasSource:
         allowed_hosts: list[str] | None = None,
         transport: httpx.BaseTransport | None = None,
         max_pages: int = 10,
-        max_requests: int = 120,
+        max_requests: int = MAX_REQUESTS_PER_PLAN,
         timeout: float = 15.0,
         resolve_dns: bool = True,
+        cache_ttl: float = CACHE_TTL_S,
     ) -> None:
         if allowed_hosts is None:
             allowed_hosts = _env_list("CANVAS_ALLOWED_HOSTS") or list(DEFAULT_ALLOWED_HOSTS)
@@ -264,7 +291,8 @@ class CanvasSource:
         # status is None when no response arrived (network error).
         self.request_log: list[dict[str, Any]] = []
         self._request_count = 0
-        self._cache: dict[tuple[Any, ...], Any] = {}
+        self.cache_ttl = float(cache_ttl)
+        self._cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
 
         # trust_env=False: ignore proxy env vars and ~/.netrc on the server.
         # No Authorization header at client level: it is added per request, only for
@@ -284,6 +312,13 @@ class CanvasSource:
 
     def close(self) -> None:
         self._client.close()
+
+    def reset_request_budget(self) -> None:
+        """Start a new per-plan request budget (call once at the start of each plan).
+        Cached responses stay cached, so a new plan only fetches what is stale."""
+        self._request_count = 0
+        if len(self.request_log) > REQUEST_LOG_MAX:
+            del self.request_log[:-REQUEST_LOG_MAX]
 
     def __enter__(self) -> "CanvasSource":
         return self
@@ -477,10 +512,15 @@ class CanvasSource:
         return nxt
 
     def _cached(self, key: tuple[Any, ...], compute: Callable[[], Any]) -> Any:
-        """Compute once per instance; hand out copies so callers cannot alter the cache."""
-        if key not in self._cache:
-            self._cache[key] = compute()
-        return copy.deepcopy(self._cache[key])
+        """Compute once per CACHE_TTL_S; hand out copies so callers cannot alter the cache."""
+        now = time.monotonic()
+        hit = self._cache.get(key)
+        if hit is None or now - hit[0] > self.cache_ttl:
+            self._cache[key] = (now, compute())
+            # Drop expired entries (old announcement / calendar windows pile up otherwise).
+            for k in [k for k, (t, _) in self._cache.items() if now - t > self.cache_ttl]:
+                self._cache.pop(k, None)
+        return copy.deepcopy(self._cache[key][1])
 
     # ----------------------------------------------------------------- Source protocol
 
@@ -522,7 +562,11 @@ class CanvasSource:
                 if term_end is not None and term_end < cutoff:
                     continue  # last semester's course still marked "active"
                 seen.add(cid)
-                out.append({"id": cid, "name": name, "course_code": str(c.get("course_code") or "")})
+                row = {"id": cid, "name": name, "course_code": str(c.get("course_code") or "")}
+                tz = _course_time_zone(c.get("time_zone"))
+                if tz:  # the course's own zone (syllabus times are read in it); else the profile's
+                    row["time_zone"] = tz
+                out.append(row)
             return out
         return self._cached(("courses",), load)
 
@@ -665,7 +709,7 @@ class CanvasSource:
                 out.extend(self._api_list("/announcements", params, what="announcements", missing_ok=True))
             return out
 
-        return self._cached(("announcements", tuple(ids), start_s, end_s), load)
+        return self._cached(("announcements", tuple(ids), _window_key(start), _window_key(end)), load)
 
     def calendar_events(self, course_ids: list[int], start: datetime, end: datetime) -> list[dict[str, Any]]:
         ids = _unique_course_ids(course_ids)
@@ -680,7 +724,7 @@ class CanvasSource:
                 out.extend(self._api_list("/calendar_events", params, what="calendar events", missing_ok=True))
             return out
 
-        return self._cached(("calendar_events", tuple(ids), start_s, end_s), load)
+        return self._cached(("calendar_events", tuple(ids), _window_key(start), _window_key(end)), load)
 
     def personal_ics(self) -> Optional[str]:
         return None  # a personal calendar link is a separate source, not part of Canvas

@@ -15,11 +15,13 @@ Working end to end on the demo student and wired for live Canvas:
 - Red-team audit done (Nov 27): 36 confirmed findings, fixed and re-checked (the per-visitor run limit only partly: see known limitations); summary in [docs/RED_TEAM.md](docs/RED_TEAM.md). 243 offline tests.
 - Video script with a timed shot list: [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md). Red-team report template for the team we attack: [docs/RED_TEAM_REPORT_TEMPLATE.md](docs/RED_TEAM_REPORT_TEMPLATE.md). Check your own Canvas from the terminal: `python scripts/live_check.py` (or `--demo`).
 
-Not done yet: public deploy, SMTP sender, a test on a real Canvas account, the video.
+**Deployed:** https://semester-chief-of-staff.streamlit.app (Streamlit Community Cloud, Thom's account; redeploys automatically on every push to `main`, so keep `main` green). No secrets set yet: demo, Quick plan, All deadlines and the AI plan with your own key all work.
+
+Not done yet: SMTP sender, a test on a real Canvas account, the video.
 
 ### Pick up from here (working draft, Nov 27 night)
 
-1. **Deploy** (workstream C, ~10 min): share.streamlit.io → Create app → repo `ferthomit/semester-chief-of-staff`, branch `main`, file `app.py`, Python 3.12. With no secrets the app already works: demo student, free Quick plan, all-deadlines table, and the AI plan for anyone who pastes their own key. Optional secrets (template in `.streamlit/secrets.toml.example`): a shared Parley key with caps, SMTP for real email. After deploy, open the URL in a private window and run the Quick plan once.
+1. **Optional secrets** (workstream C): in Streamlit Cloud → the app → Settings → Secrets, paste from `.streamlit/secrets.toml.example`: a shared Parley key with caps (so visitors can try the AI plan without a key) and SMTP settings (so Send really emails). Only Thom's Streamlit account can edit these, or ask him to add you as a viewer/collaborator.
 2. **Try it on a real Canvas account** (workstream B): `python scripts/live_check.py` first (asks for the token without echoing it), then the app. The live client is tested only against mocks. Use a token with a 1-week expiry and delete it afterwards.
 3. **Record the video** (workstream D) from [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md): demo student, pretend date 2026/11/30, record 9 AM-5 PM Eastern, rehearse once with the free Quick plan. Fill in the eval numbers below.
 4. **Evals for the video / report:** code-only 15/15, agent 15/15 ($0.062). For a truly held-out rate, have someone who hasn't read `chief/` write 2-3 new cases and run `python -m evals.run_evals --agent` (~$0.07).

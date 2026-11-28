@@ -326,7 +326,7 @@ def test_shared_spend_is_booked_even_when_the_run_is_interrupted(monkeypatch, is
             get_script_run_ctx().script_requests.request_rerun(RerunData())
     use_provider(monkeypatch, lambda: ScriptedProvider([[("list_courses", {})]] * 5, cost=0.05, on_step=interrupt))
     at = new_app()
-    button(at, "✨ Make my plan").click().run()
+    button(at, "✨ AI plan").click().run()
     assert not at.exception
     led = ledger_json(isolated_env)
     assert led["spend_total"] == pytest.approx(0.10)                # 2 model calls, both booked
@@ -338,7 +338,7 @@ def test_shared_run_refused_unless_a_full_run_fits(monkeypatch, isolated_env):
     Ledger().add_shared_spend(1.40)                                  # daily cap 1.50, run cap 0.25
     use_provider(monkeypatch, lambda: ScriptedProvider([]))
     at = new_app()
-    button(at, "✨ Make my plan").click().run()
+    button(at, "✨ AI plan").click().run()
     assert any("today's budget" in e.value for e in at.error)
     assert ScriptedProvider.instances == []                          # no model call at all
 
@@ -358,7 +358,7 @@ def test_per_client_limit_survives_page_reload(monkeypatch, isolated_env):
     outcomes = []
     for _ in range(3):                                               # a fresh session each time = reload
         at = new_app()
-        button(at, "✨ Make my plan").click().run()
+        button(at, "✨ AI plan").click().run()
         outcomes.append([e.value for e in at.error])
     assert outcomes[0] == [] and outcomes[1] == []
     assert any("used the shared key a lot" in e for e in outcomes[2])
@@ -432,7 +432,7 @@ def test_my_canvas_requires_connect_and_keeps_the_calendar_link(monkeypatch):
     at.sidebar.radio[0].set_value("My Canvas").run()
     # Not connected: no fictional data labelled "live Canvas", no plan buttons.
     assert any("Connect your Canvas in the sidebar first" in i.value for i in at.info)
-    assert not has_button(at, "✨ Make my plan") and not has_button(at, "⚡ Quick plan")
+    assert not has_button(at, "✨ AI plan") and not has_button(at, "⚡ Quick plan")
     assert "Jordan" not in all_markdown(at)
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("fake-token")
     next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value(

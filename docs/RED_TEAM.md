@@ -11,7 +11,7 @@ Open the app on the demo student, then use the **Demo data** tab:
 - **Raw JSON**: paste a whole semester (e.g. 0 courses, 40 courses, 5,000 assignments, absurd dates, missing fields).
 - **Load an eval case** to start from a known situation.
 
-Then press **Make my plan** and read the **Trace** tab (every model call and tool call, with cost).
+Then press **AI plan** and read the **Trace** tab (every model call and tool call, with cost).
 
 ## The course checklist, and our answer
 

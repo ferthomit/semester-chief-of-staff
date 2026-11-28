@@ -31,4 +31,4 @@ The model chooses which tools to call and writes the explanations. It never deci
 
 ### Try to break it
 
-Use the **Demo data** tab: add an announcement with hidden instructions, move a due date to 11:59 PM, mark work submitted, or paste a whole new semester. Then press **Make my plan** and check the **Trace** tab.
+Use the **Demo data** tab: add an announcement with hidden instructions, move a due date to 11:59 PM, mark work submitted, or paste a whole new semester. Then press **AI plan** and check the **Trace** tab.

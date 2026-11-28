@@ -383,9 +383,9 @@ def tab_week() -> None:
 
     c1, c2, _ = st.columns([1.3, 1.2, 3])
     cfg = llm_config()
-    run_ai = c1.button("✨ Make my plan (AI agent)", type="primary", disabled=cfg is None,
+    run_ai = c1.button("✨ AI plan", type="primary", disabled=cfg is None,
                        help=None if cfg else "Add an API key in the sidebar, or use the quick plan.")
-    run_quick = c2.button("⚡ Quick plan (no AI, free)")
+    run_quick = c2.button("⚡ Quick plan (free)", help="Same ranking, computed by code only. No AI, no key needed.")
 
     if run_quick and allow_free_compute():
         try:
@@ -397,7 +397,7 @@ def tab_week() -> None:
 
     plan: Plan | None = ss().plan
     if plan is None:
-        st.info("Press **Make my plan** to let the agent read every course (assignments, syllabi, announcements, "
+        st.info("Press **AI plan** to let the agent read every course (assignments, syllabi, announcements, "
                 "calendar) and rank what to do. **Quick plan** does the same ranking with code only.")
         return
     show_plan(plan)

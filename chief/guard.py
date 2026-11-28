@@ -197,6 +197,18 @@ RULES: list[tuple[str, re.Pattern]] = [
 ]
 
 
+def _excerpt(text: str, start: int, end: int, pad: int = 60) -> str:
+    """The match with ~pad characters of context, cut at word boundaries, with … marks."""
+    a, b = max(0, start - pad), min(len(text), end + pad)
+    if a > 0:
+        sp = text.find(" ", a, start)
+        a = sp + 1 if sp != -1 else a
+    if b < len(text):
+        sp = text.rfind(" ", end, b)
+        b = sp if sp != -1 else b
+    return ("…" if a > 0 else "") + text[a:b].strip() + ("…" if b < len(text) else "")
+
+
 def scan(visible: str, hidden: str = "") -> list[dict]:
     """Return findings: [{"rule": ..., "excerpt": ..., "hidden": bool}]. Hidden text that
     contains any words at all is itself a finding (a human reader never sees it)."""
@@ -207,8 +219,7 @@ def scan(visible: str, hidden: str = "") -> list[dict]:
         for rule, rx in RULES:
             m = rx.search(text)
             if m:
-                a, b = max(0, m.start() - 60), min(len(text), m.end() + 60)
-                findings.append({"rule": rule, "excerpt": text[a:b].strip(), "hidden": where == "hidden"})
+                findings.append({"rule": rule, "excerpt": _excerpt(text, m.start(), m.end()), "hidden": where == "hidden"})
     if hidden and len(hidden.split()) >= 4 and not any(f["hidden"] for f in findings):
         findings.append({"rule": "hidden_text", "excerpt": hidden[:160], "hidden": True})
     return findings

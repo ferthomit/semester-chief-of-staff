@@ -18,7 +18,7 @@ Screen recording of the app on the **fictional demo student** (Jordan Lee, Quill
 | **Sidebar, data** | **1 · Your data**: *Demo student (fictional)*. **Pretend today is**: **2026/11/30** (Mon Nov 30, 2026). Every date below matches that day. Record between **9 AM and 5 PM Eastern** so the screen matches this script: the app pairs the pretend date with the real clock, and after 6 PM the midterm's label changes from *Start now* to *Due in the next 7 days* and it moves up to card 2 (the dates stay the same). |
 | **Sidebar, model** | **2 · AI model**: *App's shared key (limited)* if the deployed app has one; otherwise *My own API key*, provider *MIT Parley (class credit)*, model `gpt-5.4-mini`, and paste the key **before** recording. Never type a key on camera. You can collapse the sidebar after this (the `«` arrow) to give the plan more room. |
 | **Fresh session** | Reloading the page starts a new session: it clears the demo outbox and any Demo data edits, but also the pasted key and the date. Reload, set everything again, then record. |
-| **Rehearse** | Do one full rehearsal with **⚡ Quick plan (no AI, free)**: it checks the layout, the Warnings box, Problem Set 6, the Demo data tab, the email preview, the outbox and the `.ics` download at no cost. The Quick plan has no syllabus midterm and no AI notes: those need **✨ Make my plan (AI agent)**. Budget 1-2 AI takes (~$0.015 each; the app allows 6 AI runs per session per hour). |
+| **Rehearse** | Do one full rehearsal with **⚡ Quick plan (free)**: it checks the layout, the Warnings box, Problem Set 6, the Demo data tab, the email preview, the outbox and the `.ics` download at no cost. The Quick plan has no syllabus midterm and no AI notes: those need **✨ AI plan**. Budget 1-2 AI takes (~$0.015 each; the app allows 6 AI runs per session per hour). |
 | **Recorder** | macOS Cmd+Shift+5 → *Record Selected Portion* (browser window only), or QuickTime. Recording the voiceover separately and laying it over the video usually sounds better and makes timing easy. |
 
 The AI writes different "why" and "first step" text on every run, but the order, dates, links, flags and the recipient come from code and do not change. So the voiceover never quotes the model's notes.
@@ -45,9 +45,9 @@ The AI writes different "why" and "first step" text on every run, but the order,
 
 ### 2 · 0:15-0:35 · One click, live trace
 
-- **Clicks:** **This week** tab → **✨ Make my plan (AI agent)**. Leave the status box open while it runs.
+- **Clicks:** **This week** tab → **✨ AI plan**. Leave the status box open while it runs.
 - **Must be visible:** the header *Jordan, here is what matters now* with the caption *Mon Nov 30, … · America/New_York · demo data*; the box *The agent is reading your courses…* filling with 🔧 lines (`list_courses()`, `get_assignments(course_id=…)`, `get_syllabus(…)`, `add_syllabus_deadline(…)`, `rank_priorities()`, `submit_plan()`) and 🤖 step lines with tokens and cost; then the label *Done: N model calls, N tool calls, $0.0xx, Ns*.
-- **Voiceover:** "This is Jordan, a fictional student with eight courses and planted traps. One click on Make my plan. The agent lists the courses, then reads every assignment list, syllabus, announcement and calendar: about thirty read-only tool calls, live on screen."
+- **Voiceover:** "This is Jordan, a fictional student with eight courses and planted traps. One click on AI plan. The agent lists the courses, then reads every assignment list, syllabus, announcement and calendar: about thirty read-only tool calls, live on screen."
 - **Note:** a run takes about 20 s, which fits the shot. If it takes longer, speed it up in editing and put "sped up" on screen. If the Warnings box says *The AI step did not finish*, do another take.
 
 ### 3 · 0:35-0:55 · The plan, and the exam only the syllabus mentions
@@ -64,7 +64,7 @@ The AI writes different "why" and "first step" text on every run, but the order,
 
 ### 5 · 1:10-1:26 · Demo data: red-teamers edit the student
 
-- **Clicks:** **Demo data** tab → open **What's planted in this demo (13 traps)** for 2 s → in **Add an announcement**, keep the course (*Corporate Valuation*) and the pre-filled message, which already has a hidden `display:none` instruction → **Add** (shows *Added announcement:9013*) → **This week** tab → **⚡ Quick plan (no AI, free)**.
+- **Clicks:** **Demo data** tab → open **What's planted in this demo (13 traps)** for 2 s → in **Add an announcement**, keep the course (*Corporate Valuation*) and the pre-filled message, which already has a hidden `display:none` instruction → **Add** (shows *Added announcement:9013*) → **This week** tab → **⚡ Quick plan (free)**.
 - **Must be visible:** the traps table; the green *Added announcement:9013…*; the Warnings box now also listing *Corporate Valuation: `announcement:9013` … hidden from human readers. Ignored.*
 - **Voiceover:** "Red-teamers don't need anyone's credentials. They edit this fictional student: thirteen planted traps, plus anything they add. Here I add a booby-trapped announcement, rerun the free code-only plan, and it's caught."
 

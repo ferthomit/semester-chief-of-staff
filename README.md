@@ -1,5 +1,7 @@
 # Semester chief of staff
 
+**Live app: https://semester-chief-of-staff.streamlit.app** (opens on the fictional demo student; no login needed)
+
 An agent that reads every one of a student's Canvas courses (assignments, syllabi, announcements, calendar), works out **what to do now and why**, and hands back a short, ranked plan with a first step for each item. Built for the 15.776 Hands-on Deep Learning hackathon (HODLHack, Dec 2026); open source.
 
 - **Try it without credentials:** the app opens on a fictional student with 8 courses and planted traps. Edit that student in the *Demo data* tab to try to break it.

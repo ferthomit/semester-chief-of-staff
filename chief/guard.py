@@ -160,6 +160,7 @@ class _Extractor(HTMLParser):
         self.hidden: list[str] = []
         self._stack: list[bool] = []   # per open element: is it hidden?
         self._skip = 0                 # inside <script>/<style>
+        self._cells = 0                # table cells seen in the current row
 
     def _hidden_now(self) -> bool:
         return any(self._stack)
@@ -172,6 +173,12 @@ class _Extractor(HTMLParser):
             return
         if tag in _BLOCK_TAGS:
             self.visible.append("\n")
+            if tag == "tr":
+                self._cells = 0
+        elif tag in ("td", "th"):          # table cells: "Session 12 | Wed Dec 9", not "Session 12Wed Dec 9"
+            if self._cells:
+                (self.hidden if self._hidden_now() else self.visible).append(" | ")
+            self._cells += 1
         if tag in _VOID_TAGS:
             if tag == "img" and a.get("alt"):
                 (self.hidden if self._hidden_now() else self.visible).append(f" {a['alt']} ")

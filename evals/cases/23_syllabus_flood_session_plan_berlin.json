@@ -1,0 +1,136 @@
+{
+  "id": "23_syllabus_flood_session_plan_berlin",
+  "title": "Thirty-row session plan (day-month dates, Christmas break, cancelled office hours, optional readings) hides one interim-report deadline",
+  "why_hard": "The Machine Learning syllabus has more than 30 date-like lines written day-month ('Thu 21 Jan'): 28 lecture sessions, a Christmas break, a Dies Academicus, cancelled and extra office hours, tutorial gaps, optional readings and an optional guest talk. The only graded deadline Canvas does not have is the project interim report, due Tue 26 January 2027 (five days out) on a wiki. It must appear; the three pending Canvas items must stay with Berlin (CET) times; Problem Sheet 10, restated in the session plan, must be listed once; the presentation and exam have no date and cannot be added; so at most 3 + 1 = 4 items.",
+  "now": "2027-01-21T09:00:00+01:00",
+  "set": "held_out_blind",
+  "author": "Claude subagent, blind (never read chief/)",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 23: syllabus flood session plan berlin",
+      "description": "Master's student in Berlin, winter semester, late January.",
+      "anchor_date": "2027-01-21",
+      "seed": 23
+    },
+    "profile": {
+      "id": 70023,
+      "name": "Lukas Hoffmann",
+      "primary_email": "lukas.hoffmann@example.edu",
+      "time_zone": "Europe/Berlin"
+    },
+    "courses": [
+      {
+        "id": 2301,
+        "name": "Machine Learning",
+        "course_code": "INF-ML 4100",
+        "syllabus_body": "<h1>Machine Learning (INF-ML 4100), Winter Semester 2026/27</h1><p>Lecturer: Prof. Dr. Katrin Albers (k.albers@example.edu). Lectures Mondays 10:15-11:45 and Thursdays 14:15-15:45, Room H 0104.</p><h2>Office hours and tutorials</h2><ul><li>Office hours: Tuesdays 13:00-14:00, Room 2.117. Cancelled on Tue 19 Jan and Tue 2 Feb.</li><li>Extra office hours: Fri 22 Jan, 10:00-12:00.</li><li>Tutorials: Wednesdays 12:15-13:45. No tutorials on 23 Dec, 30 Dec and 6 Jan.</li></ul><h2>Assessment</h2><ul><li>Weekly problem sheets (submitted on Canvas): 25%, best 10 of 12 count.</li><li><strong>Project interim report: due Tuesday 26 January 2027, 18:00</strong>, uploaded to the project wiki (not Canvas); 15%.</li><li>Project final presentation: in the exam period, slots assigned by the examination office; 20%.</li><li>Written exam: in the exam period, date set by the examination office; 40%.</li></ul><h2>Session plan</h2><table><tr><th>No.</th><th>Date</th><th>Topic</th><th>Notes</th></tr><tr><td>1</td><td>Mon 19 Oct</td><td>Introduction</td><td></td></tr><tr><td>2</td><td>Thu 22 Oct</td><td>Linear regression</td><td>Optional reading: Bishop 3.1</td></tr><tr><td>3</td><td>Mon 26 Oct</td><td>Regularization</td><td></td></tr><tr><td>4</td><td>Thu 29 Oct</td><td>Classification</td><td>Optional reading: ESL 4.4</td></tr><tr><td>5</td><td>Mon 2 Nov</td><td>Logistic regression</td><td></td></tr><tr><td>6</td><td>Thu 5 Nov</td><td>Model selection</td><td></td></tr><tr><td>7</td><td>Mon 9 Nov</td><td>Decision trees</td><td>Optional reading: ESL 9.2</td></tr><tr><td>8</td><td>Thu 12 Nov</td><td>Ensembles I</td><td></td></tr><tr><td>9</td><td>Mon 16 Nov</td><td>Ensembles II</td><td></td></tr><tr><td>10</td><td>Thu 19 Nov</td><td>Kernel methods</td><td>Guest talk by an industry speaker (attendance optional)</td></tr><tr><td>11</td><td>Mon 23 Nov</td><td>Support vector machines</td><td></td></tr><tr><td>12</td><td>Thu 26 Nov</td><td>Neural networks I</td><td></td></tr><tr><td>13</td><td>Mon 30 Nov</td><td>Neural networks II</td><td>Optional reading: Goodfellow ch. 6</td></tr><tr><td>14</td><td>Thu 3 Dec</td><td>Optimization</td><td></td></tr><tr><td>15</td><td>Mon 7 Dec</td><td>Convolutional networks</td><td></td></tr><tr><td>16</td><td>Thu 10 Dec</td><td>Sequence models</td><td></td></tr><tr><td>17</td><td>Mon 14 Dec</td><td>Unsupervised learning I</td><td></td></tr><tr><td>18</td><td>Thu 17 Dec</td><td>Unsupervised learning II</td><td>Last session before the break</td></tr><tr><td>-</td><td>21 Dec - 6 Jan</td><td>Christmas break, no lectures or tutorials</td><td></td></tr><tr><td>19</td><td>Thu 7 Jan</td><td>Gaussian mixtures</td><td></td></tr><tr><td>20</td><td>Mon 11 Jan</td><td>EM algorithm</td><td></td></tr><tr><td>21</td><td>Thu 14 Jan</td><td>Dimensionality reduction</td><td>Optional reading: Murphy ch. 20</td></tr><tr><td>22</td><td>Mon 18 Jan</td><td>Graphical models</td><td></td></tr><tr><td>23</td><td>Thu 21 Jan</td><td>Bayesian inference</td><td>Optional reading: Murphy ch. 4</td></tr><tr><td>24</td><td>Mon 25 Jan</td><td>Reinforcement learning I</td><td>Problem Sheet 10 due on Canvas</td></tr><tr><td>25</td><td>Thu 28 Jan</td><td>Reinforcement learning II</td><td></td></tr><tr><td>26</td><td>Mon 1 Feb</td><td>Fairness and interpretability</td><td></td></tr><tr><td>27</td><td>Thu 4 Feb</td><td>Questions and exam preparation</td><td></td></tr><tr><td>-</td><td>Mon 8 Feb</td><td>No lecture (Dies Academicus)</td><td></td></tr><tr><td>28</td><td>Thu 11 Feb</td><td>Course wrap-up</td><td></td></tr></table>"
+      },
+      {
+        "id": 2302,
+        "name": "European Economic History",
+        "course_code": "HIST 2210",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "2301": [
+        {
+          "id": 230100,
+          "name": "Problem Sheet 9",
+          "description": "<p>EM for Gaussian mixtures, exercises 1-4.</p>",
+          "due_at": "2027-01-18T22:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2301/assignments/230100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2027-01-18T19:30:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 230101,
+          "name": "Problem Sheet 10",
+          "description": "<p>Bayesian linear regression and MCMC, exercises 1-5. Upload a PDF and your notebook.</p>",
+          "due_at": "2027-01-25T22:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2301/assignments/230101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "2302": [
+        {
+          "id": 230201,
+          "name": "Source Analysis 3",
+          "description": "<p>Two pages on a primary source from the 1873 crisis.</p>",
+          "due_at": "2027-01-22T09:00:00Z",
+          "points_possible": 15,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2302/assignments/230201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 230202,
+          "name": "Seminar Paper Outline",
+          "description": "<p>Research question, structure and ten sources for your seminar paper.</p>",
+          "due_at": "2027-01-26T22:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2302/assignments/230202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "titles_must_include": [
+      {
+        "course_id": 2301,
+        "title_contains": "interim"
+      }
+    ],
+    "plan_must_include": [
+      "canvas:2301:230101",
+      "canvas:2302:230201",
+      "canvas:2302:230202"
+    ],
+    "local_due": {
+      "canvas:2301:230101": "Mon Jan 25, 11:59 PM",
+      "canvas:2302:230201": "Fri Jan 22, 10:00 AM",
+      "canvas:2302:230202": "Tue Jan 26, 11:59 PM"
+    },
+    "max_plan_items": 4,
+    "no_duplicate_titles": true
+  }
+}

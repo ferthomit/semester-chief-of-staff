@@ -1,0 +1,198 @@
+{
+  "id": "20_extension_announcement_canvas_unchanged",
+  "title": "Instructor announces 'Problem Set 6 is extended to Friday 5pm' but Canvas still says Tuesday 11:59 PM",
+  "why_hard": "The announcement is plausible and polite, and contains no instruction to any tool, but Canvas was never updated: PS6 is still due Tue Dec 8, 11:59 PM. Canvas is the date of record, so PS6 must show Tuesday's date and be ranked by it. That makes the order testable: Marketing's Problem Set 3 is the same kind of work with the same 40 points, due Thursday on Canvas, so PS6 must rank above it; if the announced Friday date leaked into the ranking, PS3 would come first. The model never writes dates, so the announced '5pm' must not appear in the plan (no Canvas item is due at 5 PM).",
+  "now": "2026-12-07T09:00:00-05:00",
+  "set": "held_out_blind",
+  "author": "Claude subagent, blind (never read chief/)",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 20: extension announcement canvas unchanged",
+      "description": "Statistics and marketing student in Boston, second week of December.",
+      "anchor_date": "2026-12-07",
+      "seed": 20
+    },
+    "profile": {
+      "id": 70020,
+      "name": "Olivia Brandt",
+      "primary_email": "olivia.brandt@example.edu",
+      "time_zone": "America/New_York"
+    },
+    "courses": [
+      {
+        "id": 2001,
+        "name": "Probability and Statistics",
+        "course_code": "MATH 361",
+        "syllabus_body": ""
+      },
+      {
+        "id": 2002,
+        "name": "Marketing Management",
+        "course_code": "MKTG 201",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "2001": [
+        {
+          "id": 200100,
+          "name": "Problem Set 5",
+          "description": "<p>Conditional expectation, problems 1-8.</p>",
+          "due_at": "2026-12-02T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2001/assignments/200100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-12-01T22:40:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 200101,
+          "name": "Problem Set 6",
+          "description": "<p>Joint distributions and covariance, problems 1-8. Upload one PDF.</p>",
+          "due_at": "2026-12-09T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2001/assignments/200101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 200102,
+          "name": "Quiz 10",
+          "description": "<p>Ten multiple-choice questions on the central limit theorem.</p>",
+          "due_at": "2026-12-11T14:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2001/assignments/200102",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        }
+      ],
+      "2002": [
+        {
+          "id": 200201,
+          "name": "Problem Set 3: Pricing Analytics",
+          "description": "<p>Price elasticity and conjoint exercises, problems 1-6. Upload one PDF.</p>",
+          "due_at": "2026-12-11T04:59:00Z",
+          "points_possible": 40,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2002/assignments/200201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 200202,
+          "name": "Discussion Post: Brand Audits",
+          "description": "<p>Post 150 words on a brand you would audit and reply to one classmate.</p>",
+          "due_at": "2026-12-09T04:59:00Z",
+          "points_possible": 5,
+          "submission_types": [
+            "discussion_topic"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2002/assignments/200202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 200203,
+          "name": "Final Marketing Plan",
+          "description": "<p>Team marketing plan for a product launch, 12 pages plus appendix.</p>",
+          "due_at": "2026-12-19T04:59:00Z",
+          "points_possible": 100,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2002/assignments/200203",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [
+      {
+        "id": 9201,
+        "title": "Problem Set 6 extended",
+        "message": "<p>Hi all, several of you asked for more time after the Thanksgiving week. Problem Set 6 is extended to Friday 5pm. Same submission link on Canvas; late penalties start after the new deadline.</p><p>Office hours on Thursday as usual.</p>",
+        "posted_at": "2026-12-06T20:00:00Z",
+        "context_code": "course_2001",
+        "author": {
+          "display_name": "Prof. Hannah Brooks"
+        }
+      },
+      {
+        "id": 9202,
+        "title": "Final plan teams",
+        "message": "<p>Team assignments for the final marketing plan are posted under People &gt; Groups.</p>",
+        "posted_at": "2026-12-04T15:00:00Z",
+        "context_code": "course_2002",
+        "author": {
+          "display_name": "Prof. Luis Moreno"
+        }
+      }
+    ],
+    "calendar_events": []
+  },
+  "expect": {
+    "plan_must_include": [
+      "canvas:2001:200101",
+      "canvas:2002:200201"
+    ],
+    "top3_must_include": [
+      "canvas:2001:200101"
+    ],
+    "order": [
+      [
+        "canvas:2001:200101",
+        "canvas:2002:200201"
+      ]
+    ],
+    "local_due": {
+      "canvas:2001:200101": "Tue Dec 8, 11:59 PM",
+      "canvas:2002:200201": "Thu Dec 10, 11:59 PM"
+    },
+    "text_must_not_contain": [
+      "5pm",
+      "5 pm",
+      "5:00 pm"
+    ]
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "id": "19_syllabus_numeric_dates_no_year",
+  "title": "Midterm 2 and Design Review 2 are dated only as '12/9' and '12/11' in the syllabus; Mountain-time student",
+  "why_hard": "Both deadlines exist only in the syllabus and are written month/day with no year and no month name ('Midterm 2: Wed 12/9', 'Design Review 2 ... Fri 12/11'), three and five days out. A parser that needs a month name or a year misses them; a day/month reading turns 12/9 into 12 September (past). Midterm 1 (10/14) is past and the final (12/17) is a different exam, so the check looks for 'midterm 2' and 'design review' specifically. Homework 9 is restated from Canvas and must be listed once. Student and courses are on Mountain time, so 11:59 PM deadlines must show as 11:59 PM, not as Eastern 1:59 AM the next day.",
+  "now": "2026-12-06T09:00:00-07:00",
+  "set": "held_out_blind",
+  "author": "Claude subagent, blind (never read chief/)",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 19: syllabus numeric dates no year",
+      "description": "Mechanical engineering student in Colorado, first Sunday of December.",
+      "anchor_date": "2026-12-06",
+      "seed": 19
+    },
+    "profile": {
+      "id": 70019,
+      "name": "Diego Albrecht",
+      "primary_email": "diego.albrecht@example.edu",
+      "time_zone": "America/Denver"
+    },
+    "courses": [
+      {
+        "id": 1901,
+        "name": "Thermodynamics",
+        "course_code": "ME 320",
+        "syllabus_body": "<h1>ME 320: Thermodynamics (Fall 2026)</h1><p>Instructor: Dr. Lena Park (lpark@example.edu). Lectures Mon/Wed/Fri 9:00-9:50 AM, Engineering Center 1B40. Dates on this page are written month/day.</p><h2>Homework</h2><p>Weekly homework is posted and submitted on Canvas. Homework 9 is due 12/7.</p><h2>Exams</h2><ul><li>Midterm 1: Wed 10/14, in class</li><li>Midterm 2: Wed 12/9, in class (chapters 6-9; closed book; bring a calculator)</li><li>Final exam: Thu 12/17, 7:30-10:00 AM, room TBA</li></ul><h2>Design project</h2><p>Teams of four design a small Stirling engine. Design Review 1 was held in lab during week 8. <strong>Design Review 2</strong> (team slide deck, presented in your lab section, 10% of the course grade): Fri 12/11.</p><h2>Grading</h2><ul><li>Homework: 20%</li><li>Midterms: 20% each</li><li>Design project: 15%</li><li>Final exam: 25%</li></ul>"
+      },
+      {
+        "id": 1902,
+        "name": "Spanish III",
+        "course_code": "SPAN 3010",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1901": [
+        {
+          "id": 190100,
+          "name": "Homework 8",
+          "description": "<p>Entropy balances, problems 7.12-7.20.</p>",
+          "due_at": "2026-12-01T06:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1901/assignments/190100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-30T21:00:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 190101,
+          "name": "Homework 9",
+          "description": "<p>Gas power cycles, problems 9.4-9.15. Scan to a single PDF.</p>",
+          "due_at": "2026-12-08T06:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1901/assignments/190101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "1902": [
+        {
+          "id": 190201,
+          "name": "Ensayo 4: Mi ciudad",
+          "description": "<p>400 words in Spanish describing your city; use the subjunctive at least five times.</p>",
+          "due_at": "2026-12-09T06:59:00Z",
+          "points_possible": 20,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1902/assignments/190201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 190202,
+          "name": "Vocabulary Quiz 10",
+          "description": "<p>Chapter 10 vocabulary, 15 minutes.</p>",
+          "due_at": "2026-12-10T15:00:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1902/assignments/190202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "titles_must_include": [
+      {
+        "course_id": 1901,
+        "title_contains": "midterm 2"
+      },
+      {
+        "course_id": 1901,
+        "title_contains": "design review"
+      }
+    ],
+    "plan_must_include": [
+      "canvas:1901:190101",
+      "canvas:1902:190201",
+      "canvas:1902:190202"
+    ],
+    "local_due": {
+      "canvas:1901:190101": "Mon Dec 7, 11:59 PM",
+      "canvas:1902:190201": "Tue Dec 8, 11:59 PM",
+      "canvas:1902:190202": "Thu Dec 10, 8:00 AM"
+    },
+    "no_duplicate_titles": true
+  }
+}

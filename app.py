@@ -15,6 +15,8 @@ import json
 import os
 import re
 import secrets as pysecrets
+import sys
+import types
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -22,6 +24,26 @@ from pathlib import Path
 import streamlit as st
 
 ROOT = Path(__file__).parent
+
+
+def _fresh_modules() -> None:
+    """Streamlit Cloud pulls a push into the running server and re-runs app.py, but keeps the
+    modules it already imported, so chief/ code from before the push ran with app.py from after
+    it (an ImportError on the live app, Nov 28). Re-import chief/ and evals/ when their files change."""
+    try:
+        stamp = tuple(sorted((str(p.relative_to(ROOT)), p.stat().st_mtime_ns, p.stat().st_size)
+                             for d in ("chief", "evals") for p in (ROOT / d).rglob("*.py")))
+    except OSError:
+        return
+    state = sys.modules.setdefault("_semester_chief_state", types.ModuleType("_semester_chief_state"))
+    prev = getattr(state, "stamp", None)
+    if prev is not None and prev != stamp:
+        for name in [m for m in list(sys.modules) if m in ("chief", "evals") or m.startswith(("chief.", "evals."))]:
+            sys.modules.pop(name, None)
+    state.stamp = stamp
+
+
+_fresh_modules()
 
 
 # ---------------------------------------------------------------------------

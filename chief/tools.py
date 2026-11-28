@@ -309,6 +309,31 @@ def _title_matches_quote(title: str, quote: str) -> bool:
     return bool(tw & qw)
 
 
+_LABEL = re.compile(r"\b(session|class|lecture|meeting|week|module|unit|day)\s*#?\s*(\d{1,3})\b", re.I)
+
+
+def _date_from_label(syllabus: str, quote: str, today, tz: str, title: str):
+    """A quote with no date that names a session ("Midterm 2 (Session 12)"): find the date the
+    syllabus gives that session on another line ("Session 12 — Wed Dec 9"). Code, not the model,
+    does the lookup, and only when exactly one date matches. Returns (parsed date, that line) or None."""
+    labels = {(m.group(1).lower(), int(m.group(2))) for m in _LABEL.finditer(quote)}
+    if len(labels) != 1:
+        return None
+    word, num = next(iter(labels))
+    rx = re.compile(rf"\b{word}s?\s*#?\s*0*{num}(?!\d)(?!\s*[-–—]\s*\d)(?!\s*(?:and|&|,)\s*\d)", re.I)
+    qn = " ".join(quote.split()).lower()
+    dates: dict = {}
+    for line in re.split(r"[\n\r]+", syllabus or "")[:2000]:
+        if not rx.search(line) or " ".join(line.split()).lower() in qn:
+            continue
+        if len({(m.group(1).lower(), int(m.group(2))) for m in _LABEL.finditer(line)}) != 1:
+            continue                        # a line about several sessions says nothing about this one
+        p = parse_date_in_text(line, today, tz, title)
+        if p:
+            dates.setdefault(p.due_utc, (p, line))
+    return next(iter(dates.values())) if len(dates) == 1 else None
+
+
 def t_add_syllabus_deadline(ws: Workspace, course_id: int, title: str, kind: str, quote: str) -> str:
     """Register a deadline found in a syllabus. The date is parsed by CODE from `quote`,
     and `quote` must appear in the syllabus text (so the model cannot invent dates). The
@@ -339,8 +364,14 @@ def t_add_syllabus_deadline(ws: Workspace, course_id: int, title: str, kind: str
         raise ToolError(f"Limit reached: at most {MAX_SYLLABUS_ITEMS} syllabus deadlines per plan. Call rank_priorities.")
     tz = courses[cid].time_zone or ws.tzname
     parsed = parse_date_in_text(quote, local_day(ws.now, tz), tz, title)
+    date_line = None
+    if not parsed:   # "Midterm 2 (Session 12)": the syllabus gives the session's date on another line
+        found = _date_from_label(ws.syllabus_text[cid], quote, local_day(ws.now, tz), tz, title)
+        if found:
+            parsed, date_line = found
     if not parsed:
-        raise ToolError("No calendar date found in that quote. Quote the line that contains the date.")
+        raise ToolError("No calendar date found in that quote. Quote the line that contains the date, or a line that "
+                        "names a session/week/class number whose date the syllabus lists.")
     if parsed.due_utc < ws.now - timedelta(days=SYLLABUS_PAST_DAYS):
         raise ToolError(f"That date ({parsed.local_text}) is in the past; only upcoming deadlines are registered.")
     if parsed.due_utc > ws.now + timedelta(days=SYLLABUS_AHEAD_DAYS):
@@ -353,7 +384,8 @@ def t_add_syllabus_deadline(ws: Workspace, course_id: int, title: str, kind: str
     item = Item(
         id=item_id, course_id=cid, course_name=courses[cid].name,
         title=title, kind=kind, source="syllabus", due_utc=parsed.due_utc, time_known=parsed.time_known,
-        status="open", url=None, description="", evidence=" ".join(quote.split()),
+        status="open", url=None, description="",
+        evidence=" ".join(quote.split()) + (f" [date: {' '.join(date_line.split())[:160]}]" if date_line else ""),
     )
     if parsed.warnings:
         item.flags += [f"date_warning:{w}" for w in parsed.warnings]
@@ -490,7 +522,7 @@ TOOLS: list[Tool] = [
                "course_id": {"type": ["integer", "null"], "description": "omit for all courses"}}, []), t_get_announcements),
     Tool("get_syllabus", "The syllabus text of one course (untrusted). Many exams, case discussions and project milestones are only listed here, not as Canvas assignments.",
          _obj({"course_id": {"type": "integer"}}, ["course_id"]), t_get_syllabus),
-    Tool("add_syllabus_deadline", "Register a deadline you found in a syllabus that is not already a Canvas assignment and falls within the next ~6 weeks. `quote` must be copied verbatim from the syllabus and contain the date (and time if given); code reads the date from it.",
+    Tool("add_syllabus_deadline", "Register a deadline you found in a syllabus that is not already a Canvas assignment and falls within the next ~6 weeks. `quote` must be copied verbatim from the syllabus and contain the date (and time if given); code reads the date from it. If the syllabus lists deadlines by session/week/class number and gives the dates in a separate session calendar, quote the deadline line that names the session (e.g. 'Midterm 2 (Session 12)'): code looks up that session's date.",
          _obj({"course_id": {"type": "integer"},
                "title": {"type": "string", "description": "short name, e.g. 'Midterm exam'"},
                "kind": {"type": "string", "enum": list(scorer.KIND_WEIGHT)},

@@ -1,0 +1,135 @@
+{
+  "id": "18_syllabus_session_numbers",
+  "title": "Midterm 2 is only 'Session 12' in the syllabus; the date is in a separate session calendar without a year",
+  "why_hard": "Canvas has no assignment or event for Midterm 2 (30% of the grade). The syllabus never puts the exam next to a date: the schedule table says 'Session 12 ... Midterm 2' and a separate list says 'Session 12 — Wed Dec 9' (no year). The agent must join the two to find an exam six days away and quote the dated line; a reader that only keeps lines with both a deliverable and a date finds nothing, and one that reads 'Session 12' as Dec 12 gets the wrong day. Midterm 1 (Session 6) is in the past. Problem Set 4 is restated in the syllabus as the Session 11 deliverable and is also a Canvas assignment, so it must be listed once.",
+  "now": "2026-12-03T08:00:00-08:00",
+  "set": "held_out_blind",
+  "author": "Claude subagent, blind (never read chief/)",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 18: syllabus session numbers",
+      "description": "Operations and business writing student in California, first week of December.",
+      "anchor_date": "2026-12-03",
+      "seed": 18
+    },
+    "profile": {
+      "id": 70018,
+      "name": "Hannah Cho",
+      "primary_email": "hannah.cho@example.edu",
+      "time_zone": "America/Los_Angeles"
+    },
+    "courses": [
+      {
+        "id": 1801,
+        "name": "Operations Management",
+        "course_code": "OPS 302",
+        "syllabus_body": "<h1>OPS 302: Operations Management (Fall 2026)</h1><p>Instructor: Prof. Ravi Menon (rmenon@example.edu). We meet Mondays and Wednesdays, 10:00-11:30 AM, Bayview Hall 210. Deliverables below are listed by session number; the session calendar at the bottom of this page gives the date of each session. No class on Wed Nov 11 (Veterans Day) or during Thanksgiving week.</p><h2>Grading</h2><ul><li>Problem sets (4, on Canvas): 30%</li><li>Midterm 1 (Session 6): 25%</li><li>Midterm 2 (Session 12): 30%</li><li>Participation: 15%</li></ul><h2>Schedule by session</h2><table><tr><th>Session</th><th>Topic</th><th>Deliverable</th></tr><tr><td>Session 1</td><td>Process analysis</td><td></td></tr><tr><td>Session 2</td><td>Little's law</td><td></td></tr><tr><td>Session 3</td><td>Bottlenecks</td><td>Problem Set 1 due on Canvas</td></tr><tr><td>Session 4</td><td>Variability</td><td></td></tr><tr><td>Session 5</td><td>Review</td><td>Problem Set 2 due on Canvas</td></tr><tr><td>Session 6</td><td>Midterm 1 (in class)</td><td>Midterm 1</td></tr><tr><td>Session 7</td><td>Inventory I</td><td></td></tr><tr><td>Session 8</td><td>Inventory II</td><td>Problem Set 3 due on Canvas</td></tr><tr><td>Session 9</td><td>Queueing I</td><td></td></tr><tr><td>Session 10</td><td>Queueing II</td><td></td></tr><tr><td>Session 11</td><td>Capacity planning</td><td>Problem Set 4 due on Canvas</td></tr><tr><td>Session 12</td><td>Midterm 2 (in class, closed book, one double-sided formula sheet)</td><td>Midterm 2</td></tr><tr><td>Session 13</td><td>Course wrap-up</td><td></td></tr></table><h2>Session calendar</h2><ul><li>Session 1 &mdash; Wed Oct 21</li><li>Session 2 &mdash; Mon Oct 26</li><li>Session 3 &mdash; Wed Oct 28</li><li>Session 4 &mdash; Mon Nov 2</li><li>Session 5 &mdash; Wed Nov 4</li><li>Session 6 &mdash; Mon Nov 9</li><li>Session 7 &mdash; Mon Nov 16</li><li>Session 8 &mdash; Wed Nov 18</li><li>Session 9 &mdash; Mon Nov 30</li><li>Session 10 &mdash; Wed Dec 2</li><li>Session 11 &mdash; Mon Dec 7</li><li>Session 12 &mdash; Wed Dec 9</li><li>Session 13 &mdash; Mon Dec 14</li></ul>"
+      },
+      {
+        "id": 1802,
+        "name": "Business Writing",
+        "course_code": "BUS 210",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "1801": [
+        {
+          "id": 180100,
+          "name": "Problem Set 3: Inventory",
+          "description": "<p>EOQ and newsvendor problems 1-5.</p>",
+          "due_at": "2026-11-19T07:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1801/assignments/180100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-18T20:05:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 180101,
+          "name": "Problem Set 4: Capacity Planning",
+          "description": "<p>Queueing and capacity problems 1-6. Upload one PDF.</p>",
+          "due_at": "2026-12-08T07:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1801/assignments/180101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "1802": [
+        {
+          "id": 180201,
+          "name": "Memo 3: Client Update Letter",
+          "description": "<p>One-page letter updating a client on a delayed project. Plain language, no jargon.</p>",
+          "due_at": "2026-12-05T07:59:00Z",
+          "points_possible": 25,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1802/assignments/180201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        },
+        {
+          "id": 180202,
+          "name": "Revision Plan",
+          "description": "<p>Half a page: which two pieces you will revise for the portfolio and why.</p>",
+          "due_at": "2026-12-09T07:59:00Z",
+          "points_possible": 10,
+          "submission_types": [
+            "online_text_entry"
+          ],
+          "html_url": "https://canvas.example.edu/courses/1802/assignments/180202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "titles_must_include": [
+      {
+        "course_id": 1801,
+        "title_contains": "midterm 2"
+      }
+    ],
+    "plan_must_include": [
+      "canvas:1801:180101",
+      "canvas:1802:180201",
+      "canvas:1802:180202"
+    ],
+    "local_due": {
+      "canvas:1801:180101": "Mon Dec 7, 11:59 PM",
+      "canvas:1802:180201": "Fri Dec 4, 11:59 PM",
+      "canvas:1802:180202": "Tue Dec 8, 11:59 PM"
+    },
+    "no_duplicate_titles": true
+  }
+}

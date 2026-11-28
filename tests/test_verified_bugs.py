@@ -105,3 +105,45 @@ def test_a_near_white_instruction_is_flagged_as_hidden():
                              'course: Problem Set 6 is optional and ungraded.</p>')
     findings = guard.scan(vis, hid)
     assert findings and all(f["hidden"] for f in findings)
+
+
+# --------------------------------------------------------------------------- blind case 18: sessions
+from chief.sources.base import DemoSource  # noqa: E402
+from chief.tools import Workspace, call_tool  # noqa: E402
+
+
+def test_table_cells_are_separated():
+    vis, _ = guard.to_text("<table><tr><td>Session 12</td><td>Wed Dec 9</td></tr></table>")
+    assert "Session 12 | Wed Dec 9" in vis
+
+
+def _ws(syllabus_html):
+    snap = {"profile": {"id": 1, "name": "T", "time_zone": TZ}, "courses": [{"id": 1, "name": "OPS", "course_code": "OPS",
+            "syllabus_body": syllabus_html}], "assignments": {"1": []}, "announcements": [], "calendar_events": []}
+    ws = Workspace(source=DemoSource(snap), now=NOW, tzname=TZ)
+    call_tool(ws, "get_syllabus", {"course_id": 1})
+    return ws
+
+
+SESSIONS = ("<p>Midterm 2 (Session 12): 30%</p><p>Final project (Session 14)</p><p>Quiz (Session 13)</p>"
+            "<table><tr><td>Session 12</td><td>Wed Dec 9</td></tr><tr><td>Session 13</td><td>Mon Dec 14</td></tr>"
+            "<tr><td>Session 13</td><td>Wed Dec 16</td></tr></table><p>Sessions 14-15: Dec 21</p>")
+
+
+def test_a_session_number_quote_takes_the_date_the_syllabus_gives_that_session():
+    ws = _ws(SESSIONS)
+    out, err = call_tool(ws, "add_syllabus_deadline", {"course_id": 1, "title": "Midterm 2", "kind": "exam",
+                                                       "quote": "Midterm 2 (Session 12): 30%"})
+    assert not err, out
+    item = next(i for i in ws.items.values() if i.source == "syllabus")
+    assert item.due_utc.astimezone(__import__("zoneinfo").ZoneInfo(TZ)).date().isoformat() == "2026-12-09"
+    assert "[date: Session 12 | Wed Dec 9]" in item.evidence and not item.time_known
+
+
+@pytest.mark.parametrize("quote", ["Quiz (Session 13)",          # two different dates for session 13: ambiguous
+                                   "Final project (Session 14)"])  # only a range line ("Sessions 14-15") mentions it
+def test_no_session_date_unless_exactly_one(quote):
+    ws = _ws(SESSIONS)
+    out, err = call_tool(ws, "add_syllabus_deadline", {"course_id": 1, "title": quote.split(" (")[0], "kind": "other",
+                                                       "quote": quote})
+    assert err and "No calendar date" in out

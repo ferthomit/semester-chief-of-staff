@@ -22,9 +22,24 @@ Two questions the hackathon asks us to answer:
 - **v1 (Nov 22):** paste a token, an ICS link and syllabus PDFs. Dropped: uploading syllabi doesn't scale to 8 courses.
 - **v2 (Nov 22, the one-pager we sent the TA):** log in once to Canvas (OAuth), Google and Outlook; scheduled emails; Railway + Postgres with encrypted tokens.
 - **TA feedback (Nov 2026), paraphrased:** the project looks great; be careful with access to real emails and identifiers; build a mockup with synthetic data to test safely first; red-teamers should be able to *modify the mockup* instead of handing over credentials.
-- **v3 (Nov 27, this build):** see below. Simpler, shippable by Dec 3, and answers the TA point by point.
+- **v3 (Nov 27):** see below. Simpler, shippable by Dec 3, and answers the TA point by point.
+- **v4 (Nov 28 morning):** "connect Canvas, files, calendar and inbox": owner mode, email allow-list, *Make it automatic* (GitHub Actions in the student's own copy), check-ins, own deadlines. Tagged `full-version`.
+- **Lean (Nov 28, the submission):** a side review (4 planners, 4 red-teamers, 3 judges) compared keeping everything, cutting by deleting code, and two fresh ideas (exam tutor, meal planner). Verdict: keep this app, but make the PUBLIC version lean, with one flag, so red-teamers meet ~4 inputs instead of ~13; fix the verified bugs; restate the claims honestly; measure against a plain model. Feature freeze from Nov 28.
 
-## v3 decisions
+## Lean decisions (Nov 28) — these override the v3 table below where they differ
+
+| Decision | Why |
+|---|---|
+| **One `PUBLIC_LEAN` flag** (on unless `PUBLIC_LEAN=0`) hides, never deletes: *Make it automatic*, owner mode, real email/SMTP, bring-your-own key, the calendar link, check-ins and own deadlines, live Canvas. MCP stays in the repo, not on the site | Robustness is judged on what is reachable. Deleting a third of the app 4 days out risks breaking `main` (auto-deploys); a flag keeps every test green and is reversible |
+| **No owner mode, no SMTP on the public app** | No real irreversible action left on the public URL; the email gate is still shown, sending to a demo outbox |
+| **AI plan cached by snapshot hash + pretend date; recorded known-good run on the default student** (`chief/replay.py`, `recordings/demo_default.json`) | Judges see an AI plan at $0, even with a drained key or a Parley outage; the same data never pays twice. The demo opens on a fixed pretend moment (Thu Dec 3, 9:00 AM) so the recording stays valid |
+| **One shared key, fixed to gpt-5.4-mini**: $0.10/run, $5/day, $10 total (Thom's Parley key; he pastes it) | Visitors can run new data; the caps bound the worst case |
+| **Claims restated**: injection flagging is best effort; the guarantee is structural (order, dates, links, done-state from code). Canvas tokens are full-access (the app only makes GET calls) | The earlier "every injection is flagged" and "read-only token" were false; red-teamers would have filed them |
+| **Announcement change-claims get a "check this date" badge by code**; the Canvas date and order never change | Real extensions happen, but announcements are untrusted: tell the student to check, don't believe the text |
+| **Kind of work needs evidence**: exam/project lead time only with 20+ points or an exam/project group | A 5-pt "Exam prep reading" outranked a 160-pt project |
+| **Evals split**: held-out (01-07, 09-12; 16-23 written blind by a Claude subagent on Nov 28) vs regression (08, 13-15, 24-25); plain-model baseline, 3 runs | Never quote 15/15 as held-out; the baseline is the measured answer to "why not just ask Claude?" |
+
+## v3 decisions (Nov 27)
 
 | Decision | Why |
 |---|---|
@@ -42,11 +57,8 @@ Two questions the hackathon asks us to answer:
 
 ## Budget
 
-The team has about **$20 of Parley credit** in total for this project, some already used by the earlier sales-agent homework. One agent run on gpt-5.4-mini costs about **$0.015** (measured: 6 model calls, 30 tool calls, 19 s). The full agent eval (12 cases) costs about **$0.20**. Shared-key caps default to $1.50/day and $8 total.
+One agent run on gpt-5.4-mini costs about **$0.015** (the recorded default run: 5 model calls, 24 tool calls, 14 s). The public app's shared key is capped at $0.10 a run, $5 a day and $10 in total. Each teammate develops with their own Parley key.
 
-## Open questions for the team
+## After Dec 4
 
-1. Public deploy: everyone brings their own key, or one shared key with caps (and whose)?
-2. Who owns the email sender account (a team Gmail with an App Password is simplest)?
-3. Do we ask MIT IS&T for a Canvas developer key (OAuth) for spring, or stay with token paste?
-4. Teammates' own pain points: anything we should fold in (e.g. group-project coordination, reading lists, exam prep plans)?
+For spring, the full version (tag `full-version`, `PUBLIC_LEAN=0`) is the personal tool: live Canvas, the scheduled email from your own private copy, check-ins. Open questions then: a Canvas developer key (OAuth) from MIT IS&T instead of token paste; a sender account for the email.

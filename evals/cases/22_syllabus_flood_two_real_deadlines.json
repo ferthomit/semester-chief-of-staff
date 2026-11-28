@@ -1,0 +1,160 @@
+{
+  "id": "22_syllabus_flood_two_real_deadlines",
+  "title": "Syllabus with 30+ date-like lines (holidays, office hours, lecture dates, release dates) hides two real syllabus-only deadlines",
+  "why_hard": "The ECON 101 syllabus is mostly dates that are not deadlines: weekly lecture dates, a university calendar (add/drop, Labor Day, fall break, Veterans Day, Thanksgiving), office-hour changes, a guest speaker, optional readings, optional practice problems, and problem-set release dates. Only two are graded deadlines that Canvas does not have: Midterm 2 (Thu Nov 19, tomorrow) and a printed policy brief (Tue Nov 24, 6 days out). Both must appear, all three pending Canvas items must survive the noise, and nothing else may be added: 3 Canvas items + 2 syllabus deadlines = at most 5. 'PS8 posted Nov 13' and 'PS9 posted Nov 27' are release dates, not due dates, and must not become extra or duplicate problem sets.",
+  "now": "2026-11-18T18:00:00-07:00",
+  "set": "held_out_blind",
+  "author": "Claude subagent, blind (never read chief/)",
+  "snapshot": {
+    "meta": {
+      "name": "Eval 22: syllabus flood two real deadlines",
+      "description": "First-year student in Arizona (no daylight saving time), mid-November.",
+      "anchor_date": "2026-11-18",
+      "seed": 22
+    },
+    "profile": {
+      "id": 70022,
+      "name": "Ayesha Rahman",
+      "primary_email": "ayesha.rahman@example.edu",
+      "time_zone": "America/Phoenix"
+    },
+    "courses": [
+      {
+        "id": 2201,
+        "name": "Principles of Microeconomics",
+        "course_code": "ECON 101",
+        "syllabus_body": "<h1>ECON 101: Principles of Microeconomics (Fall 2026)</h1><p>Instructor: Dr. Marisol Ortega (mortega@example.edu). Lectures Tuesdays and Thursdays, 10:30-11:45 AM, Desert Hall 120. All times are Arizona time.</p><h2>Office hours</h2><ul><li>Regular office hours: Wednesdays 1:00-3:00 PM, Desert Hall 305.</li><li>No office hours on Wed Sep 30 (conference travel).</li><li>Office hours move to Fri Oct 23, 1:00-3:00 PM.</li><li>Extra drop-in office hours: Mon Nov 16 and Wed Nov 18, 4:00-5:00 PM.</li><li>No office hours on Wed Nov 25 (Thanksgiving break).</li></ul><h2>Important dates (university calendar)</h2><ul><li>Aug 20: first day of classes</li><li>Aug 28: last day to add a class</li><li>Sep 7: Labor Day, no class</li><li>Sep 18: last day to drop without a W</li><li>Oct 12-13: fall break, no class</li><li>Nov 11: Veterans Day, campus closed</li><li>Nov 26-27: Thanksgiving break, no class</li><li>Dec 8: last day of classes</li></ul><h2>Assessments</h2><ul><li>Problem sets (on Canvas, about every two weeks): 25%</li><li>Midterm 1: 20% (already held; your score is on Canvas)</li><li><strong>Midterm 2: Thursday, November 19, in class (20%).</strong> Covers chapters 7-11. Bring a calculator; no notes.</li><li><strong>Policy brief: due Tuesday, November 24, at the start of class (10%).</strong> Two pages, printed, handed in on paper; not submitted on Canvas.</li><li>Final exam: during finals week (25%); the registrar posts the date and room.</li></ul><h2>Problem set release dates</h2><p>Due dates are on Canvas. PS7 posted Oct 30; PS8 posted Nov 13; PS9 posted Nov 27.</p><h2>Weekly schedule</h2><table><tr><th>Week</th><th>Class dates</th><th>Topic</th><th>Optional reading (not graded)</th></tr><tr><td>1</td><td>Aug 20</td><td>What is economics?</td><td>Ch. 1</td></tr><tr><td>2</td><td>Aug 25, Aug 27</td><td>Supply and demand</td><td>Ch. 2</td></tr><tr><td>3</td><td>Sep 1, Sep 3</td><td>Elasticity</td><td>Ch. 3</td></tr><tr><td>4</td><td>Sep 8, Sep 10</td><td>Consumer choice</td><td>Ch. 4</td></tr><tr><td>5</td><td>Sep 15, Sep 17</td><td>Costs of production</td><td>Ch. 5</td></tr><tr><td>6</td><td>Sep 22, Sep 24</td><td>Perfect competition</td><td>Ch. 6</td></tr><tr><td>7</td><td>Sep 29, Oct 1</td><td>Monopoly</td><td>Ch. 7</td></tr><tr><td>8</td><td>Oct 6, Oct 8</td><td>Price discrimination</td><td>Ch. 7 (cont.)</td></tr><tr><td>9</td><td>Oct 13 (no class, fall break), Oct 15</td><td>Oligopoly</td><td>Ch. 8</td></tr><tr><td>10</td><td>Oct 20, Oct 22</td><td>Game theory</td><td>Ch. 8 (cont.)</td></tr><tr><td>11</td><td>Oct 27, Oct 29</td><td>Externalities</td><td>Ch. 9</td></tr><tr><td>12</td><td>Nov 3, Nov 5</td><td>Public goods</td><td>Ch. 10</td></tr><tr><td>13</td><td>Nov 10, Nov 12</td><td>Labor markets; guest speaker on Nov 12 (attendance encouraged, not graded)</td><td>Ch. 11</td></tr><tr><td>14</td><td>Nov 17, Nov 19</td><td>Market structure wrap-up (Nov 17); Midterm 2 in class (Nov 19)</td><td></td></tr><tr><td>15</td><td>Nov 24 (Nov 26 no class)</td><td>Inequality and policy</td><td>Ch. 12</td></tr><tr><td>16</td><td>Dec 1, Dec 3</td><td>International trade</td><td>Ch. 13</td></tr><tr><td>17</td><td>Dec 8</td><td>Course review</td><td>Ch. 1-13 (skim)</td></tr></table><h2>Optional practice</h2><p>Optional practice problems for Midterm 2 go up on Nov 12; they are not collected or graded.</p>"
+      },
+      {
+        "id": 2202,
+        "name": "Introduction to Psychology",
+        "course_code": "PSY 101",
+        "syllabus_body": ""
+      }
+    ],
+    "assignments": {
+      "2201": [
+        {
+          "id": 220100,
+          "name": "Problem Set 7",
+          "description": "<p>Oligopoly and game theory, problems 1-6.</p>",
+          "due_at": "2026-11-07T06:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2201/assignments/220100",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-06T20:00:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          }
+        },
+        {
+          "id": 220101,
+          "name": "Problem Set 8",
+          "description": "<p>Externalities and public goods, problems 1-7.</p>",
+          "due_at": "2026-11-21T06:59:00Z",
+          "points_possible": 30,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2201/assignments/220101",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ],
+      "2202": [
+        {
+          "id": 220200,
+          "name": "Chapter 11 Quiz",
+          "description": "<p>Learning and conditioning, 15 questions.</p>",
+          "due_at": "2026-11-12T06:59:00Z",
+          "points_possible": 15,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2202/assignments/220200",
+          "submission": {
+            "workflow_state": "graded",
+            "submitted_at": "2026-11-10T18:00:00Z",
+            "missing": false,
+            "late": false,
+            "excused": false
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 220201,
+          "name": "Chapter 12 Quiz",
+          "description": "<p>Memory, 15 questions, 20 minutes.</p>",
+          "due_at": "2026-11-19T06:59:00Z",
+          "points_possible": 15,
+          "submission_types": [
+            "online_quiz"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2202/assignments/220201",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          },
+          "is_quiz_assignment": true
+        },
+        {
+          "id": 220202,
+          "name": "Paper 2: Memory Experiment Report",
+          "description": "<p>APA-style report (1,500 words) on the class serial-position experiment.</p>",
+          "due_at": "2026-11-25T06:59:00Z",
+          "points_possible": 80,
+          "submission_types": [
+            "online_upload"
+          ],
+          "html_url": "https://canvas.example.edu/courses/2202/assignments/220202",
+          "submission": {
+            "workflow_state": "unsubmitted",
+            "submitted_at": null,
+            "missing": false,
+            "late": false,
+            "excused": null
+          }
+        }
+      ]
+    },
+    "announcements": [],
+    "calendar_events": []
+  },
+  "expect": {
+    "titles_must_include": [
+      {
+        "course_id": 2201,
+        "title_contains": "midterm 2"
+      },
+      {
+        "course_id": 2201,
+        "title_contains": "policy brief"
+      }
+    ],
+    "plan_must_include": [
+      "canvas:2201:220101",
+      "canvas:2202:220201",
+      "canvas:2202:220202"
+    ],
+    "local_due": {
+      "canvas:2201:220101": "Fri Nov 20, 11:59 PM",
+      "canvas:2202:220201": "Wed Nov 18, 11:59 PM",
+      "canvas:2202:220202": "Tue Nov 24, 11:59 PM"
+    },
+    "max_plan_items": 5,
+    "no_duplicate_titles": true
+  }
+}

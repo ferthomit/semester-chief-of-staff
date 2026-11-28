@@ -76,6 +76,7 @@ FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 200)
 REPO_URL = os.environ.get("REPO_URL", "https://github.com/ferthomit/semester-chief-of-staff")
 MAX_SNAPSHOT_BYTES = 200_000     # demo data editor: compact JSON (the default student is ~90 KB)
 MAX_SNAPSHOT_ITEMS = 500         # courses + assignments + announcements + calendar events
+DEMO_DATE_MIN, DEMO_DATE_MAX = date(2025, 1, 1), date(2028, 12, 31)   # the pretend date's range
 # The default student's recorded AI run (scripts/record_demo_run.py). CHIEF_RECORDING overrides it (tests).
 RECORDING_PATH = Path(os.environ.get("CHIEF_RECORDING") or (ROOT / "recordings" / "demo_default.json"))
 
@@ -555,10 +556,14 @@ def handle_checkin(text: str) -> tuple[str, str]:
 def demo_controls() -> None:
     st.caption("Jordan Lee, 8 fictional courses, with planted traps (time zones, duplicates, "
                "a booby-trapped announcement). Edit it in **Under the hood → Demo data**.")
-    if ss().get("demo_anchor_input") is None:
+    lo, hi = DEMO_DATE_MIN, DEMO_DATE_MAX
+    if not (lo <= ss().demo_anchor <= hi):          # never reachable through the widget; belt and braces
+        ss().demo_anchor = DEFAULT_ANCHOR
+    if ss().get("demo_anchor_input") is None or not (lo <= ss().demo_anchor_input <= hi):
         ss().demo_anchor_input = ss().demo_anchor
     # Keyed (not value=): with value=, every second change was ignored (the widget's identity changed).
     d = st.date_input("Pretend today is", key="demo_anchor_input", disabled=bool(ss().demo_now_override),
+                      min_value=lo, max_value=hi,
                       help="The demo student's 'today' (at 9:00 AM). Thu Dec 3 has a recorded AI run.")
     if d != ss().demo_anchor:
         ss().demo_anchor = d
@@ -1586,7 +1591,7 @@ def tab_demo() -> None:
             else:
                 try:
                     new = json.loads(raw)
-                except (json.JSONDecodeError, RecursionError) as e:
+                except (ValueError, RecursionError) as e:   # JSONDecodeError, or an integer over 4300 digits
                     st.error(f"Not valid JSON: {md(type(e).__name__)}: {md(str(e)[:120])}")
                 else:
                     apply_snapshot(new, ss().demo_now_override, "Applied.")

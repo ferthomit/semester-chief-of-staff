@@ -410,3 +410,22 @@ def test_full_app_explains_the_full_app(monkeypatch):
     at = new_app()
     text = texts(at)
     assert "Make it automatic" in text and "Built, then pulled from the public app" not in text
+
+
+def test_a_huge_integer_in_the_json_editor_is_refused_cleanly(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
+    ta.set_value('{"a": ' + "1" * 5000 + "}")
+    button(at, "Apply JSON").click().run()
+    assert not at.exception
+    assert any("Not valid JSON" in e.value for e in at.error)
+    assert not any("could not be shown" in e.value for e in at.error)
+
+
+def test_the_pretend_date_stays_in_range(monkeypatch):
+    from datetime import date
+    no_model(monkeypatch)
+    at = new_app()
+    w = at.sidebar.date_input(key="demo_anchor_input")
+    assert w.min == date(2025, 1, 1) and w.max == date(2028, 12, 31)

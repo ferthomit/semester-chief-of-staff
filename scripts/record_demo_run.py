@@ -48,7 +48,7 @@ def check(path: Path = OUT) -> int:
         print(f"No valid recording at {path}.")
         return 1
     snap, ws = default_workspace()
-    want = replay.cache_key(snap, ws.now, rec.get("model") or MODEL)
+    want = replay.cache_key(snap, ws.now, rec.get("model") or MODEL, rec.get("provider") or "parley")
     if rec["key"] != want:
         print("The stored run was made on other data (the demo generator or the pretend date changed). Re-record.")
         return 1
@@ -83,7 +83,7 @@ def record(allow_tool_errors: bool = False) -> int:
             if ev.get("type") == "tool" and ev.get("is_error"):
                 print("  ", ev.get("name"), str(ev.get("result_preview"))[:160])
         return 1
-    rec = replay.make_recording(key=replay.cache_key(snap, ws.now, MODEL), turns=recorder.turns, plan=plan,
+    rec = replay.make_recording(key=replay.cache_key(snap, ws.now, MODEL, "parley"), turns=recorder.turns, plan=plan,
                                 snapshot_hash=replay.snapshot_sha(snap), now=ws.now, tzname=ws.tzname, cfg=cfg,
                                 label="default demo student")
     _, ws2 = default_workspace()

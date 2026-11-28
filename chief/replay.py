@@ -37,9 +37,9 @@ def snapshot_sha(snapshot: Any) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
-def cache_key(snapshot: Any, now: datetime, model: str) -> str:
-    """Same data, same pretend time, same model: same key."""
-    return f"{snapshot_sha(snapshot)}|{now.isoformat()}|{model}"
+def cache_key(snapshot: Any, now: datetime, model: str, provider: str = "parley") -> str:
+    """Same data, same pretend time, same provider and model: same key."""
+    return f"{snapshot_sha(snapshot)}|{now.isoformat()}|{provider}:{model}"
 
 
 def demo_workspace(src: Any, now: datetime, tzname: str) -> Any:
@@ -60,7 +60,7 @@ def demo_workspace(src: Any, now: datetime, tzname: str) -> Any:
         err = f"Calendar could not be read ({type(e).__name__})."
     ws = Workspace(source=src, now=now, tzname=tzname, ics_events=evs)
     if err:
-        ws.warnings.append(f"Calendar link: {err}")
+        ws.warnings.append(f"The student's calendar (ICS in the demo data): {err}")
     return ws
 
 
@@ -238,16 +238,16 @@ class PlanCache:
         self._lock = threading.Lock()
 
     def ensure_loaded(self, path: Path) -> None:
-        """Load a stored recording (once per process)."""
+        """Load a stored recording (once per process; ~0.1 ms, so held under the lock: a visitor
+        arriving at the same moment never sees "already loaded" before it is)."""
         p = str(path)
         with self._lock:
             if p in self._loaded:
                 return
-            self._loaded.add(p)
-        rec = load_recording(Path(path))
-        if rec is not None:
-            with self._lock:
+            rec = load_recording(Path(path))
+            if rec is not None:
                 self._stored[rec["key"]] = rec
+            self._loaded.add(p)
 
     def is_stored(self, key: str) -> bool:
         with self._lock:
@@ -274,6 +274,12 @@ class PlanCache:
     def discard(self, key: str) -> None:
         with self._lock:
             self._d.pop(key, None)
+
+    def forget(self, key: str) -> None:
+        """Drop a recording that no longer replays (stored or not), so a fresh run can take its place."""
+        with self._lock:
+            self._d.pop(key, None)
+            self._stored.pop(key, None)
 
     def clear(self) -> None:
         with self._lock:

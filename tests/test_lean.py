@@ -267,7 +267,7 @@ def record_scripted(monkeypatch, snap, ws, turns):
     cfg = LLMConfig(provider="parley", api_key=FAKE_KEY, model="gpt-5.4-mini")
     rp = replay.RecordingProvider(cfg)
     plan = run_agent(ws, cfg, RunLimits(), provider=rp)
-    key = replay.cache_key(snap, ws.now, cfg.model)
+    key = replay.cache_key(snap, ws.now, cfg.model, cfg.provider)
     return plan, replay.make_recording(key=key, turns=rp.turns, plan=plan, snapshot_hash=replay.snapshot_sha(snap),
                                        now=ws.now, tzname=ws.tzname, cfg=cfg)
 
@@ -287,7 +287,7 @@ def test_replay_reproduces_a_run_and_refuses_other_data(monkeypatch):
     snap3 = make_semester(anchor=DEFAULT_ANCHOR + timedelta(days=9), seed=DEFAULT_SEED)
     ws3 = replay.demo_workspace(DemoSource(snap3), demo_now(DEFAULT_ANCHOR + timedelta(days=9), "America/New_York"),
                                 "America/New_York")
-    assert replay.cache_key(snap3, ws3.now, "gpt-5.4-mini") != rec["key"]
+    assert replay.cache_key(snap3, ws3.now, "gpt-5.4-mini", "parley") != rec["key"]
     assert replay.replay(rec, ws3) is None
 
 
@@ -324,7 +324,7 @@ def test_the_stored_default_run_still_replays():
     rec = replay.load_recording(ROOT / "recordings" / "demo_default.json")
     assert rec is not None, "recordings/demo_default.json missing or invalid"
     snap, ws = default_ws()
-    assert rec["key"] == replay.cache_key(snap, ws.now, rec["model"]), "the default demo data changed: re-record"
+    assert rec["key"] == replay.cache_key(snap, ws.now, rec["model"], rec["provider"]), "the default demo data changed: re-record"
     plan = replay.replay(rec, ws)
     assert plan is not None, "the recorded run no longer replays: re-record"
     assert plan.mode == "agent" and rec["tool_errors"] == 0
@@ -344,3 +344,88 @@ def test_calendar_export_has_no_duplicate_syllabus_items_after_an_ai_plan(monkey
     for exported in calls:
         ids = [i.id for i in exported]
         assert len(ids) == len(set(ids)), [i for i in ids if ids.count(i) > 1]
+
+
+def test_replay_ignores_the_per_run_dollar_cap(monkeypatch):
+    monkeypatch.setenv("RUN_CAP_USD", "0")          # an operator stopping paid runs must not lose the $0 replay
+    no_model(monkeypatch)
+    at = new_app()
+    assert at.session_state["plan"] is not None and at.session_state["plan"].usage.get("replayed")
+
+
+def test_a_stale_stored_run_gives_way_to_a_fresh_cached_run(monkeypatch, tmp_path):
+    """The code changed and the stored run no longer replays: the first click pays once, and that
+    fresh run is then replayed (for this visitor and the next), never paid again."""
+    rec = json.loads((ROOT / "recordings" / "demo_default.json").read_text())
+    rec["plan_ids"] = list(reversed(rec["plan_ids"]))               # simulate drift
+    stale = tmp_path / "stale.json"
+    stale.write_text(json.dumps(rec))
+    monkeypatch.setenv("CHIEF_RECORDING", str(stale))
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    scripted(monkeypatch)
+    at = new_app()
+    assert at.session_state["plan"] is None                          # the stale run is not shown
+    button(at, "✨ AI plan").click().run()
+    assert not at.exception and len(Scripted.made) == 1
+    button(at, "✨ AI plan").click().run()
+    assert len(Scripted.made) == 1 and at.session_state["plan"].usage.get("replayed")
+    at2 = new_app()
+    button(at2, "✨ AI plan").click().run()
+    assert len(Scripted.made) == 1 and at2.session_state["plan"].usage.get("replayed")
+
+
+def test_plan_buttons_have_stable_keys(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    assert at.button(key="ai_plan").label.startswith("✨ AI plan")
+    assert at.button(key="quick_plan").label.startswith("⚡ Quick plan")
+
+
+def test_lean_errors_never_suggest_an_own_key(monkeypatch):
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHARED_DAILY_CAP_USD", "0.05")
+    scripted(monkeypatch)
+    at = add_announcement(new_app())
+    button(at, "✨ AI plan").click().run()
+    errs = " ".join(e.value for e in at.error)
+    assert errs and "own key" not in errs and "Quick plan" in errs
+
+
+def test_pretend_date_changes_take_effect_every_time(monkeypatch):
+    """With value= the date widget changed identity on every change, so every second pick was lost."""
+    from datetime import date
+    no_model(monkeypatch)
+    at = new_app()
+    w = at.sidebar.date_input(key="demo_anchor_input")
+    w.set_value(date(2026, 12, 4)).run()
+    assert at.session_state["demo_anchor"] == date(2026, 12, 4) and at.session_state["plan"] is None
+    at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 3)).run()
+    assert at.session_state["demo_anchor"] == date(2026, 12, 3)
+    assert at.session_state["plan"] is not None and at.session_state["plan"].usage.get("replayed")
+
+
+def test_full_app_explains_the_full_app(monkeypatch):
+    monkeypatch.setenv("PUBLIC_LEAN", "0")
+    no_model(monkeypatch)
+    at = new_app()
+    text = texts(at)
+    assert "Make it automatic" in text and "Built, then pulled from the public app" not in text
+
+
+def test_a_huge_integer_in_the_json_editor_is_refused_cleanly(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
+    ta.set_value('{"a": ' + "1" * 5000 + "}")
+    button(at, "Apply JSON").click().run()
+    assert not at.exception
+    assert any("Not valid JSON" in e.value for e in at.error)
+    assert not any("could not be shown" in e.value for e in at.error)
+
+
+def test_the_pretend_date_stays_in_range(monkeypatch):
+    from datetime import date
+    no_model(monkeypatch)
+    at = new_app()
+    w = at.sidebar.date_input(key="demo_anchor_input")
+    assert w.min == date(2025, 1, 1) and w.max == date(2028, 12, 31)

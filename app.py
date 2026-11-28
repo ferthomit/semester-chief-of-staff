@@ -354,9 +354,10 @@ def llm_config() -> LLMConfig | None:
 # ---------------------------------------------------------------------------
 # The AI plan cache: a run on demo data someone already ran is replayed at $0 (chief.replay)
 # ---------------------------------------------------------------------------
-def cache_model() -> str:
+def cache_model() -> tuple[str, str]:
+    """(provider, model) the AI plan would use; with no key, the shared default (what the stored run used)."""
     cfg = llm_config()
-    return cfg.model if cfg else DEFAULT_MODELS["parley"]
+    return (cfg.provider, cfg.model) if cfg else ("parley", DEFAULT_MODELS["parley"])
 
 
 def demo_cache_key() -> str | None:
@@ -365,7 +366,8 @@ def demo_cache_key() -> str | None:
         return None
     snap = demo_snapshot()
     now = current_now(current_tz(DemoSource(snap)))
-    return replay.cache_key(snap, now, cache_model())
+    provider, model = cache_model()
+    return replay.cache_key(snap, now, model, provider)
 
 
 def cached_run(key: str | None) -> dict | None:
@@ -553,7 +555,10 @@ def handle_checkin(text: str) -> tuple[str, str]:
 def demo_controls() -> None:
     st.caption("Jordan Lee, 8 fictional courses, with planted traps (time zones, duplicates, "
                "a booby-trapped announcement). Edit it in **Under the hood → Demo data**.")
-    d = st.date_input("Pretend today is", value=ss().demo_anchor, disabled=bool(ss().demo_now_override),
+    if ss().get("demo_anchor_input") is None:
+        ss().demo_anchor_input = ss().demo_anchor
+    # Keyed (not value=): with value=, every second change was ignored (the widget's identity changed).
+    d = st.date_input("Pretend today is", key="demo_anchor_input", disabled=bool(ss().demo_now_override),
                       help="The demo student's 'today' (at 9:00 AM). Thu Dec 3 has a recorded AI run.")
     if d != ss().demo_anchor:
         ss().demo_anchor = d
@@ -1659,7 +1664,7 @@ def tab_evals() -> None:
 
 
 def tab_about() -> None:
-    p = ROOT / "docs" / "HOW_IT_WORKS.md"
+    p = ROOT / "docs" / ("HOW_IT_WORKS.md" if PUBLIC_LEAN else "HOW_IT_WORKS_FULL.md")
     st.markdown(p.read_text() if p.exists() else f"See {REPO_URL}")
 
 

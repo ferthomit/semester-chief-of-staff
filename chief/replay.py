@@ -37,9 +37,9 @@ def snapshot_sha(snapshot: Any) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
-def cache_key(snapshot: Any, now: datetime, model: str) -> str:
-    """Same data, same pretend time, same model: same key."""
-    return f"{snapshot_sha(snapshot)}|{now.isoformat()}|{model}"
+def cache_key(snapshot: Any, now: datetime, model: str, provider: str = "parley") -> str:
+    """Same data, same pretend time, same provider and model: same key."""
+    return f"{snapshot_sha(snapshot)}|{now.isoformat()}|{provider}:{model}"
 
 
 def demo_workspace(src: Any, now: datetime, tzname: str) -> Any:

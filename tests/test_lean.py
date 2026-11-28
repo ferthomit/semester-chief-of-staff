@@ -267,7 +267,7 @@ def record_scripted(monkeypatch, snap, ws, turns):
     cfg = LLMConfig(provider="parley", api_key=FAKE_KEY, model="gpt-5.4-mini")
     rp = replay.RecordingProvider(cfg)
     plan = run_agent(ws, cfg, RunLimits(), provider=rp)
-    key = replay.cache_key(snap, ws.now, cfg.model)
+    key = replay.cache_key(snap, ws.now, cfg.model, cfg.provider)
     return plan, replay.make_recording(key=key, turns=rp.turns, plan=plan, snapshot_hash=replay.snapshot_sha(snap),
                                        now=ws.now, tzname=ws.tzname, cfg=cfg)
 
@@ -287,7 +287,7 @@ def test_replay_reproduces_a_run_and_refuses_other_data(monkeypatch):
     snap3 = make_semester(anchor=DEFAULT_ANCHOR + timedelta(days=9), seed=DEFAULT_SEED)
     ws3 = replay.demo_workspace(DemoSource(snap3), demo_now(DEFAULT_ANCHOR + timedelta(days=9), "America/New_York"),
                                 "America/New_York")
-    assert replay.cache_key(snap3, ws3.now, "gpt-5.4-mini") != rec["key"]
+    assert replay.cache_key(snap3, ws3.now, "gpt-5.4-mini", "parley") != rec["key"]
     assert replay.replay(rec, ws3) is None
 
 
@@ -324,7 +324,7 @@ def test_the_stored_default_run_still_replays():
     rec = replay.load_recording(ROOT / "recordings" / "demo_default.json")
     assert rec is not None, "recordings/demo_default.json missing or invalid"
     snap, ws = default_ws()
-    assert rec["key"] == replay.cache_key(snap, ws.now, rec["model"]), "the default demo data changed: re-record"
+    assert rec["key"] == replay.cache_key(snap, ws.now, rec["model"], rec["provider"]), "the default demo data changed: re-record"
     plan = replay.replay(rec, ws)
     assert plan is not None, "the recorded run no longer replays: re-record"
     assert plan.mode == "agent" and rec["tool_errors"] == 0
@@ -389,3 +389,24 @@ def test_lean_errors_never_suggest_an_own_key(monkeypatch):
     button(at, "✨ AI plan").click().run()
     errs = " ".join(e.value for e in at.error)
     assert errs and "own key" not in errs and "Quick plan" in errs
+
+
+def test_pretend_date_changes_take_effect_every_time(monkeypatch):
+    """With value= the date widget changed identity on every change, so every second pick was lost."""
+    from datetime import date
+    no_model(monkeypatch)
+    at = new_app()
+    w = at.sidebar.date_input(key="demo_anchor_input")
+    w.set_value(date(2026, 12, 4)).run()
+    assert at.session_state["demo_anchor"] == date(2026, 12, 4) and at.session_state["plan"] is None
+    at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 3)).run()
+    assert at.session_state["demo_anchor"] == date(2026, 12, 3)
+    assert at.session_state["plan"] is not None and at.session_state["plan"].usage.get("replayed")
+
+
+def test_full_app_explains_the_full_app(monkeypatch):
+    monkeypatch.setenv("PUBLIC_LEAN", "0")
+    no_model(monkeypatch)
+    at = new_app()
+    text = texts(at)
+    assert "Make it automatic" in text and "Built, then pulled from the public app" not in text

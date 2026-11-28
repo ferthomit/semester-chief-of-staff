@@ -1616,42 +1616,88 @@ def tab_trace() -> None:
             st.dataframe(log[-500:], hide_index=True, width="stretch")
 
 
+def _load_json(p: Path):
+    try:
+        return json.loads(p.read_text()) if p.exists() else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+SET_ORDER = [("held_out", "Held-out (01-07, 09-12)"), ("held_out_blind", "Held-out, blind (Nov 28)"),
+             ("regression", "Regression (added after a fix)")]
+
+
+def _set_line(r: dict) -> str:
+    parts = []
+    for key, label in SET_ORDER:
+        s = (r.get("by_set") or {}).get(key)
+        if s:
+            parts.append(f"{label}: **{s['passed']}/{s['total']}**")
+    return " · ".join(parts)
+
+
 def tab_evals() -> None:
-    st.markdown("Fictional students with a known right answer. Success = every expectation in a case holds. "
-                "Cases 01-07 and 09-12 were written before the code was tuned on them (held-out); 08 and 13-15 "
-                "are regression cases, added after a failure was found and fixed.")
-    res_path = ROOT / "evals" / "results" / "latest.json"
+    st.markdown("Fictional students with a known right answer; a case passes when every expectation in it holds. "
+                "**Only the held-out rates measure quality**: cases 01-07 and 09-12 were written before the code was "
+                "tuned on them, and 16-23 were written on Nov 28 by a Claude subagent that never read the code "
+                "(`chief/`). Regression cases (08, 13-15, 24-25) were added after a failure was found and fixed, so "
+                "they guard the fixes but are expected to pass.")
+    res_dir = ROOT / "evals" / "results"
+    res_path = res_dir / "latest.json"
     if st.button("Run the free (code-only) evals now") and allow_free_compute():
         from evals.run_evals import run_all
         with st.spinner("Running…"):
             res = run_all(agent=False, save=False)  # a visitor's click never writes to the server's disk
-        try:  # keep the saved (paid) agent layer next to the fresh code-only layer
-            saved = json.loads(res_path.read_text()) if res_path.exists() else {}
-            if isinstance(saved, dict) and saved.get("agent"):
-                res["agent"] = saved["agent"]
-        except (OSError, json.JSONDecodeError):
-            pass
+        saved = _load_json(res_path)
+        if isinstance(saved, dict) and saved.get("agent"):
+            res["agent"] = saved["agent"]       # keep the saved (paid) agent layer next to the fresh code-only one
         st.session_state["eval_live"] = res
-    res = st.session_state.get("eval_live")
-    if res is None and res_path.exists():
-        try:
-            res = json.loads(res_path.read_text())
-        except json.JSONDecodeError:
-            res = None
+    res = st.session_state.get("eval_live") or _load_json(res_path)
     if not res:
         st.info("No results yet. Run `python -m evals.run_evals --agent` locally, or the free evals above.")
         return
-    for layer in ("deterministic", "agent"):
+    for layer, title in (("deterministic", "Code only (Quick plan)"), ("agent", "Agent (AI plan)")):
         r = res.get(layer)
         if not r:
             continue
-        st.markdown(f"**{layer.capitalize()} layer** · {r['passed']}/{r['total']} cases pass "
-                    f"({100 * r['passed'] / max(1, r['total']):.0f}%)" + (f" · ${r.get('cost_usd', 0):.3f}" if layer == "agent" else ""))
+        cost = f" · ${r.get('cost_usd', 0):.3f} · {md(r.get('model', ''))}" if layer == "agent" else ""
+        st.markdown(f"**{title}** · {r['passed']}/{r['total']} cases{cost}")
+        if r.get("by_set"):
+            st.markdown(_set_line(r))
         if r.get("failure_modes"):
             st.caption("Failure modes: " + ", ".join(f"{md(k)} ×{md(v)}" for k, v in r["failure_modes"].items()))
-        st.dataframe([{"case": c["id"], "pass": c["passed"], "failed checks": "; ".join(c["failures"])[:300]}
-                      for c in r["cases"]], hide_index=True, width="stretch")
+        st.dataframe([{"case": c["id"], "set": c.get("set", ""), "pass": c["passed"],
+                       "failed checks": "; ".join(c["failures"])[:300]} for c in r["cases"]],
+                     hide_index=True, width="stretch")
     st.caption(f"Results from {md(res.get('generated_at', '?'))}")
+
+    first = _load_json(res_dir / "blind_first_run.json")
+    if isinstance(first, dict):
+        st.markdown("#### First run on the blind cases, before any fix")
+        st.markdown(md(first.get("summary", "")))
+        if first.get("failures"):
+            st.dataframe(first["failures"], hide_index=True, width="stretch")
+
+    base = _load_json(res_dir / "baseline.json")
+    if isinstance(base, dict) and base.get("runs"):
+        st.markdown("#### Why not just ask a model? Plain-model baseline")
+        rates = ", ".join(f"{r['passed']}/{r['total']}" for r in base["runs"])
+        ov, sv = base.get("order_variance") or {}, base.get("scorer_order_variance") or {}
+        st.markdown(
+            f"Same cases, same checker, **plain {md(base.get('model'))}** with the whole snapshot in one prompt and "
+            f"no tools ({len(base['runs'])} runs): **{rates}** cases pass. Its order was identical across runs in "
+            f"**{100 * ov.get('identical_order_share', 0):.0f}%** of cases (top 3 identical in "
+            f"{100 * ov.get('identical_top3_share', 0):.0f}%; mean pairwise Kendall distance "
+            f"{ov.get('mean_pairwise_kendall_distance', 0):.2f}). The agent's order comes from the scorer: identical in "
+            f"**{100 * sv.get('identical_order_share', 1):.0f}%** (distance {sv.get('mean_pairwise_kendall_distance', 0):.2f}). "
+            f"Cost ${base.get('cost_usd', 0):.3f}.")
+        last = base["runs"][-1]
+        if last.get("by_set"):
+            st.caption("Last baseline run by set: " + " · ".join(
+                f"{label}: {last['by_set'][k]['passed']}/{last['by_set'][k]['total']}"
+                for k, label in SET_ORDER if k in last["by_set"]))
+        if base.get("flaky_cases"):
+            st.caption("Cases whose pass/fail changed between runs: " + ", ".join(md(c) for c in base["flaky_cases"]))
 
 
 def tab_about() -> None:

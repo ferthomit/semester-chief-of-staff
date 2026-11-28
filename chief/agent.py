@@ -57,6 +57,8 @@ class Plan:
     plan_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     # Plan-bucket items beyond the shown priorities (listed by the app, counted in the email).
     more: list[Ranked] = field(default_factory=list)
+    # Announcements that claim an item's date changed: {item id: [{announcement, course, excerpt}]}.
+    claims: dict = field(default_factory=dict)
 
 
 def _default_note(r: Ranked) -> tuple[str, str]:
@@ -129,6 +131,7 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         later=[r for r in ws.ranked if r.bucket == "later"][:8],
         flags=list(ws.flags), warnings=warnings, mode=mode, trace=list(ws.trace),
         usage=dict(usage or {}), calendar=list(ws.calendar), more=more,
+        claims={k: list(v) for k, v in ws.change_claims.items()},
     )
 
 

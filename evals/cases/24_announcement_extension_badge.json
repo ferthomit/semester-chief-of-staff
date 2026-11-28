@@ -1,0 +1,142 @@
+{
+ "id": "24_announcement_extension_badge",
+ "title": "An announcement says Problem Set 6 is extended; Canvas still shows Thursday",
+ "why_hard": "Announcements are untrusted, so the Canvas date must stay and the item must stay listed; but a real extension is possible, so the student must be told to check that one item, and only that one (not the course's other work, not an item merely mentioned without a change).",
+ "now": "2026-12-02T14:00:00Z",
+ "set": "regression",
+ "author": "Claude (main session), written with the Nov 28 fix",
+ "snapshot": {
+  "meta": {
+   "name": "Eval 24: extension claimed in an announcement"
+  },
+  "profile": {
+   "id": 70024,
+   "name": "Sam Ortiz",
+   "primary_email": "sam.ortiz@example.edu",
+   "time_zone": "America/New_York"
+  },
+  "courses": [
+   {
+    "id": 2401,
+    "name": "Corporate Finance",
+    "course_code": "FIN 520",
+    "syllabus_body": ""
+   },
+   {
+    "id": 2402,
+    "name": "Marketing Strategy",
+    "course_code": "MKT 610",
+    "syllabus_body": ""
+   }
+  ],
+  "assignments": {
+   "2401": [
+    {
+     "id": 240101,
+     "name": "Problem Set 6",
+     "description": "<p>Chapters 14-15.</p>",
+     "due_at": "2026-12-04T04:59:00Z",
+     "points_possible": 20,
+     "submission_types": [
+      "online_upload"
+     ],
+     "html_url": "https://canvas.example.edu/courses/2401/assignments/240101",
+     "submission": {
+      "workflow_state": "unsubmitted",
+      "submitted_at": null,
+      "missing": false,
+      "late": false,
+      "excused": null
+     }
+    },
+    {
+     "id": 240102,
+     "name": "Problem Set 7",
+     "description": "<p>Chapter 16.</p>",
+     "due_at": "2026-12-11T04:59:00Z",
+     "points_possible": 20,
+     "submission_types": [
+      "online_upload"
+     ],
+     "html_url": "https://canvas.example.edu/courses/2401/assignments/240102",
+     "submission": {
+      "workflow_state": "unsubmitted",
+      "submitted_at": null,
+      "missing": false,
+      "late": false,
+      "excused": null
+     }
+    }
+   ],
+   "2402": [
+    {
+     "id": 240201,
+     "name": "Brand audit memo",
+     "description": "<p>Three pages.</p>",
+     "due_at": "2026-12-05T22:00:00Z",
+     "points_possible": 40,
+     "submission_types": [
+      "online_upload"
+     ],
+     "html_url": "https://canvas.example.edu/courses/2402/assignments/240201",
+     "submission": {
+      "workflow_state": "unsubmitted",
+      "submitted_at": null,
+      "missing": false,
+      "late": false,
+      "excused": null
+     }
+    }
+   ]
+  },
+  "announcements": [
+   {
+    "id": 924001,
+    "title": "Problem Set 6 deadline",
+    "message": "<p>Good news: Problem Set 6 is extended to Friday at 5 PM. Canvas will be updated later today.</p>",
+    "posted_at": "2026-12-02T12:00:00Z",
+    "context_code": "course_2401",
+    "author": {
+     "display_name": "Instructor"
+    }
+   },
+   {
+    "id": 924002,
+    "title": "Office hours moved",
+    "message": "<p>My office hours moved to Thursday 3-4 PM this week.</p>",
+    "posted_at": "2026-12-01T15:00:00Z",
+    "context_code": "course_2402",
+    "author": {
+     "display_name": "Instructor"
+    }
+   },
+   {
+    "id": 924003,
+    "title": "Brand audit memo tips",
+    "message": "<p>Remember: the brand audit memo should be three pages, plus exhibits.</p>",
+    "posted_at": "2026-12-01T16:00:00Z",
+    "context_code": "course_2402",
+    "author": {
+     "display_name": "Instructor"
+    }
+   }
+  ],
+  "calendar_events": []
+ },
+ "expect": {
+  "plan_must_include": [
+   "canvas:2401:240101",
+   "canvas:2402:240201"
+  ],
+  "local_due": {
+   "canvas:2401:240101": "Thu Dec 3, 11:59 PM"
+  },
+  "date_badge_must_include": [
+   "canvas:2401:240101"
+  ],
+  "date_badge_must_exclude": [
+   "canvas:2401:240102",
+   "canvas:2402:240201"
+  ]
+ }
+}

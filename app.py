@@ -37,7 +37,7 @@ def _load_secrets() -> None:
 
 _load_secrets()
 
-from chief import checkin, normalize, scorer  # noqa: E402
+from chief import checkin, claims, normalize, scorer  # noqa: E402
 from chief.agent import Plan, build_plan, run_agent  # noqa: E402
 from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
 from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
@@ -920,7 +920,19 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
 
 
 def _due(r, tzname: str) -> str:
-    return fmt_local(r.item.due_utc, tzname, r.item.time_known) if r.item.due_utc else "no date"
+    due = fmt_local(r.item.due_utc, tzname, r.item.time_known) if r.item.due_utc else "no date"
+    return due + (" ⚠️ check this date" if claims.has_claim(r.item) else "")
+
+
+def claim_badge(plan: Plan, it) -> None:
+    """An announcement claims this item changed (code-matched): say so, keep the Canvas date."""
+    if not claims.has_claim(it):
+        return
+    found = (getattr(plan, "claims", None) or {}).get(it.id) or []
+    st.markdown(":orange[⚠️ **Check this date:** an announcement may change it.] The date above is the one in "
+                "Canvas; the app does not change dates from announcements.")
+    for c in found[:2]:
+        st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
 
 
 def show_plan(plan: Plan) -> None:
@@ -958,6 +970,7 @@ def show_plan(plan: Plan) -> None:
             pts = f" · {it.points:g} pts" if it.points else ""
             st.markdown(f"**{i}.** :{color}[{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}] · due **{md(due)}**{md(pts)} · {md(it.course_name)}")
             st.markdown(f"**{item_link(it.title, it.url)}**")
+            claim_badge(plan, it)
             st.markdown(("🤖 " if e.from_model else "") + md(e.why))
             st.markdown(f"→ *First step:* {md(e.first_step)}")
             with st.expander(f"Why this rank (score {r.score})"):
@@ -1208,7 +1221,8 @@ def tab_calendar() -> None:
         row = {"Due": fmt_local(it.due_utc, ws.tzname, it.time_known) if it.due_utc else "",
                "Course": it.course_name, "Item": it.title, "Kind": it.kind, "Points": it.points,
                "Status": it.status, "Source": it.source,
-               "Flags": ", ".join(str(f).split(":")[0] for f in it.flags)}
+               "Flags": ", ".join(sorted({"check date (announcement)" if str(f).startswith(claims.FLAG)
+                                          else str(f).split(":")[0] for f in it.flags}))}
         if live_links():
             row["Link"] = https_or_none(it.url)
         rows.append(row)

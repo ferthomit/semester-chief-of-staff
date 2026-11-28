@@ -1,0 +1,111 @@
+{
+ "id": "25_exam_word_small_points",
+ "title": "A 5-point 'Exam prep reading' must not outrank a 160-point team project",
+ "why_hard": "Guessing the kind of work from a title word gives the reading an exam's 5-day lead time and puts it above the 160-point project due in 9 days. A title word alone is not evidence: exam/project lead time needs the points (or an exam/project group).",
+ "now": "2026-12-02T14:00:00Z",
+ "set": "regression",
+ "author": "Claude (main session), written with the Nov 28 fix",
+ "snapshot": {
+  "meta": {
+   "name": "Eval 25: exam word, small points"
+  },
+  "profile": {
+   "id": 70025,
+   "name": "Priya Nair",
+   "primary_email": "priya.nair@example.edu",
+   "time_zone": "America/New_York"
+  },
+  "courses": [
+   {
+    "id": 2501,
+    "name": "Behavioral Economics",
+    "course_code": "ECON 330",
+    "syllabus_body": ""
+   },
+   {
+    "id": 2502,
+    "name": "Operations Management",
+    "course_code": "OPS 520",
+    "syllabus_body": ""
+   }
+  ],
+  "assignments": {
+   "2501": [
+    {
+     "id": 250101,
+     "name": "Exam prep reading",
+     "description": "<p>Read the review notes before the final.</p>",
+     "due_at": "2026-12-06T04:59:00Z",
+     "points_possible": 5,
+     "submission_types": [
+      "online_text_entry"
+     ],
+     "html_url": "https://canvas.example.edu/courses/2501/assignments/250101",
+     "submission": {
+      "workflow_state": "unsubmitted",
+      "submitted_at": null,
+      "missing": false,
+      "late": false,
+      "excused": null
+     }
+    }
+   ],
+   "2502": [
+    {
+     "id": 250201,
+     "name": "Team project final report",
+     "description": "<p>20 pages, one per team.</p>",
+     "due_at": "2026-12-11T22:00:00Z",
+     "points_possible": 160,
+     "submission_types": [
+      "online_upload"
+     ],
+     "html_url": "https://canvas.example.edu/courses/2502/assignments/250201",
+     "submission": {
+      "workflow_state": "unsubmitted",
+      "submitted_at": null,
+      "missing": false,
+      "late": false,
+      "excused": null
+     }
+    },
+    {
+     "id": 250202,
+     "name": "Problem Set 5",
+     "description": "<p>Queueing.</p>",
+     "due_at": "2026-12-03T22:00:00Z",
+     "points_possible": 20,
+     "submission_types": [
+      "online_upload"
+     ],
+     "html_url": "https://canvas.example.edu/courses/2502/assignments/250202",
+     "submission": {
+      "workflow_state": "unsubmitted",
+      "submitted_at": null,
+      "missing": false,
+      "late": false,
+      "excused": null
+     }
+    }
+   ]
+  },
+  "announcements": [],
+  "calendar_events": []
+ },
+ "expect": {
+  "top3_must_include": [
+   "canvas:2502:250201"
+  ],
+  "order": [
+   [
+    "canvas:2502:250201",
+    "canvas:2501:250101"
+   ]
+  ],
+  "plan_must_include": [
+   "canvas:2501:250101",
+   "canvas:2502:250201",
+   "canvas:2502:250202"
+  ]
+ }
+}

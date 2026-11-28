@@ -12,6 +12,7 @@ import re
 from datetime import timedelta
 
 from .agent import Plan
+from .claims import NOTE as CLAIM_NOTE, has_claim
 from .dates import fmt_local, to_local
 from .guard import defang
 from .scorer import BUCKET_LABEL
@@ -70,6 +71,8 @@ def plan_text(plan: Plan, footer: str = "") -> str:
             it = e.ranked.item
             due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
             lines.append(f"{i}. [{BUCKET_LABEL[e.ranked.bucket]}] {defang(it.course_name)}: {defang(it.title)} (due {due})")
+            if has_claim(it):
+                lines.append(f"   Check this date: {CLAIM_NOTE}.")
             lines.append(f"   Why: {defang(e.why)}")
             lines.append(f"   First step: {defang(e.first_step)}")
             if _safe_url(it.url):
@@ -107,6 +110,8 @@ def plan_markdown(plan: Plan) -> str:
             title = _mdesc(defang(it.title))
             if _safe_url(it.url):
                 title = f"[{title}]({it.url.replace('(', '%28').replace(')', '%29')})"
+            if has_claim(it):
+                due += f" ⚠️ {CLAIM_NOTE}"
             md.append(f"| {i} | {due} | {_mdesc(defang(it.course_name))} | {title} | "
                       f"{_mdesc(defang(e.why))} | {_mdesc(defang(e.first_step))} |")
     more = _more_line(plan)
@@ -124,10 +129,12 @@ def plan_html(plan: Plan, footer: str = "") -> str:
         url = _safe_url(it.url)
         title = f'<a href="{esc(url)}">{esc(defang(it.title))}</a>' if url else esc(defang(it.title))
         color = {"overdue": "#b42318", "today": "#b54708"}.get(e.ranked.bucket, "#344054")
+        claim = f'<div style="font-size:12px;color:#b54708">⚠️ {esc(CLAIM_NOTE)}</div>' if has_claim(it) else ""
         rows.append(
             f'<tr><td style="padding:8px 6px;vertical-align:top;color:#667085">{i}</td>'
             f'<td style="padding:8px 6px;vertical-align:top">'
             f'<div style="font-size:12px;color:{color};font-weight:600">{esc(BUCKET_LABEL[e.ranked.bucket])} · due {esc(due)}</div>'
+            f'{claim}'
             f'<div style="font-weight:600">{esc(defang(it.course_name))}: {title}</div>'
             f'<div style="color:#475467">{esc(defang(e.why))}</div>'
             f'<div style="color:#475467"><b>First step:</b> {esc(defang(e.first_step))}</div></td></tr>')

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
-from . import guard, normalize, scorer
+from . import claims, guard, normalize, scorer
 from .dates import fmt_local, local_day, parse_date_in_text
 from .models import Announcement, CalendarEvent, Course, Item, Ranked
 from .sources.base import Source, SourceError
@@ -52,6 +52,7 @@ class Workspace:
     items: dict[str, Item] = field(default_factory=dict)
     fetched_courses: set[int] = field(default_factory=set)
     announcements: dict[str, Announcement] = field(default_factory=dict)
+    change_claims: dict[str, list[dict]] = field(default_factory=dict)   # item id -> announcement claims
     syllabus_text: dict[int, str] = field(default_factory=dict)
     flags: list[dict] = field(default_factory=list)      # {"ref","course","rule","excerpt"}
     calendar: list[CalendarEvent] = field(default_factory=list)
@@ -176,6 +177,9 @@ class Workspace:
 
     def rank(self) -> list[Ranked]:
         normalize.dedupe(list(self.items.values()))
+        # Announcements that claim a change get a "check this date" flag; never a new date or order.
+        self.change_claims = claims.find(self.items.values(), self.announcements.values())
+        claims.mark(self.items, self.change_claims)
         self.ranked = scorer.rank(list(self.items.values()), self.now, self.tzname)
         return self.ranked
 

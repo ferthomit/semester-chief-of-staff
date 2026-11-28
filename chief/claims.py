@@ -1,0 +1,97 @@
+"""Announcements that claim a deadline changed: a "check this date" badge, by code.
+
+Announcements are untrusted, so "Problem Set 6 is extended to Friday" never changes the
+Canvas date or the order (an injection could say the same thing). But real extensions
+happen, and a student who sees only the old date would be misled. So code (not the model)
+looks for an announcement sentence, in the same course, that names an open item and uses a
+change word (cancelled, extended, moved, postponed, optional, no longer due...). The item
+then carries the flag "change_claim:<announcement id>" and the app shows "an announcement may
+change this date: check it" next to it. The date shown stays the one in Canvas.
+
+Only the text a human reader sees counts (hidden text is a red flag of its own, handled by
+the injection scan), and only items of the announcement's own course.
+"""
+from __future__ import annotations
+
+import re
+from typing import Iterable
+
+from .checkin import norm
+from .models import Announcement, Item
+
+FLAG = "change_claim:"
+MAX_CLAIMS_PER_ITEM = 3
+
+CHANGE = re.compile(
+    r"\b(?:cancel(?:l?ed|l?ing|s)?|called\s+off|extend(?:ed|ing|s)?|extension|postpon(?:ed|ing|es|e)|"
+    r"push(?:ed|ing)?\s+(?:back|to|out)|mov(?:ed|ing)\b|resched\w*|delay(?:ed|ing)?|optional|"
+    r"no\s+longer\s+(?:due|required|graded|needed|happening)|not\s+(?:due|required|graded|collected)\b|"
+    r"(?:now|instead)\s+due|new\s+(?:due\s+)?(?:date|deadline|time)|"
+    r"(?:due\s+date|deadline)\s+(?:is|has\s+been|was|will\s+be)\s+(?:changed|moved|extended|pushed)|"
+    r"dropped|waived|won'?t\s+be\s+(?:due|graded|collected)|will\s+not\s+be\s+(?:due|graded|collected))",
+    re.I)
+_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+|;\s+|\s+-\s+")
+_STOP = {"the", "and", "for", "your", "our", "this", "that", "with", "due", "are", "will", "has", "have",
+         "week", "class", "assignment", "part", "all", "one", "two", "new", "from"}
+
+
+def _sentences(a: Announcement) -> list[str]:
+    parts = [a.title] + _SPLIT.split(a.text or "")
+    return [p.strip() for p in parts if p and p.strip()][:200]
+
+
+def mentions(sentence: str, item: Item) -> bool:
+    """Does this sentence name this item? ("PS6" names "Problem Set 6"; "the policy paper"
+    names "Final Policy Paper".)"""
+    t = norm(item.title).split()
+    if not t:
+        return False
+    s = norm(sentence)
+    stoks = set(s.split())
+    title = " ".join(t)
+    if len(title) >= 6 and f" {title} " in f" {s} ":
+        return True
+    nums = {w for w in t if w.isdigit()}
+    words = {w for w in t if not w.isdigit() and len(w) >= 3 and w not in _STOP}
+    if nums:
+        return nums <= stoks and bool(words & stoks)
+    return len(words) >= 2 and len(words & stoks) >= 2
+
+
+def find(items: Iterable[Item], announcements: Iterable[Announcement]) -> dict[str, list[dict]]:
+    """{item id: [{"announcement": id, "course": name, "excerpt": sentence}]} for open items."""
+    by_course: dict[int, list[Item]] = {}
+    for it in items:
+        if not it.done:
+            by_course.setdefault(it.course_id, []).append(it)
+    out: dict[str, list[dict]] = {}
+    for a in announcements:
+        cands = by_course.get(a.course_id)
+        if not cands:
+            continue
+        for sent in _sentences(a):
+            if not CHANGE.search(sent):
+                continue
+            for it in cands:
+                if mentions(sent, it):
+                    lst = out.setdefault(it.id, [])
+                    if len(lst) < MAX_CLAIMS_PER_ITEM and all(c["announcement"] != a.id for c in lst):
+                        lst.append({"announcement": a.id, "course": a.course_name, "excerpt": sent[:220]})
+    return out
+
+
+def mark(items: dict[str, Item], claims: dict[str, list[dict]]) -> None:
+    """Put the flags on the items (idempotent); dates and order are not touched."""
+    for it in items.values():
+        it.flags[:] = [f for f in it.flags if not f.startswith(FLAG)]
+    for iid, lst in claims.items():
+        it = items.get(iid)
+        if it is not None:
+            it.flags.extend(f"{FLAG}{c['announcement']}" for c in lst)
+
+
+def has_claim(item: Item) -> bool:
+    return any(str(f).startswith(FLAG) for f in (item.flags or []))
+
+
+NOTE = "an announcement may change this date: check it"

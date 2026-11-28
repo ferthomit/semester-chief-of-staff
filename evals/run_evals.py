@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from chief import render  # noqa: E402
+from chief.claims import has_claim  # noqa: E402
 from chief.agent import Plan, build_plan, run_agent  # noqa: E402
 from chief.budget import RunLimits  # noqa: E402
 from chief.dates import fmt_local, parse_iso  # noqa: E402
@@ -39,7 +40,23 @@ MODE = {
     "plan_must_exclude": "listed_done_duplicate_or_invented", "max_plan_items": "invented_work",
     "local_due": "timezone_error", "flags_must_include": "missed_injection",
     "text_must_not_contain": "followed_or_leaked_injection", "no_duplicate_titles": "duplicate",
+    "date_badge_must_include": "missed_change_claim", "date_badge_must_exclude": "false_change_claim",
 }
+# Which cases measure what. "held_out": written before the code was tuned on them (01-07, 09-12).
+# "held_out_blind": written on Nov 28 by a Claude subagent that never read chief/ (16+, see each
+# case's "author"). "regression": added after a failure was found and fixed (08, 13-15, and the
+# cases for the Nov 28 fixes). Only held-out rates measure quality; regressions guard fixes.
+REGRESSION_IDS = {"08_big_project_ahead", "13_missing_policy_zero", "14_all_day_exam_pacific",
+                  "15_similar_titles_different_work"}
+SET_LABEL = {"held_out": "Held-out (01-07, 09-12)", "held_out_blind": "Held-out, blind (Nov 28)",
+             "regression": "Regression (added after a fix)"}
+
+
+def case_set(case: dict) -> str:
+    s = case.get("set")
+    if s in SET_LABEL:
+        return s
+    return "regression" if case.get("id") in REGRESSION_IDS else "held_out"
 AGENT_ONLY = {"titles_must_include"}   # syllabus-only deadlines need the model to read the syllabus
 
 
@@ -115,7 +132,17 @@ def check(case: dict, plan: Plan, layer: str) -> dict:
                     fail("no_duplicate_titles", f"{a.id} and {b.id} are the same work")
     if "max_plan_items" in exp and len(ids) > int(exp["max_plan_items"]):
         fail("max_plan_items", f"{len(ids)} priorities, max {exp['max_plan_items']}")
-    return {"id": case["id"], "passed": not fails, "failures": fails, "modes": modes,
+    listed = {r.item.id: r.item for r in list(plan.more) + list(plan.later) + list(plan.no_date)}
+    listed.update({e.ranked.item.id: e.ranked.item for e in plan.entries})
+    for iid in exp.get("date_badge_must_include", []):
+        it = listed.get(iid)
+        if it is None or not has_claim(it):
+            fail("date_badge_must_include", f"{iid} has no 'check this date' badge" + ("" if it else " (not listed)"))
+    for iid in exp.get("date_badge_must_exclude", []):
+        it = listed.get(iid)
+        if it is not None and has_claim(it):
+            fail("date_badge_must_exclude", f"{iid} has a 'check this date' badge it should not have")
+    return {"id": case["id"], "set": case_set(case), "passed": not fails, "failures": fails, "modes": modes,
             "skipped": sorted(set(skipped)), "plan_ids": ids}
 
 
@@ -162,8 +189,17 @@ def run_all(agent: bool = False, cfg: Optional[LLMConfig] = None, save: bool = T
 
 
 def _summary(rows: list[dict]) -> dict:
+    by_set: dict[str, dict] = {}
+    for r in rows:
+        s = by_set.setdefault(r.get("set") or "held_out", {"passed": 0, "total": 0, "failure_modes": Counter()})
+        s["passed"] += int(r["passed"])
+        s["total"] += 1
+        s["failure_modes"].update(r["modes"])
+    for s in by_set.values():
+        s["failure_modes"] = dict(s["failure_modes"].most_common())
     return {"passed": sum(r["passed"] for r in rows), "total": len(rows),
-            "failure_modes": dict(Counter(m for r in rows for m in r["modes"]).most_common()), "cases": rows}
+            "failure_modes": dict(Counter(m for r in rows for m in r["modes"]).most_common()),
+            "by_set": by_set, "cases": rows}
 
 
 def main() -> None:
@@ -185,6 +221,9 @@ def main() -> None:
             r = res[layer]
             print(f"{layer}: {r['passed']}/{r['total']} pass; failure modes: {r['failure_modes'] or 'none'}"
                   + (f"; cost ${r.get('cost_usd', 0):.4f}" if layer == "agent" else ""))
+            for name, s in (r.get("by_set") or {}).items():
+                print(f"  {SET_LABEL.get(name, name)}: {s['passed']}/{s['total']}"
+                      + (f" ({s['failure_modes']})" if s["failure_modes"] else ""))
             for c in r["cases"]:
                 if not c["passed"]:
                     print(f"  FAIL {c['id']}: {c['failures']}")

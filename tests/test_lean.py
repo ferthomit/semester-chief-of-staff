@@ -429,3 +429,14 @@ def test_the_pretend_date_stays_in_range(monkeypatch):
     at = new_app()
     w = at.sidebar.date_input(key="demo_anchor_input")
     assert w.min == date(2025, 1, 1) and w.max == date(2028, 12, 31)
+
+
+def test_evals_tab_separates_held_out_and_shows_the_blind_run_and_baseline(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    t = texts(at)
+    assert "Only the held-out rates measure quality" in t
+    assert "Held-out, blind (Nov 28)" in t and "Regression (added after a fix)" in t
+    assert "First run on the blind cases, before any fix" in t
+    assert "Plain-model baseline" in t and "identical across runs" in t
+    assert "15/15 held" not in t

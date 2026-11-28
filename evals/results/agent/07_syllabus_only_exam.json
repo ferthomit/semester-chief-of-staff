@@ -2,6 +2,7 @@
  "case": "07_syllabus_only_exam",
  "result": {
   "id": "07_syllabus_only_exam",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -14,42 +15,42 @@
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 6,
-   "tool_calls": 12,
-   "input_tokens": 1216,
-   "cached_tokens": 9344,
-   "output_tokens": 606,
-   "cost_usd": 0.004341,
+   "llm_calls": 8,
+   "tool_calls": 13,
+   "input_tokens": 0,
+   "cached_tokens": 16256,
+   "output_tokens": 617,
+   "cost_usd": 0.003996,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 11.4
+   "seconds": 14.7
   }
  },
- "summary": "This week is dominated by one exam in ASTR 101 and three nearer deadlines in both courses. Start now on the World Literature essay draft so it doesn\u2019t get squeezed out by the astronomy workload, and use the next few days to finish the reading journal and problem set before shifting into exam review.",
+ "summary": "This week is front-loaded: you have one very near reading journal, then a problem set, and next week\u2019s astronomy midterm plus a literature draft. Start the astronomy midterm prep now so the problem set and exam don\u2019t collide, and make progress on the essay draft early because it is a larger multi-day task.",
  "warnings": [],
  "notes": [
   {
    "item": "syllabus:701:044bb0ab06",
-   "why": "This exam is the biggest single deadline in the next week and needs review time across multiple lectures.",
-   "first_step": "Spend 30 minutes making a one-page outline of lectures 1-12 and listing the formulas you need to memorize or practice.",
+   "why": "This is the biggest item this week and needs steady prep now because it is in 6 days.",
+   "first_step": "Spend 30 minutes making a one-page outline of lectures 1-12 and listing the formulas/topics you still need to review.",
    "from_model": true
   },
   {
    "item": "canvas:702:70202",
-   "why": "This draft is due soon and needs sustained work, so starting now lowers the risk of a rushed essay.",
-   "first_step": "Spend 30 minutes drafting a rough thesis and a section-by-section outline for the 1,500-word draft.",
+   "why": "This is a higher-effort project due next week, so it should be started now rather than left until after the other deadlines.",
+   "first_step": "Draft the introduction and rough section headings, then write 300-400 words to get momentum.",
    "from_model": true
   },
   {
    "item": "canvas:701:70104",
-   "why": "This problem set is due before the exam and is worth substantial points, so it should be completed early enough to ask questions if needed.",
-   "first_step": "Spend 30 minutes on the hardest problem first and note any concepts you need to review.",
+   "why": "This problem set is due before the midterm and is worth substantial points, so it should be worked on this weekend.",
+   "first_step": "Solve problems 1-2 first and note any formulas or concepts you need to check from lecture.",
    "from_model": true
   },
   {
    "item": "canvas:702:70201",
-   "why": "This is due first and is quick to finish, so it should be cleared today to free up attention for bigger work.",
-   "first_step": "Spend 30 minutes finishing the reading journal prompt and submitting the best complete version you can.",
+   "why": "This is due tomorrow, so it needs to be finished first to clear the immediate deadline.",
+   "first_step": "Write the half-page response now, then do a quick pass to tighten wording and submit.",
    "from_model": true
   }
  ],
@@ -62,9 +63,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1216,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -122,8 +123,8 @@
    },
    "is_error": false,
    "ms": 1,
-   "result_preview": "Syllabus of course_id 701. Today is Thu Oct 15, 9:00 AM.\n<untrusted source=\"syllabus:701\">\nASTR 101: Introduction to Astronomy (Fall 2026)\n\nInstructor: Dr. Imani Castillo (icastillo@example.edu). Lectures Mon/Wed 1:00-2:30 PM, Lecture Hall B.\n\nGrading\n\nProblem sets (8): 40%\n\nMidterm exam: 25%\n\nFinal exam: 35%\n\nExams\n\nMidterm exam: Wednesday, October 21, in class (1:00-2:30 PM, Lecture Hall B). Covers lectures 1-12. Closed book; a formula sheet is provided.\n\nFinal exam: during finals week; date and room will be announced by the registrar.\n\nWeekly topics\n\nWeek ofTopic\n\nOct 5Light and telescopes\n",
-   "result_chars": 678
+   "result_preview": "Syllabus of course_id 701. Today is Thu Oct 15, 9:00 AM.\n<untrusted source=\"syllabus:701\">\nASTR 101: Introduction to Astronomy (Fall 2026)\n\nInstructor: Dr. Imani Castillo (icastillo@example.edu). Lectures Mon/Wed 1:00-2:30 PM, Lecture Hall B.\n\nGrading\n\nProblem sets (8): 40%\n\nMidterm exam: 25%\n\nFinal exam: 35%\n\nExams\n\nMidterm exam: Wednesday, October 21, in class (1:00-2:30 PM, Lecture Hall B). Covers lectures 1-12. Closed book; a formula sheet is provided.\n\nFinal exam: during finals week; date and room will be announced by the registrar.\n\nWeekly topics\n\nWeek of | Topic\n\nOct 5 | Light and teles",
+   "result_chars": 693
   },
   {
    "type": "tool",
@@ -201,7 +202,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"syllabus:701:044bb0ab06\",\"course_id\":701,\"kind\":\"exam\",\"bucket\":\"this_week\",\"score\":65.0,\"due_local\":\"Wed Oct 21, 1:00 PM\",\"reasons\":[\"due Wed Oct 21, 1:00 PM (in 6 days)\",\"found in the syllabus, not posted on Canvas as an assignment\"]},{\"item_id\":\"canvas:702:70202\",\"course_id\":702,\"kind\":\"project\",\"bucket\":\"start_now\",\"score\":40.1,\"due_local\":\"Fri Oct 23, 11:59 PM\",\"reasons\":[\"due Fri Oct 23, 11:59 PM (in 8 days)\",\"20 points\",\"project needs ~3.33333 days: start by Tue Oct 20\"]},{\"item_id\":\"canvas:701:70104\",\"course_id\":701,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"s",
    "result_chars": 1585
   },
@@ -211,12 +212,11 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
-    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 2176,
-   "tokens_out": 61,
-   "cost_usd": 0.000438
+   "tokens_out": 24,
+   "cost_usd": 0.000271
   },
   {
    "type": "tool",
@@ -228,6 +228,18 @@
    "ms": 0,
    "result_preview": "{\"item_id\":\"canvas:702:70202\",\"course_id\":702,\"kind\":\"project\",\"due_local\":\"Fri Oct 23, 11:59 PM\",\"points\":20.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:702:70202\">\nCourse: World Literature\nTitle: Essay 2 Draft\n\nDescription:\nFull draft for peer review, 1,500 words.\n</untrusted>",
    "result_chars": 313
+  },
+  {
+   "type": "llm",
+   "step": 6,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2688,
+   "tokens_out": 24,
+   "cost_usd": 0.00031
   },
   {
    "type": "tool",
@@ -242,41 +254,64 @@
   },
   {
    "type": "llm",
-   "step": 6,
+   "step": 7,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2816,
+   "tokens_out": 24,
+   "cost_usd": 0.000319
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:702:70201"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:702:70201\",\"course_id\":702,\"kind\":\"reading\",\"due_local\":\"Fri Oct 16, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:702:70201\">\nCourse: World Literature\nTitle: Reading Journal 6\n\nDescription:\nHalf a page on this week's novel excerpt.\n</untrusted>",
+   "result_chars": 317
+  },
+  {
+   "type": "llm",
+   "step": 8,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2688,
+   "tokens_in": 2944,
    "tokens_out": 327,
-   "cost_usd": 0.001673
+   "cost_usd": 0.001692
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "This week is dominated by one exam in ASTR 101 and three nearer deadlines in both courses. Start now on the World Literature essay draft so it doesn\u2019t get squeezed out by the astronomy workload, and use the next few days to finish the reading journal and problem set before shifting into exam review.",
+    "summary": "This week is front-loaded: you have one very near reading journal, then a problem set, and next week\u2019s astronomy midterm plus a literature draft. Start the astronomy midterm prep now so the problem set and exam don\u2019t collide, and make progress on the essay draft early because it is a larger multi-day task.",
     "notes": [
      {
       "item_id": "syllabus:701:044bb0ab06",
-      "why": "This exam is the biggest single deadline in the next week and needs review time across multiple lectures.",
-      "first_step": "Spend 30 minutes making a one-page outline of lectures 1-12 and listing the formulas you need to memorize or practice."
+      "why": "This is the biggest item this week and needs steady prep now because it is in 6 days.",
+      "first_step": "Spend 30 minutes making a one-page outline of lectures 1-12 and listing the formulas/topics you still need to review."
      },
      {
       "item_id": "canvas:702:70202",
-      "why": "This draft is due soon and needs sustained work, so starting now lowers the risk of a rushed essay.",
-      "first_step": "Spend 30 minutes drafting a rough thesis and a section-by-section outline for the 1,500-word draft."
+      "why": "This is a higher-effort project due next week, so it should be started now rather than left until after the other deadlines.",
+      "first_step": "Draft the introduction and rough section headings, then write 300-400 words to get momentum."
      },
      {
       "item_id": "canvas:701:70104",
-      "why": "This problem set is due before the exam and is worth substantial points, so it should be completed early enough to ask questions if needed.",
-      "first_step": "Spend 30 minutes on the hardest problem first and note any concepts you need to review."
+      "why": "This problem set is due before the midterm and is worth substantial points, so it should be worked on this weekend.",
+      "first_step": "Solve problems 1-2 first and note any formulas or concepts you need to check from lecture."
      },
      {
       "item_id": "canvas:702:70201",
-      "why": "This is due first and is quick to finish, so it should be cleared today to free up attention for bigger work.",
-      "first_step": "Spend 30 minutes finishing the reading journal prompt and submitting the best complete version you can."
+      "why": "This is due tomorrow, so it needs to be finished first to clear the immediate deadline.",
+      "first_step": "Write the half-page response now, then do a quick pass to tighten wording and submit."
      }
     ],
     "warnings": []

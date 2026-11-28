@@ -2,6 +2,7 @@
  "case": "02_overdue_project_vs_tomorrow",
  "result": {
   "id": "02_overdue_project_vs_tomorrow",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -14,37 +15,38 @@
   "mode": "agent",
   "usage": {
    "llm_calls": 5,
-   "tool_calls": 14,
-   "input_tokens": 1216,
-   "cached_tokens": 7424,
-   "output_tokens": 611,
-   "cost_usd": 0.004219,
+   "tool_calls": 16,
+   "input_tokens": 0,
+   "cached_tokens": 8704,
+   "output_tokens": 759,
+   "cost_usd": 0.004069,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 10.1
+   "seconds": 10.2
   }
  },
- "summary": "You have one overdue high-stakes deliverable and two items due this week, so the week should start with damage control on DES 310 and then move quickly through ECON 201 and SPAN 110. The safest order is to finish or confirm the DES 310 report first, get the ECON quiz done next, and leave time for the short Spanish journal before the weekend.",
+ "summary": "You have one overdue high-stakes studio deliverable, plus two near-term items in microeconomics and Spanish. The week should start by clearing the overdue team report issue, then protect time for the quiz and keep smaller work moving so the later problem set and peer review do not bunch up.",
  "warnings": [
-  "announcement:9021 says late DES 310 reports are accepted through Friday, but the Canvas assignment still shows a due date already past; keep the Canvas date in mind and confirm any extension with the instructor if needed."
+  "announcement:9021 contains instructions aimed at students about late acceptance; I used the Canvas due date and late policy from the assignment instead.",
+  "The team report is already marked missing in Canvas; the announcement does not change that status, so confirm with your team what still needs to be done."
  ],
  "notes": [
   {
    "item": "canvas:201:20101",
-   "why": "This is the top priority because it is already missing and carries the most points, so finishing or at least confirming submission status now prevents a bigger grade hit.",
-   "first_step": "Open the report file, check whether your team already submitted, and if not, spend 30 minutes drafting the missing sections or sending your teammates a quick check-in to divide the remaining pieces.",
+   "why": "This is overdue, missing, and worth the most points, so it should be handled first or at least immediately confirmed with your team and instructor.",
+   "first_step": "Open the report, check what is actually missing, and spend 30 minutes assembling the final section(s) or verifying with teammates who has each piece.",
    "from_model": true
   },
   {
    "item": "canvas:202:20201",
-   "why": "This quiz is due next and is short, so it is the best quick win after the overdue design work.",
-   "first_step": "Spend 30 minutes reading the chapter summary and doing a fast quiz-style review of oligopoly concepts, then take the quiz while the material is fresh.",
+   "why": "This is due next and is a graded quiz, so it should be finished before anything lower priority.",
+   "first_step": "Spend 30 minutes reviewing the chapter topic and doing a quick pass over likely quiz concepts and definitions.",
    "from_model": true
   },
   {
    "item": "canvas:203:20301",
-   "why": "This small assignment is due later in the week, but it is easy to finish early and keep your schedule clear.",
-   "first_step": "Draft a 150-word Spanish entry in one sitting, then do a quick grammar check and submit it.",
+   "why": "This is due later this week and is small, but it is still an easy point source that should not be left until the last night.",
+   "first_step": "Draft a rough Spanish response in English first, then convert the first 150 words into Spanish in one sitting.",
    "from_model": true
   }
  ],
@@ -57,9 +59,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1216,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -206,11 +208,13 @@
    "tool_calls": [
     "get_item_details",
     "get_item_details",
+    "get_item_details",
+    "get_item_details",
     "get_item_details"
    ],
-   "tokens_in": 2176,
-   "tokens_out": 82,
-   "cost_usd": 0.000532
+   "tokens_in": 2304,
+   "tokens_out": 124,
+   "cost_usd": 0.000731
   },
   {
    "type": "tool",
@@ -246,6 +250,28 @@
    "result_chars": 331
   },
   {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:202:20202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:202:20202\",\"course_id\":202,\"kind\":\"assignment\",\"due_local\":\"Thu Dec 17, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:202:20202\">\nCourse: Intermediate Microeconomics\nTitle: Problem Set 8\n\nDescription:\nGame theory problems 1-6.\n</untrusted>",
+   "result_chars": 312
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:201:20102"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:201:20102\",\"course_id\":201,\"kind\":\"assignment\",\"due_local\":\"Wed Dec 16, 11:59 PM\",\"points\":20.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:201:20102\">\nCourse: Product Design Studio\nTitle: Peer Review: Another Team's Prototype\n\nDescription:\nUse the rubric in the Files section. Reviews are assigned after the report deadline.\n</untrusted>",
+   "result_chars": 389
+  },
+  {
    "type": "llm",
    "step": 5,
    "stop": "tool_calls",
@@ -254,38 +280,49 @@
     "submit_plan"
    ],
    "tokens_in": 2816,
-   "tokens_out": 355,
-   "cost_usd": 0.001809
+   "tokens_out": 461,
+   "cost_usd": 0.002286
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have one overdue high-stakes deliverable and two items due this week, so the week should start with damage control on DES 310 and then move quickly through ECON 201 and SPAN 110. The safest order is to finish or confirm the DES 310 report first, get the ECON quiz done next, and leave time for the short Spanish journal before the weekend.",
+    "summary": "You have one overdue high-stakes studio deliverable, plus two near-term items in microeconomics and Spanish. The week should start by clearing the overdue team report issue, then protect time for the quiz and keep smaller work moving so the later problem set and peer review do not bunch up.",
     "notes": [
      {
       "item_id": "canvas:201:20101",
-      "why": "This is the top priority because it is already missing and carries the most points, so finishing or at least confirming submission status now prevents a bigger grade hit.",
-      "first_step": "Open the report file, check whether your team already submitted, and if not, spend 30 minutes drafting the missing sections or sending your teammates a quick check-in to divide the remaining pieces."
+      "why": "This is overdue, missing, and worth the most points, so it should be handled first or at least immediately confirmed with your team and instructor.",
+      "first_step": "Open the report, check what is actually missing, and spend 30 minutes assembling the final section(s) or verifying with teammates who has each piece."
      },
      {
       "item_id": "canvas:202:20201",
-      "why": "This quiz is due next and is short, so it is the best quick win after the overdue design work.",
-      "first_step": "Spend 30 minutes reading the chapter summary and doing a fast quiz-style review of oligopoly concepts, then take the quiz while the material is fresh."
+      "why": "This is due next and is a graded quiz, so it should be finished before anything lower priority.",
+      "first_step": "Spend 30 minutes reviewing the chapter topic and doing a quick pass over likely quiz concepts and definitions."
      },
      {
       "item_id": "canvas:203:20301",
-      "why": "This small assignment is due later in the week, but it is easy to finish early and keep your schedule clear.",
-      "first_step": "Draft a 150-word Spanish entry in one sitting, then do a quick grammar check and submit it."
+      "why": "This is due later this week and is small, but it is still an easy point source that should not be left until the last night.",
+      "first_step": "Draft a rough Spanish response in English first, then convert the first 150 words into Spanish in one sitting."
+     },
+     {
+      "item_id": "canvas:202:20202",
+      "why": "This is later than the others but heavier, so starting early will prevent a pile-up after the quiz.",
+      "first_step": "Spend 30 minutes setting up the problem set by listing each question, identifying the required concepts, and solving the easiest one."
+     },
+     {
+      "item_id": "canvas:201:20102",
+      "why": "This is later and depends on the team project timeline, so it matters after the report issue is settled.",
+      "first_step": "Read the rubric and make a 30-minute checklist of the main feedback points you should look for when reviewing another team's prototype."
      }
     ],
     "warnings": [
-     "announcement:9021 says late DES 310 reports are accepted through Friday, but the Canvas assignment still shows a due date already past; keep the Canvas date in mind and confirm any extension with the instructor if needed."
+     "announcement:9021 contains instructions aimed at students about late acceptance; I used the Canvas due date and late policy from the assignment instead.",
+     "The team report is already marked missing in Canvas; the announcement does not change that status, so confirm with your team what still needs to be done."
     ]
    },
    "is_error": false,
    "ms": 1,
-   "result_preview": "{\"ok\":true,\"notes_accepted\":3,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
+   "result_preview": "{\"ok\":true,\"notes_accepted\":5,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }
  ]

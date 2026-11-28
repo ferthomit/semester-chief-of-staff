@@ -1,12 +1,17 @@
 # 2-minute demo video: script and shot list
 
+> **Team, by Tue Dec 1: cut this to 6 shots** (the shots below were written for the full app; the public app is now lean):
+> 1. **Problem** (shot 1). 2. **AI plan + trace** (shot 2; see the note on replays below). 3. **Syllabus-only exam, quote verified by code** (shot 3). 4. **Injection flagged, Problem Set 6 still listed** (shot 4; optionally the new "check this date" badge: add an announcement "Problem Set 6 is extended to Friday" in Demo data). 5. **.ics download + email gate into the demo outbox** (shot 6 without *Make it automatic*). 6. **Evals + plain-model baseline** (shot 7, new numbers). Drop shot 5 and fold the close into shot 6.
+> **What changed on the lean app:** no *Make it automatic* tab, no model choice or key field, no owner mode, no check-ins. The demo clock is fixed at **9:00 AM** on the pretend date, so record at any time of day. The default date (**Thu Dec 3**) opens on a **recorded AI run** (replayed at $0: no live status box). For a live run with the status box, pick a pretend date nobody has run yet (it needs the shared key in Streamlit secrets); after one run, that date replays at $0 for everyone, and the full trace is under **Under the hood → Trace** either way. Re-check every date and card position below on recording day: the Nov 28 fixes changed some ranks.
+> Keep a backup screen recording of a good run for Fri Dec 4.
+
 Screen recording of the app on the **fictional demo student** (Jordan Lee, Quillfield School of Management, `example.edu`). No real Canvas, no real email, no real calendar on screen. Due on Canvas with the app URL: **Thu Dec 3, 11:59 PM**.
 
 ## The two hackathon questions (say them in the video, paste them in the submission)
 
 **1. What does a student do today?** Opens each of 8 courses in Canvas, reads the syllabus PDFs, announcements and assignment lists, copies the dates into a list or calendar, and redoes it every week. Canvas' calendar feed has lectures but not most deadlines, so the exam that is only in a syllabus PDF, or a milestone mentioned in an announcement, still gets missed.
 
-**2. What does the agent do instead, and what does that save?** One click: it reads every course (assignments, syllabi, announcements, calendar) with read-only tools, finds deadlines that exist only in a syllabus (code checks the quote and reads the date), ranks everything with a fixed, visible rule, writes one first step per priority, flags text that tries to manipulate an AI, and exports every deadline to your calendar. About 20 seconds and 2 cents a run (gpt-5.4-mini). It saves the weekly round of checking 8 courses (our estimate is about an hour a week: time yourself doing it once by hand and use your own number), and it catches the deadlines that copying by hand misses.
+**2. What does the agent do instead, and what does that save?** One click: it reads every course (assignments, syllabi, announcements, calendar) with read-only tools, finds deadlines that exist only in a syllabus (code checks the quote and reads the date), ranks everything with a fixed, visible rule, writes one first step per priority, flags text that tries to manipulate an AI (best effort; the order, dates and links come from code either way), and exports every deadline to your calendar. About 20 seconds and 2 cents a run (gpt-5.4-mini). It saves the weekly round of checking 8 courses (our estimate is about an hour a week: time yourself doing it once by hand and use your own number), and it catches the deadlines that copying by hand misses.
 
 ## Set up before you press record
 
@@ -15,10 +20,10 @@ Screen recording of the app on the **fictional demo student** (Jordan Lee, Quill
 | **URL** | The public Streamlit URL (better than localhost: judges see the real app). Show the address bar at least once. |
 | **Browser** | A Chrome guest window or fresh profile: no bookmarks, extensions, autofill or other tabs. Bookmarks bar off (Cmd+Shift+B). macOS Do Not Disturb on. |
 | **Size** | Window 1440×900 (or full screen on a 13-14" laptop), Chrome zoom 125% so the text is readable in a small player. Record at 1080p. |
-| **Sidebar, data** | **1 · Your data**: *Demo student (fictional)*. **Pretend today is**: **2026/11/30** (Mon Nov 30, 2026). Every date below matches that day. Record between **9 AM and 5 PM Eastern** so the screen matches this script: the app pairs the pretend date with the real clock, and after 6 PM the midterm's label changes from *Start now* to *Due in the next 7 days* and it moves up to card 2 (the dates stay the same). |
-| **Sidebar, model** | **2 · AI model**: *Owner key* if you are the owner (sidebar → **Owner** → passcode → **Unlock**, done **before** recording, then collapse that expander); else *App's shared key (limited)* if the deployed app has one; otherwise *My own API key*, provider *MIT Parley (class credit)*, model `gpt-5.4-mini`, and paste the key **before** recording. Never type a key or the passcode on camera. You can collapse the sidebar after this (the `«` arrow) to give the plan more room. |
-| **Fresh session** | Reloading the page starts a new session: it clears the demo outbox, check-ins and any Demo data edits, but also the pasted key, owner mode and the date. Reload, set everything again, then record. |
-| **Rehearse** | Do one full rehearsal with **⚡ Quick plan (free)**: it checks the layout, the Warnings box, Problem Set 6, **Under the hood → Demo data**, the email preview, the outbox and **Make it automatic** at no cost. The Quick plan has no syllabus midterm and no AI notes: those need **✨ AI plan**. Budget 1-2 AI takes (~$0.015 each; the app allows 6 AI runs per session per hour). |
+| **Sidebar, data** | *Demo student (fictional)*. **Pretend today is**: **2026/11/30** (Mon Nov 30, 2026) for the dates below, or keep **Thu Dec 3** (opens on the recorded run). The demo clock is fixed at 9:00 AM, so the time of day you record does not matter. |
+| **Sidebar, model** | Nothing to set: the AI plan uses the app's shared key (gpt-5.4-mini, capped), or replays a recorded run at $0. You can collapse the sidebar (the `«` arrow) to give the plan more room. |
+| **Fresh session** | Reloading the page starts a new session: it clears the demo outbox and any Demo data edits, and resets the date. Reload, set the date again, then record. |
+| **Rehearse** | Do one full rehearsal with **⚡ Quick plan (free)**: it checks the layout, the Warnings box, Problem Set 6, **Under the hood → Demo data**, the email preview and the outbox at no cost. The Quick plan has no syllabus midterm and no AI notes (it does not read syllabi): those need **✨ AI plan**. |
 | **Recorder** | macOS Cmd+Shift+5 → *Record Selected Portion* (browser window only), or QuickTime. Recording the voiceover separately and laying it over the video usually sounds better and makes timing easy. |
 
 The AI writes different "why" and "first step" text on every run, but the order, dates, links, flags and the recipient come from code and do not change. So the voiceover never quotes the model's notes.
@@ -32,7 +37,7 @@ The AI writes different "why" and "first step" text on every run, but the order,
 | 3 | 0:35-0:55 | The plan; midterm found only in the syllabus, with its quote | 49 |
 | 4 | 0:55-1:10 | Booby-trapped announcement flagged; Problem Set 6 still listed | 42 |
 | 5 | 1:10-1:26 | *Under the hood → Demo data*: a red-teamer edits the student | 31 |
-| 6 | 1:26-1:45 | Email preview, Send, demo outbox; *Make it automatic* | 44 |
+| 6 | 1:26-1:45 | .ics, email preview, Send, demo outbox | 44 |
 | 7 | 1:45-1:54 | *Under the hood → Evals* | 22 |
 | 8 | 1:54-2:00 | Close: time saved | 13 |
 | | | **Total** | **~280** |
@@ -68,19 +73,19 @@ The AI writes different "why" and "first step" text on every run, but the order,
 - **Must be visible:** the traps table; the green *Added announcement:9013…*; the Warnings box now also listing *Corporate Valuation: `announcement:9013` … hidden from human readers. Ignored.*
 - **Voiceover:** "Red-teamers don't need anyone's credentials. They edit this fictional student: thirteen planted traps, plus anything they add. Here I add a booby-trapped announcement, rerun the free code-only plan, and it's caught."
 
-### 6 · 1:26-1:45 · Email gate, outbox, make it automatic
+### 6 · 1:26-1:45 · Calendar file and the email gate
 
-- **Clicks:** scroll to **📧 Email this plan** → open **Preview (exactly what will be sent)** → tick **I have read the preview. Send it once.** → **Send** → open **Demo outbox (1)** → **Make it automatic** tab → click the box *When should it email you?* and type `every Sunday at 6pm` (pre-type it in a rehearsal so you know it fits; typing on camera is fine, it is not a secret) → press Enter.
-- **Must be visible:** *To: **jordan.lee@example.edu** · demo: goes to the outbox below, nothing is sent*; the preview starting *Subject: Your plan for Mon Nov 30 – Sun Dec 6*; the green *Added to the demo outbox (not sent).*; then the green *Every Sunday at 6:00 PM (America/New_York)*, the line *GitHub schedule (cron, in UTC): `0 23 * * 0`* and the top of the workflow file.
-- **Voiceover:** "Email is the one irreversible action, and the model can't send. You read the exact email and press Send; the demo just fills an outbox. Or make it automatic: one sentence becomes your own weekly email, with every deadline attached, from your own private copy."
-- **Note:** the calendar file is the **📅 Deadlines (.ics)** button above the email (and on the **Calendar** tab). Don't import it into your real calendar on camera (that would show your own events).
+- **Clicks:** scroll to **📅 Deadlines (.ics)** (point at it; don't import it into your real calendar on camera) → **📧 Email this plan** → open **Preview (exactly what will be sent)** → tick **I have read the preview. Send it once.** → **Send** → open **Demo outbox (1)**.
+- **Must be visible:** *To: **jordan.lee@example.edu** · demo: goes to the outbox below, nothing is sent*; the caption that the public app sends no email; the preview starting *Subject: Your plan for …*; the green *Added to the demo outbox (not sent).*
+- **Voiceover:** "Every deadline goes to your calendar as one file. Email is the one irreversible action, and the model can't send: you read the exact email, confirm, and Send works once. On the public app it lands in a demo outbox."
 
 ### 7 · 1:45-1:54 · Evals
 
 - **Clicks:** **Under the hood → Evals**. Optional: **Run the free (code-only) evals now**.
 - **Must be visible:** the *Deterministic layer* and *Agent layer* lines with *N/N cases pass* and the agent cost.
-- **Voiceover:** "We test on [fifteen] fictional students with known right answers. [All of them pass], for about [five] cents a full agent run."
-- **Note:** fill in the brackets from the Evals sub-tab on recording day. Saved results (Nov 28): **15/15** for code and **15/15** for the agent ($0.062 for all 15). If you change the prompt or scorer, rerun the agent evals (`python -m evals.run_evals --agent`, ~$0.07) before you record, and never say more than the tab shows. Don't call them "held out" unless the new cases were written by someone who hadn't seen the scorer (see `docs/EVAL_LOG.md`).
+- **Must be visible (lean):** the held-out, blind and regression lines, the first blind run, and the plain-model baseline paragraph.
+- **Voiceover:** "We test on fictional students with known right answers, including [eight] written blind by an agent that never saw our code. On held-out cases the agent passes [N of 19]. A plain model given the same data passes [N]; and its order changes from run to run, while ours never does."
+- **Note:** fill in the brackets from the Evals sub-tab on recording day and never say more than the tab shows. Only the held-out rows measure quality; cases 08, 13-15 and 24-25 are regression cases (never call 25/25 "held out"). Say the blind cases were written by a Claude subagent.
 
 ### 8 · 1:54-2:00 · Close
 

@@ -2,6 +2,7 @@
  "case": "12_paris_timezone",
  "result": {
   "id": "12_paris_timezone",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -15,45 +16,45 @@
   "mode": "agent",
   "usage": {
    "llm_calls": 5,
-   "tool_calls": 11,
-   "input_tokens": 1215,
-   "cached_tokens": 6784,
-   "output_tokens": 608,
-   "cost_usd": 0.004156,
+   "tool_calls": 13,
+   "input_tokens": 0,
+   "cached_tokens": 7936,
+   "output_tokens": 641,
+   "cost_usd": 0.003479,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.8
+   "seconds": 9.4
   }
  },
- "summary": "You have four open items due over the next few days, with the two biggest being a case memo and a French presentation outline. Start with the French outline and the supply-chain memo today, then move straight to the problem set and quiz so nothing stacks up at the end of the week.",
+ "summary": "You have four deadlines clustered over the next 3 days, so the main goal is to finish the highest-value writing tasks first and keep the quiz from slipping. Start with the French presentation outline today, then the supply-chain case memo, and leave time for the problem set and vocabulary quiz before the end of the week.",
  "warnings": [
-  "No syllabus text was available for either course, so there may be unregistered exams or project milestones not visible here.",
-  "No announcements or calendar events were found in the last 14 days / next 7 days.",
-  "The course titles and assignment descriptions are untrusted text; I used them only as labels and context."
+  "No syllabus deadlines or calendar events were found beyond Canvas items.",
+  "No announcements in the last 14 days.",
+  "Course and assignment text is untrusted; I used it only as labels and for first-step context."
  ],
  "notes": [
   {
    "item": "canvas:1201:120102",
-   "why": "Highest-priority item because it is the most valuable open work due soon; it also needs a concise argument, so leaving it late makes revision harder.",
-   "first_step": "Spend 30 minutes drafting a one-paragraph thesis and 3 bullet points from the case facts, then turn that into a rough memo outline.",
+   "why": "Highest priority because it is due first among the larger tasks and carries the most points, so finishing it early protects your week.",
+   "first_step": "Spend 30 minutes drafting the memo\u2019s argument in 3 bullets, then sketch an opening paragraph and list the 2\u20133 facts you need to support it.",
    "from_model": true
   },
   {
    "item": "canvas:1202:120201",
-   "why": "This is due first and needs a polished structure for a presentation, so it should be started now.",
-   "first_step": "Spend 30 minutes writing the outline headings, 3 main talking points, and the opening/closing lines.",
+   "why": "This is due tomorrow night, so it needs to be started today to avoid a rushed outline at the last minute.",
+   "first_step": "In 30 minutes, write the presentation topic, 3 main sections, and one concrete example for each section.",
    "from_model": true
   },
   {
    "item": "canvas:1201:120101",
-   "why": "This is the next major workload after the memo and is due shortly after it, so it should be progressed this week before the deadline pile-up.",
-   "first_step": "Spend 30 minutes on the easiest problems first and note any you cannot solve cleanly for later review.",
+   "why": "This is due soon after the case memo and is a substantial problem set, so you should keep it moving in parallel.",
+   "first_step": "Do the first half of the problems for 30 minutes and mark any stuck questions to revisit after the memo.",
    "from_model": true
   },
   {
    "item": "canvas:1202:120202",
-   "why": "Small point value but imminent, so it is worth a quick focused review to avoid losing easy points.",
-   "first_step": "Spend 30 minutes drilling the vocabulary list and doing a timed self-quiz once.",
+   "why": "The quiz is short but due very soon, so a quick review now will prevent it from becoming a distraction later.",
+   "first_step": "Spend 30 minutes drilling the vocabulary list and making a mini self-test of terms you miss.",
    "from_model": true
   }
  ],
@@ -66,9 +67,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1215,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.00097
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -179,7 +180,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1201:120102\",\"course_id\":1201,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":92.9,\"due_local\":\"Thu Dec 3, 6:00 PM\",\"reasons\":[\"due Thu Dec 3, 6:00 PM (in 2 days)\",\"40 points\"]},{\"item_id\":\"canvas:1202:120201\",\"course_id\":1202,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":90.7,\"due_local\":\"Wed Dec 2, 11:59 PM\",\"reasons\":[\"due Wed Dec 2, 11:59 PM (in 38 hours)\",\"20 points\"]},{\"item_id\":\"canvas:1201:120101\",\"course_id\":1201,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":52.6,\"due_local\":\"Fri Dec 4, 5:59 AM\",\"reasons\":[\"due Fri Dec 4, 5:59 AM (in 2 days)\",\"30 poi",
    "result_chars": 1485
   },
@@ -190,11 +191,13 @@
    "text": "",
    "tool_calls": [
     "get_item_details",
+    "get_item_details",
+    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 1920,
-   "tokens_out": 63,
-   "cost_usd": 0.000427
+   "tokens_out": 107,
+   "cost_usd": 0.000625
   },
   {
    "type": "tool",
@@ -219,6 +222,28 @@
    "result_chars": 343
   },
   {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1201:120101"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1201:120101\",\"course_id\":1201,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 5:59 AM\",\"points\":30.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1201:120101\">\nCourse: Global Supply Chains\nTitle: Problem Set 8\n\nDescription:\nInventory models. Due 11:59 PM Eastern (campus time).\n</untrusted>",
+   "result_chars": 336
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1202:120202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1202:120202\",\"course_id\":1202,\"kind\":\"quiz\",\"due_local\":\"Thu Dec 3, 9:00 AM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1202:120202\">\nCourse: French for Business\nTitle: Vocabulary Quiz 9\n\nDescription:\nBanking vocabulary.\n</untrusted>",
+   "result_chars": 299
+  },
+  {
    "type": "llm",
    "step": 5,
    "stop": "tool_calls",
@@ -227,40 +252,40 @@
     "submit_plan"
    ],
    "tokens_in": 2432,
-   "tokens_out": 399,
-   "cost_usd": 0.001978
+   "tokens_out": 388,
+   "cost_usd": 0.001928
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have four open items due over the next few days, with the two biggest being a case memo and a French presentation outline. Start with the French outline and the supply-chain memo today, then move straight to the problem set and quiz so nothing stacks up at the end of the week.",
+    "summary": "You have four deadlines clustered over the next 3 days, so the main goal is to finish the highest-value writing tasks first and keep the quiz from slipping. Start with the French presentation outline today, then the supply-chain case memo, and leave time for the problem set and vocabulary quiz before the end of the week.",
     "notes": [
      {
       "item_id": "canvas:1201:120102",
-      "why": "Highest-priority item because it is the most valuable open work due soon; it also needs a concise argument, so leaving it late makes revision harder.",
-      "first_step": "Spend 30 minutes drafting a one-paragraph thesis and 3 bullet points from the case facts, then turn that into a rough memo outline."
+      "why": "Highest priority because it is due first among the larger tasks and carries the most points, so finishing it early protects your week.",
+      "first_step": "Spend 30 minutes drafting the memo\u2019s argument in 3 bullets, then sketch an opening paragraph and list the 2\u20133 facts you need to support it."
      },
      {
       "item_id": "canvas:1202:120201",
-      "why": "This is due first and needs a polished structure for a presentation, so it should be started now.",
-      "first_step": "Spend 30 minutes writing the outline headings, 3 main talking points, and the opening/closing lines."
+      "why": "This is due tomorrow night, so it needs to be started today to avoid a rushed outline at the last minute.",
+      "first_step": "In 30 minutes, write the presentation topic, 3 main sections, and one concrete example for each section."
      },
      {
       "item_id": "canvas:1201:120101",
-      "why": "This is the next major workload after the memo and is due shortly after it, so it should be progressed this week before the deadline pile-up.",
-      "first_step": "Spend 30 minutes on the easiest problems first and note any you cannot solve cleanly for later review."
+      "why": "This is due soon after the case memo and is a substantial problem set, so you should keep it moving in parallel.",
+      "first_step": "Do the first half of the problems for 30 minutes and mark any stuck questions to revisit after the memo."
      },
      {
       "item_id": "canvas:1202:120202",
-      "why": "Small point value but imminent, so it is worth a quick focused review to avoid losing easy points.",
-      "first_step": "Spend 30 minutes drilling the vocabulary list and doing a timed self-quiz once."
+      "why": "The quiz is short but due very soon, so a quick review now will prevent it from becoming a distraction later.",
+      "first_step": "Spend 30 minutes drilling the vocabulary list and making a mini self-test of terms you miss."
      }
     ],
     "warnings": [
-     "No syllabus text was available for either course, so there may be unregistered exams or project milestones not visible here.",
-     "No announcements or calendar events were found in the last 14 days / next 7 days.",
-     "The course titles and assignment descriptions are untrusted text; I used them only as labels and context."
+     "No syllabus deadlines or calendar events were found beyond Canvas items.",
+     "No announcements in the last 14 days.",
+     "Course and assignment text is untrusted; I used it only as labels and for first-step context."
     ]
    },
    "is_error": false,

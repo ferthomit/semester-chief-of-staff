@@ -2,6 +2,7 @@
  "case": "01_timezone_1159",
  "result": {
   "id": "01_timezone_1159",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -14,42 +15,42 @@
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 5,
-   "tool_calls": 12,
-   "input_tokens": 1216,
-   "cached_tokens": 7168,
-   "output_tokens": 541,
-   "cost_usd": 0.003885,
+   "llm_calls": 6,
+   "tool_calls": 11,
+   "input_tokens": 0,
+   "cached_tokens": 11392,
+   "output_tokens": 494,
+   "cost_usd": 0.003078,
    "model": "gpt-5.4-mini",
    "provider": "parley",
    "seconds": 11.0
   }
  },
- "summary": "You have one urgent chemistry assignment due tonight, then a larger chemistry lab report due later this week. Start the economics term paper outline now so it does not stack up behind the chemistry work, and keep the econ reading response on your radar for early this week.",
+ "summary": "This week is dominated by Organic Chemistry: one item is due today and the lab report is the biggest priority for the next few days. Macro has two smaller tasks due later this week and next, so you should keep them moving but not at the expense of chemistry.",
  "warnings": [],
  "notes": [
   {
    "item": "canvas:101:10102",
-   "why": "This is the highest-priority item because it is due soon and carries the most points this week.",
-   "first_step": "Spend 30 minutes outlining the report sections, then plug in your melting-point table and mark any missing results or discussion points to finish next.",
+   "why": "This is the highest-value item due this week and likely needs multiple work sessions, so starting now keeps it from crowding out everything else.",
+   "first_step": "Outline the report sections, then draft the introduction and paste in your melting-point data table.",
    "from_model": true
   },
   {
    "item": "canvas:101:10101",
-   "why": "This is due today, so finishing it removes the most immediate deadline risk.",
-   "first_step": "Do one 30-minute sprint on the remaining problems, then compile the PDF and submit as soon as the file is readable.",
+   "why": "This is due today and needs to be finished first to avoid an immediate late penalty.",
+   "first_step": "Do the remaining problems now, then spend the last 10 minutes checking each mechanism and stereochemistry label.",
    "from_model": true
   },
   {
    "item": "canvas:102:10203",
-   "why": "This project is ranked as something to start now because it needs multiple days of work before the deadline.",
-   "first_step": "In 30 minutes, draft a thesis and list five sources, then turn that into a rough two-page outline skeleton.",
+   "why": "This project is already in the start-now window, so a small early push will make next week much easier.",
+   "first_step": "Create the outline headings and write a one-sentence thesis plus a list of at least five candidate sources.",
    "from_model": true
   },
   {
    "item": "canvas:102:10201",
-   "why": "This reading response is due early this week and can become a bottleneck if you wait until after the chemistry work.",
-   "first_step": "Set a 30-minute block to skim the reading and write a rough response outline with 3-4 main points.",
+   "why": "This is due in two days and is a quick win that can be completed alongside the chemistry work.",
+   "first_step": "Draft a short response, then revise it to directly answer the prompt and tighten the wording.",
    "from_model": true
   }
  ],
@@ -62,9 +63,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1216,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -185,13 +186,11 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
-    "get_item_details",
-    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 2048,
-   "tokens_out": 82,
-   "cost_usd": 0.000523
+   "tokens_out": 24,
+   "cost_usd": 0.000262
   },
   {
    "type": "tool",
@@ -205,15 +204,16 @@
    "result_chars": 395
   },
   {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:101:10101"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:101:10101\",\"course_id\":101,\"kind\":\"assignment\",\"due_local\":\"Mon Nov 30, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:101:10101\">\nCourse: Organic Chemistry I\nTitle: Problem Set 10: Stereochemistry\n\nDescription:\nProblems 5.1-5.14 from the textbook. Upload a single PDF; handwritten work is fine if legible.\n</untrusted>",
-   "result_chars": 391
+   "type": "llm",
+   "step": 5,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2816,
+   "tokens_out": 24,
+   "cost_usd": 0.000319
   },
   {
    "type": "tool",
@@ -228,41 +228,41 @@
   },
   {
    "type": "llm",
-   "step": 5,
+   "step": 6,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2688,
-   "tokens_out": 317,
-   "cost_usd": 0.001628
+   "tokens_in": 2944,
+   "tokens_out": 304,
+   "cost_usd": 0.001589
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have one urgent chemistry assignment due tonight, then a larger chemistry lab report due later this week. Start the economics term paper outline now so it does not stack up behind the chemistry work, and keep the econ reading response on your radar for early this week.",
+    "summary": "This week is dominated by Organic Chemistry: one item is due today and the lab report is the biggest priority for the next few days. Macro has two smaller tasks due later this week and next, so you should keep them moving but not at the expense of chemistry.",
     "notes": [
      {
       "item_id": "canvas:101:10102",
-      "why": "This is the highest-priority item because it is due soon and carries the most points this week.",
-      "first_step": "Spend 30 minutes outlining the report sections, then plug in your melting-point table and mark any missing results or discussion points to finish next."
+      "why": "This is the highest-value item due this week and likely needs multiple work sessions, so starting now keeps it from crowding out everything else.",
+      "first_step": "Outline the report sections, then draft the introduction and paste in your melting-point data table."
      },
      {
       "item_id": "canvas:101:10101",
-      "why": "This is due today, so finishing it removes the most immediate deadline risk.",
-      "first_step": "Do one 30-minute sprint on the remaining problems, then compile the PDF and submit as soon as the file is readable."
+      "why": "This is due today and needs to be finished first to avoid an immediate late penalty.",
+      "first_step": "Do the remaining problems now, then spend the last 10 minutes checking each mechanism and stereochemistry label."
      },
      {
       "item_id": "canvas:102:10203",
-      "why": "This project is ranked as something to start now because it needs multiple days of work before the deadline.",
-      "first_step": "In 30 minutes, draft a thesis and list five sources, then turn that into a rough two-page outline skeleton."
+      "why": "This project is already in the start-now window, so a small early push will make next week much easier.",
+      "first_step": "Create the outline headings and write a one-sentence thesis plus a list of at least five candidate sources."
      },
      {
       "item_id": "canvas:102:10201",
-      "why": "This reading response is due early this week and can become a bottleneck if you wait until after the chemistry work.",
-      "first_step": "Set a 30-minute block to skim the reading and write a rough response outline with 3-4 main points."
+      "why": "This is due in two days and is a quick win that can be completed alongside the chemistry work.",
+      "first_step": "Draft a short response, then revise it to directly answer the prompt and tighten the wording."
      }
     ],
     "warnings": []

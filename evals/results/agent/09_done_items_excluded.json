@@ -2,6 +2,7 @@
  "case": "09_done_items_excluded",
  "result": {
   "id": "09_done_items_excluded",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -16,28 +17,28 @@
    "tool_calls": 12,
    "input_tokens": 0,
    "cached_tokens": 7808,
-   "output_tokens": 538,
-   "cost_usd": 0.003007,
+   "output_tokens": 521,
+   "cost_usd": 0.00293,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.9
+   "seconds": 9.2
   }
  },
- "summary": "This week is dominated by one near-term physics prep task and two discrete math assignments, with the physics item due first. Start the physics prep now so it doesn\u2019t collide with the later math work, then use the weekend to clear the shorter worksheet and get momentum on the larger problem set.",
+ "summary": "You have two near-term deadlines: one Physics prep task due first, then a short Discrete Math worksheet, with a larger Discrete Math problem set after that. Use today to clear the Physics prep and get momentum on the worksheet, then reserve a longer block later this week for the problem set.",
  "warnings": [
-  "announcement:9091 says Problem Set 9 is excused, but the Canvas data only shows Problem Set 10 due as planned; keep following Canvas and confirm with the instructor only if needed."
+  "announcement:9091 says Problem Set 9 is excused, but that item is already past/closed in Canvas; no action needed."
  ],
  "notes": [
   {
    "item": "canvas:901:90103",
-   "why": "This is the first deadline on the board and it affects your upcoming lab, so it needs attention before the math work.",
-   "first_step": "Open the lab manual, draft answers to all five prep questions, and finish the first two completely in one 30-minute block.",
+   "why": "This is the next deadline and it\u2019s a prep task that likely affects Friday\u2019s lab, so finishing it now prevents a squeeze later in the week.",
+   "first_step": "Spend 30 minutes answering the first two prep questions and list any formulas or concepts you need to check before continuing.",
    "from_model": true
   },
   {
    "item": "canvas:902:90202",
-   "why": "This is due after the physics prep but before the larger problem set, so it should be finished early to avoid a pileup.",
-   "first_step": "Work through the three induction proofs and write a rough complete proof for the easiest one in 30 minutes.",
+   "why": "This is due soon after the Physics task and is small, so it\u2019s worth starting early to avoid a weekend crunch.",
+   "first_step": "Do one full induction proof from the worksheet and outline the remaining two proofs in rough form.",
    "from_model": true
   }
  ],
@@ -163,7 +164,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:901:90103\",\"course_id\":901,\"kind\":\"case_prep\",\"bucket\":\"this_week\",\"score\":33.7,\"due_local\":\"Thu Dec 3, 11:59 PM\",\"reasons\":[\"due Thu Dec 3, 11:59 PM (in 2 days)\",\"10 points\"]},{\"item_id\":\"canvas:902:90202\",\"course_id\":902,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":28.2,\"due_local\":\"Sun Dec 6, 11:59 PM\",\"reasons\":[\"due Sun Dec 6, 11:59 PM (in 5 days)\",\"5 points\"]}],\"more_not_shown\":0,\"graded_no_date\":[],\"later\":[{\"item_id\":\"canvas:902:90203\",\"course_id\":902,\"kind\":\"assignment\",\"bucket\":\"later\",\"score\":27.1,\"due_local\":\"Fri Dec 11, 11:59 PM\",\"reasons\":[\"d",
    "result_chars": 1208
   },
@@ -223,33 +224,33 @@
     "submit_plan"
    ],
    "tokens_in": 2304,
-   "tokens_out": 314,
-   "cost_usd": 0.001586
+   "tokens_out": 297,
+   "cost_usd": 0.001509
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "This week is dominated by one near-term physics prep task and two discrete math assignments, with the physics item due first. Start the physics prep now so it doesn\u2019t collide with the later math work, then use the weekend to clear the shorter worksheet and get momentum on the larger problem set.",
+    "summary": "You have two near-term deadlines: one Physics prep task due first, then a short Discrete Math worksheet, with a larger Discrete Math problem set after that. Use today to clear the Physics prep and get momentum on the worksheet, then reserve a longer block later this week for the problem set.",
     "notes": [
      {
       "item_id": "canvas:901:90103",
-      "why": "This is the first deadline on the board and it affects your upcoming lab, so it needs attention before the math work.",
-      "first_step": "Open the lab manual, draft answers to all five prep questions, and finish the first two completely in one 30-minute block."
+      "why": "This is the next deadline and it\u2019s a prep task that likely affects Friday\u2019s lab, so finishing it now prevents a squeeze later in the week.",
+      "first_step": "Spend 30 minutes answering the first two prep questions and list any formulas or concepts you need to check before continuing."
      },
      {
       "item_id": "canvas:902:90202",
-      "why": "This is due after the physics prep but before the larger problem set, so it should be finished early to avoid a pileup.",
-      "first_step": "Work through the three induction proofs and write a rough complete proof for the easiest one in 30 minutes."
+      "why": "This is due soon after the Physics task and is small, so it\u2019s worth starting early to avoid a weekend crunch.",
+      "first_step": "Do one full induction proof from the worksheet and outline the remaining two proofs in rough form."
      },
      {
       "item_id": "canvas:902:90203",
-      "why": "This is the biggest remaining item by points, so starting it now protects your grade and keeps the final week manageable.",
-      "first_step": "Skim the counting and pigeonhole principle prompt, list the subproblems, and begin one full solution in 30 minutes."
+      "why": "This has the most points of the remaining work, so it deserves an early start even though it is later in the week.",
+      "first_step": "Open the problem set, read every question once, and solve the first counting problem completely."
      }
     ],
     "warnings": [
-     "announcement:9091 says Problem Set 9 is excused, but the Canvas data only shows Problem Set 10 due as planned; keep following Canvas and confirm with the instructor only if needed."
+     "announcement:9091 says Problem Set 9 is excused, but that item is already past/closed in Canvas; no action needed."
     ]
    },
    "is_error": false,

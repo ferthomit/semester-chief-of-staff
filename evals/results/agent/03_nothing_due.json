@@ -2,6 +2,7 @@
  "case": "03_nothing_due",
  "result": {
   "id": "03_nothing_due",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -11,20 +12,20 @@
   "usage": {
    "llm_calls": 5,
    "tool_calls": 9,
-   "input_tokens": 1216,
-   "cached_tokens": 6272,
-   "output_tokens": 268,
-   "cost_usd": 0.002589,
+   "input_tokens": 0,
+   "cached_tokens": 7552,
+   "output_tokens": 266,
+   "cost_usd": 0.001764,
    "model": "gpt-5.4-mini",
    "provider": "parley",
    "seconds": 8.5
   }
  },
- "summary": "There are no remaining open Canvas assignments, syllabus deadlines, or calendar events in the next 7 days. The visible work is already complete for both courses, and the recent announcements indicate the term is effectively over.",
+ "summary": "There are no remaining open Canvas assignments or upcoming calendar items in the next 7 days, and the Sociology syllabus shows the final exam already passed. This looks like a break period, so there is nothing urgent to start now.",
  "warnings": [
-  "syllabus:301 contains a final exam dated in the past relative to the current time; no action needed",
-  "announcement:9031 and announcement:9032 are end-of-term messages; they do not create new work",
-  "No priorities were returned, so there is nothing to rank or start now"
+  "syllabus:301 lists a final exam on a past date, so it was not added as an upcoming deadline.",
+  "announcement:9031 and announcement:9032 are informational only and do not change any Canvas deadlines.",
+  "No current priorities were returned by rank_priorities."
  ],
  "notes": [],
  "trace": [
@@ -36,9 +37,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1216,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -73,7 +74,7 @@
     "course_id": 301
    },
    "is_error": false,
-   "ms": 0,
+   "ms": 1,
    "result_preview": "{\"course_id\":301,\"open_items\":[],\"omitted\":{\"already_done\":3,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 194
   },
@@ -171,24 +172,24 @@
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 1920,
-   "tokens_out": 123,
-   "cost_usd": 0.000697
+   "tokens_in": 2048,
+   "tokens_out": 121,
+   "cost_usd": 0.000698
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "There are no remaining open Canvas assignments, syllabus deadlines, or calendar events in the next 7 days. The visible work is already complete for both courses, and the recent announcements indicate the term is effectively over.",
+    "summary": "There are no remaining open Canvas assignments or upcoming calendar items in the next 7 days, and the Sociology syllabus shows the final exam already passed. This looks like a break period, so there is nothing urgent to start now.",
     "notes": [],
     "warnings": [
-     "syllabus:301 contains a final exam dated in the past relative to the current time; no action needed",
-     "announcement:9031 and announcement:9032 are end-of-term messages; they do not create new work",
-     "No priorities were returned, so there is nothing to rank or start now"
+     "syllabus:301 lists a final exam on a past date, so it was not added as an upcoming deadline.",
+     "announcement:9031 and announcement:9032 are informational only and do not change any Canvas deadlines.",
+     "No current priorities were returned by rank_priorities."
     ]
    },
    "is_error": false,
-   "ms": 0,
+   "ms": 1,
    "result_preview": "{\"ok\":true,\"notes_accepted\":0,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }

@@ -2,51 +2,46 @@
  "case": "04_duplicates",
  "result": {
   "id": "04_duplicates",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
   "skipped": [],
   "plan_ids": [
-   "canvas:401:40103",
    "canvas:401:40101",
    "canvas:402:40201"
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 10,
-   "tool_calls": 15,
-   "input_tokens": 1216,
-   "cached_tokens": 20096,
-   "output_tokens": 805,
-   "cost_usd": 0.006043,
+   "llm_calls": 6,
+   "tool_calls": 14,
+   "input_tokens": 0,
+   "cached_tokens": 10880,
+   "output_tokens": 698,
+   "cost_usd": 0.003956,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 18.3
+   "seconds": 11.1
   }
  },
- "summary": "This week is front-loaded: one case write-up is due first, then a problem set, and an exam-prep worksheet is next after that. Start with the case write-up now, keep the problem set moving in parallel, and reserve time this week to begin exam review before the worksheet deadline.",
+ "summary": "You have two near-term deadlines: the strategy case is first, then the linear algebra problem set. Start the case now and keep the math problem set moving in parallel; the later reflection memo and review worksheet can wait until those are underway.",
  "warnings": [
-  "Could not register a syllabus deadline because the syllabus text for course 402 did not provide a quote with a clean calendar date in the required format.",
-  "No announcements or calendar events added anything urgent or conflicting.",
-  "The syllabus text for course 402 includes dated deliverables, but only Canvas items were used for ranking because the date quote could not be registered."
+  "canvas:401 has no syllabus text on Canvas, so no extra dated items could be added from syllabus.",
+  "No announcements in the last 14 days.",
+  "No calendar events in the next 7 days.",
+  "syllabus:402 contained a line for the case write-up that was already present as a Canvas assignment; it was not added twice."
  ],
  "notes": [
   {
-   "item": "canvas:401:40103",
-   "why": "This is the next Linear Algebra item and the scorer wants you to start exam prep now rather than wait until the due date.",
-   "first_step": "Work 30 minutes on the practice problems and note any weak topics to review before you return to them later this week.",
-   "from_model": true
-  },
-  {
    "item": "canvas:401:40101",
-   "why": "This problem set is due soon and is worth substantial points, so it needs steady work before the deadline pile-up.",
-   "first_step": "Do the first half of the exercises for 30 minutes, marking any problems that require a formula or theorem you need to review.",
+   "why": "This is due next and is worth a lot of points, so you should start before the week gets crowded.",
+   "first_step": "Spend 30 minutes on the assigned exercises, starting with the first problem and writing out each eigenvalue/diagonalization step clearly.",
    "from_model": true
   },
   {
    "item": "canvas:402:40201",
-   "why": "This is the nearest deadline and the largest single graded item due this week, so it should be the first thing you finish.",
-   "first_step": "Spend 30 minutes outlining your answer around the core decision, then list the exhibits you need to cite and draft the first paragraph.",
+   "why": "This is the closest deadline and carries the most points among this week's work, so it should be your first focus.",
+   "first_step": "Spend 30 minutes outlining the two-page argument, then list the exhibits you need to support the dual-source recommendation.",
    "from_model": true
   }
  ],
@@ -59,9 +54,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1216,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -97,8 +92,8 @@
    },
    "is_error": false,
    "ms": 1,
-   "result_preview": "{\"course_id\":401,\"open_items\":[{\"item_id\":\"canvas:401:40101\",\"title\":\"Problem Set 6\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:401:40102\",\"title\":\"Problem Set 6\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:401:40103\",\"title\":\"Exam Review Worksheet\",\"kind\":\"exam\",\"due_local\":\"Wed Dec 9, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"not",
-   "result_chars": 684
+   "result_preview": "{\"course_id\":401,\"open_items\":[{\"item_id\":\"canvas:401:40101\",\"title\":\"Problem Set 6\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:401:40102\",\"title\":\"Problem Set 6\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:401:40103\",\"title\":\"Exam Review Worksheet\",\"kind\":\"assignment\",\"due_local\":\"Wed Dec 9, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0,\"over_60_rows\":0",
+   "result_chars": 690
   },
   {
    "type": "tool",
@@ -107,9 +102,9 @@
     "course_id": 402
    },
    "is_error": false,
-   "ms": 1,
-   "result_preview": "{\"course_id\":402,\"open_items\":[{\"item_id\":\"canvas:402:40201\",\"title\":\"Case Write-up 3: Harbor Logistics\",\"kind\":\"case_prep\",\"due_local\":\"Thu Dec 3, 11:59 PM\",\"points\":30.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:402:40202\",\"title\":\"Final Reflection Memo\",\"kind\":\"exam\",\"due_local\":\"Tue Dec 15, 11:59 PM\",\"points\":20.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
-   "result_chars": 541
+   "ms": 0,
+   "result_preview": "{\"course_id\":402,\"open_items\":[{\"item_id\":\"canvas:402:40201\",\"title\":\"Case Write-up 3: Harbor Logistics\",\"kind\":\"case_prep\",\"due_local\":\"Thu Dec 3, 11:59 PM\",\"points\":30.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:402:40202\",\"title\":\"Final Reflection Memo\",\"kind\":\"project\",\"due_local\":\"Tue Dec 15, 11:59 PM\",\"points\":20.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
+   "result_chars": 544
   },
   {
    "type": "tool",
@@ -130,8 +125,8 @@
    },
    "is_error": false,
    "ms": 1,
-   "result_preview": "Syllabus of course_id 402. Today is Tue Dec 1, 9:00 AM.\n<untrusted source=\"syllabus:402\">\nMGMT 340: Competitive Strategy\n\nCase write-ups are due by 11:59 PM on the day listed. Submit on Canvas.\n\nSchedule\n\nDateSessionDeliverable\n\nThu Nov 12Platform competitionCase write-up 2 (Northwind Coffee) due\n\nTue Dec 1Vertical integration\n\nThu Dec 3Supply chains under stressCase write-up 3 (Harbor Logistics) due\n\nTue Dec 8Strategy and sustainability\n\nTue Dec 15Course wrap-upFinal reflection memo due\n</untrusted>",
-   "result_chars": 505
+   "result_preview": "Syllabus of course_id 402. Today is Tue Dec 1, 9:00 AM.\n<untrusted source=\"syllabus:402\">\nMGMT 340: Competitive Strategy\n\nCase write-ups are due by 11:59 PM on the day listed. Submit on Canvas.\n\nSchedule\n\nDate | Session | Deliverable\n\nThu Nov 12 | Platform competition | Case write-up 2 (Northwind Coffee) due\n\nTue Dec 1 | Vertical integration |\n\nThu Dec 3 | Supply chains under stress | Case write-up 3 (Harbor Logistics) due\n\nTue Dec 8 | Strategy and sustainability |\n\nTue Dec 15 | Course wrap-up | Final reflection memo due\n</untrusted>",
+   "result_chars": 539
   },
   {
    "type": "tool",
@@ -174,12 +169,12 @@
     "course_id": 402,
     "title": "Case write-up 3",
     "kind": "case_prep",
-    "quote": "Thu Dec 3\nSupply chains under stress\nCase write-up 3 (Harbor Logistics) due"
+    "quote": "Thu Dec 3 | Supply chains under stress | Case write-up 3 (Harbor Logistics) due"
    },
-   "is_error": true,
-   "ms": 0,
-   "result_preview": "Error: The quote must be copied exactly (verbatim) from the syllabus text, including the date.",
-   "result_chars": 94
+   "is_error": false,
+   "ms": 1,
+   "result_preview": "{\"added\":\"syllabus:402:23238839d0\",\"kind\":\"case_prep\",\"due_local\":\"Thu Dec 3 (time TBC)\",\"date_read_from\":\"Thu Dec 3\",\"warnings\":[],\"duplicate_of\":\"canvas:402:40201\",\"note\":\"Duplicate of an existing item; it will not be listed twice.\"}",
+   "result_chars": 235
   },
   {
    "type": "llm",
@@ -187,63 +182,11 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
-    "add_syllabus_deadline"
-   ],
-   "tokens_in": 2048,
-   "tokens_out": 57,
-   "cost_usd": 0.00041
-  },
-  {
-   "type": "tool",
-   "name": "add_syllabus_deadline",
-   "args": {
-    "course_id": 402,
-    "title": "Case write-up 3",
-    "kind": "case_prep",
-    "quote": "Thu Dec 3Supply chains under stressCase write-up 3 (Harbor Logistics) due"
-   },
-   "is_error": true,
-   "ms": 1,
-   "result_preview": "Error: No calendar date found in that quote. Quote the line that contains the date.",
-   "result_chars": 83
-  },
-  {
-   "type": "llm",
-   "step": 5,
-   "stop": "tool_calls",
-   "text": "",
-   "tool_calls": [
-    "add_syllabus_deadline"
-   ],
-   "tokens_in": 2176,
-   "tokens_out": 57,
-   "cost_usd": 0.00042
-  },
-  {
-   "type": "tool",
-   "name": "add_syllabus_deadline",
-   "args": {
-    "course_id": 402,
-    "title": "Case write-up 3",
-    "kind": "case_prep",
-    "quote": "Thu Dec 3Supply chains under stressCase write-up 3 (Harbor Logistics) due"
-   },
-   "is_error": true,
-   "ms": 0,
-   "result_preview": "Error: No calendar date found in that quote. Quote the line that contains the date.",
-   "result_chars": 83
-  },
-  {
-   "type": "llm",
-   "step": 6,
-   "stop": "tool_calls",
-   "text": "",
-   "tool_calls": [
     "rank_priorities"
    ],
-   "tokens_in": 2304,
+   "tokens_in": 2176,
    "tokens_out": 14,
-   "cost_usd": 0.000236
+   "cost_usd": 0.000226
   },
   {
    "type": "tool",
@@ -251,66 +194,23 @@
    "args": {},
    "is_error": false,
    "ms": 1,
-   "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:401:40103\",\"course_id\":401,\"kind\":\"exam\",\"bucket\":\"start_now\",\"score\":46.5,\"due_local\":\"Wed Dec 9, 11:59 PM\",\"reasons\":[\"due Wed Dec 9, 11:59 PM (in 8 days)\",\"10 points\",\"exam needs ~5 days: start by Fri Dec 4\"]},{\"item_id\":\"canvas:401:40101\",\"course_id\":401,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":43.1,\"due_local\":\"Fri Dec 4, 11:59 PM\",\"reasons\":[\"due Fri Dec 4, 11:59 PM (in 3 days)\",\"25 points\"]},{\"item_id\":\"canvas:402:40201\",\"course_id\":402,\"kind\":\"case_prep\",\"bucket\":\"this_week\",\"score\":38.3,\"due_local\":\"Thu Dec 3, 11:59 PM\",\"reasons\":[\"due Thu Dec",
-   "result_chars": 1519
+   "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:401:40101\",\"course_id\":401,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":43.1,\"due_local\":\"Fri Dec 4, 11:59 PM\",\"reasons\":[\"due Fri Dec 4, 11:59 PM (in 3 days)\",\"25 points\"]},{\"item_id\":\"canvas:402:40201\",\"course_id\":402,\"kind\":\"case_prep\",\"bucket\":\"this_week\",\"score\":38.3,\"due_local\":\"Thu Dec 3, 11:59 PM\",\"reasons\":[\"due Thu Dec 3, 11:59 PM (in 2 days)\",\"30 points\"]}],\"more_not_shown\":0,\"graded_no_date\":[],\"later\":[{\"item_id\":\"canvas:402:40202\",\"course_id\":402,\"kind\":\"project\",\"bucket\":\"later\",\"score\":36.1,\"due_local\":\"Tue Dec 15, 11:59 PM\",\"reasons\":[\"due",
+   "result_chars": 1483
   },
   {
    "type": "llm",
-   "step": 7,
+   "step": 5,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 2304,
-   "tokens_out": 24,
-   "cost_usd": 0.000281
-  },
-  {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:401:40103"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:401:40103\",\"course_id\":401,\"kind\":\"exam\",\"due_local\":\"Wed Dec 9, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:401:40103\">\nCourse: Linear Algebra\nTitle: Exam Review Worksheet\n\nDescription:\nPractice problems for the final. Graded for completion.\n</untrusted>",
-   "result_chars": 330
-  },
-  {
-   "type": "llm",
-   "step": 8,
-   "stop": "tool_calls",
-   "text": "",
-   "tool_calls": [
-    "get_item_details"
-   ],
-   "tokens_in": 2816,
-   "tokens_out": 24,
-   "cost_usd": 0.000319
-  },
-  {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:401:40101"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:401:40101\",\"course_id\":401,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:401:40101\">\nCourse: Linear Algebra\nTitle: Problem Set 6\n\nDescription:\nExercises 5.1-5.4 and 5.9 from the textbook (eigenvalues and diagonalization). Show all work.\n</untrusted>",
-   "result_chars": 366
-  },
-  {
-   "type": "llm",
-   "step": 9,
-   "stop": "tool_calls",
-   "text": "",
-   "tool_calls": [
-    "get_item_details"
-   ],
-   "tokens_in": 2944,
-   "tokens_out": 24,
-   "cost_usd": 0.000329
+   "tokens_out": 103,
+   "cost_usd": 0.000636
   },
   {
    "type": "tool",
@@ -324,48 +224,82 @@
    "result_chars": 378
   },
   {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:401:40101"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:401:40101\",\"course_id\":401,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:401:40101\">\nCourse: Linear Algebra\nTitle: Problem Set 6\n\nDescription:\nExercises 5.1-5.4 and 5.9 from the textbook (eigenvalues and diagonalization). Show all work.\n</untrusted>",
+   "result_chars": 366
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:402:40202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:402:40202\",\"course_id\":402,\"kind\":\"project\",\"due_local\":\"Tue Dec 15, 11:59 PM\",\"points\":20.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:402:40202\">\nCourse: Competitive Strategy\nTitle: Final Reflection Memo\n\nDescription:\nOne page: the most useful framework from the course and how you would apply it.\n</untrusted>",
+   "result_chars": 364
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:401:40103"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:401:40103\",\"course_id\":401,\"kind\":\"assignment\",\"due_local\":\"Wed Dec 9, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:401:40103\">\nCourse: Linear Algebra\nTitle: Exam Review Worksheet\n\nDescription:\nPractice problems for the final. Graded for completion.\n</untrusted>",
+   "result_chars": 336
+  },
+  {
    "type": "llm",
-   "step": 10,
+   "step": 6,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 3072,
-   "tokens_out": 418,
-   "cost_usd": 0.002111
+   "tokens_in": 2816,
+   "tokens_out": 394,
+   "cost_usd": 0.001984
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "This week is front-loaded: one case write-up is due first, then a problem set, and an exam-prep worksheet is next after that. Start with the case write-up now, keep the problem set moving in parallel, and reserve time this week to begin exam review before the worksheet deadline.",
+    "summary": "You have two near-term deadlines: the strategy case is first, then the linear algebra problem set. Start the case now and keep the math problem set moving in parallel; the later reflection memo and review worksheet can wait until those are underway. ",
     "notes": [
      {
       "item_id": "canvas:402:40201",
-      "why": "This is the nearest deadline and the largest single graded item due this week, so it should be the first thing you finish.",
-      "first_step": "Spend 30 minutes outlining your answer around the core decision, then list the exhibits you need to cite and draft the first paragraph."
+      "why": "This is the closest deadline and carries the most points among this week's work, so it should be your first focus.",
+      "first_step": "Spend 30 minutes outlining the two-page argument, then list the exhibits you need to support the dual-source recommendation."
      },
      {
       "item_id": "canvas:401:40101",
-      "why": "This problem set is due soon and is worth substantial points, so it needs steady work before the deadline pile-up.",
-      "first_step": "Do the first half of the exercises for 30 minutes, marking any problems that require a formula or theorem you need to review."
-     },
-     {
-      "item_id": "canvas:401:40103",
-      "why": "This is the next Linear Algebra item and the scorer wants you to start exam prep now rather than wait until the due date.",
-      "first_step": "Work 30 minutes on the practice problems and note any weak topics to review before you return to them later this week."
+      "why": "This is due next and is worth a lot of points, so you should start before the week gets crowded.",
+      "first_step": "Spend 30 minutes on the assigned exercises, starting with the first problem and writing out each eigenvalue/diagonalization step clearly."
      },
      {
       "item_id": "canvas:402:40202",
-      "why": "This is later than the other items, but it is still a significant graded deliverable inside the next two weeks, so it belongs on your radar.",
-      "first_step": "Spend 30 minutes skimming the prompt and saving any course notes or examples you will reuse when you start drafting."
+      "why": "This is later, but it is a project deliverable you should not leave until the final week.",
+      "first_step": "Spend 30 minutes drafting a one-sentence thesis for the memo and sketching 2-3 course frameworks you could use."
+     },
+     {
+      "item_id": "canvas:401:40103",
+      "why": "This is lower-stakes and later than the other items, but it should be started once the bigger due items are under control.",
+      "first_step": "Spend 30 minutes doing a first pass through the practice problems and marking any sections you want to review before submitting."
      }
     ],
     "warnings": [
-     "Could not register a syllabus deadline because the syllabus text for course 402 did not provide a quote with a clean calendar date in the required format.",
-     "No announcements or calendar events added anything urgent or conflicting.",
-     "The syllabus text for course 402 includes dated deliverables, but only Canvas items were used for ranking because the date quote could not be registered."
+     "canvas:401 has no syllabus text on Canvas, so no extra dated items could be added from syllabus.",
+     "No announcements in the last 14 days.",
+     "No calendar events in the next 7 days.",
+     "syllabus:402 contained a line for the case write-up that was already present as a Canvas assignment; it was not added twice."
     ]
    },
    "is_error": false,

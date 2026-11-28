@@ -2,6 +2,7 @@
  "case": "14_all_day_exam_pacific",
  "result": {
   "id": "14_all_day_exam_pacific",
+  "set": "regression",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -14,46 +15,46 @@
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 5,
-   "tool_calls": 10,
-   "input_tokens": 1217,
-   "cached_tokens": 6400,
-   "output_tokens": 605,
-   "cost_usd": 0.004115,
+   "llm_calls": 6,
+   "tool_calls": 11,
+   "input_tokens": 0,
+   "cached_tokens": 10112,
+   "output_tokens": 614,
+   "cost_usd": 0.003522,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.8
+   "seconds": 11.4
   }
  },
- "summary": "You have one urgent finance problem set due first, then a finance midterm next week that should be started now, plus two statistics items later in the week. The main risk is letting the finance problem set crowd out midterm prep; keep both moving, but finish the problem set first and then switch to exam review.",
+ "summary": "You have one urgent finance problem set due first, then a finance midterm next week that is the big item to start now, plus two statistics tasks later in the week. Best use of the next 7 days is to finish the finance problem set quickly, then begin exam prep in parallel while keeping statistics moving with short daily blocks.",
  "warnings": [
-  "Course syllabus for Corporate Finance says exam dates are on the course calendar and uses a different time zone than your local time; the midterm event is on the calendar but has no exact time, so confirm timing if needed.",
-  "No announcements in the last 14 days added any changes.",
-  "Business Statistics had no syllabus text on Canvas, so there may be additional dated items not visible here."
+  "event:51402 comes from a syllabus entry with no exact time; the date is clear, but you should confirm timing on Canvas or in class.",
+  "No announcements changed any deadlines this week.",
+  "The finance course syllabus says deadlines are in Eastern Time, so double-check the local due time shown on Canvas when planning your work."
  ],
  "notes": [
   {
    "item": "canvas:1401:140101",
-   "why": "This is the closest deadline and the highest-point item, so finishing it first protects your grade and frees time for exam prep.",
-   "first_step": "Spend 30 minutes outlining every question, marking the ones you can finish quickly, and solving the easiest 1\u20132 parts end-to-end.",
+   "why": "This is the closest deadline and the highest-point item due this week, so getting it done first reduces immediate risk.",
+   "first_step": "Spend 30 minutes outlining the capital structure and WACC setup, then work through the first half of the problems and mark any stuck parts.",
    "from_model": true
   },
   {
    "item": "event:51402",
-   "why": "The midterm is only a week away and the scorer says it needs about five days of preparation, so you should start now even though the problem set comes first.",
-   "first_step": "Spend 30 minutes making a compact study list from the last few topics and do one focused review set or practice problem block.",
+   "why": "This exam is next week and needs sustained prep, so starting now matters even though it is not the nearest deadline.",
+   "first_step": "Do a 30-minute review pass on the midterm topics, make a one-page list of formulas and weak areas, and do 2\u20133 practice problems.",
    "from_model": true
   },
   {
    "item": "canvas:1402:140202",
-   "why": "Homework 10 is due after the quiz but still within this week, so it is the next statistics deliverable to keep from stacking up.",
-   "first_step": "Spend 30 minutes opening the homework, solving the first problem, and listing any formulas or topics you need to review.",
+   "why": "This quiz comes before the homework and is due soon enough that it needs attention this weekend.",
+   "first_step": "Spend 30 minutes on regression diagnostics: review key tests, then answer the easiest quiz-style questions you can find in notes or past work.",
    "from_model": true
   },
   {
    "item": "canvas:1402:140201",
-   "why": "Quiz 9 is due very soon, so you need a quick review pass before it closes.",
-   "first_step": "Spend 30 minutes reviewing the quiz topic list and doing a short timed practice run on the most likely question types.",
+   "why": "This homework is later in the week but still close enough that you should not leave it until the last minute.",
+   "first_step": "Spend 30 minutes identifying the problem types, set up the first question, and complete one full problem start to finish.",
    "from_model": true
   }
  ],
@@ -66,9 +67,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1217,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -191,11 +192,34 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2048,
+   "tokens_out": 25,
+   "cost_usd": 0.000266
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1402:140201"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1402:140201\",\"course_id\":1402,\"kind\":\"quiz\",\"due_local\":\"Mon Dec 7, 6:00 AM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1402:140201\">\nCourse: Business Statistics\nTitle: Quiz 9\n\nDescription:\nRegression diagnostics, 30 minutes. Closes at 9:00 AM Eastern.\n</untrusted>",
+   "result_chars": 331
+  },
+  {
+   "type": "llm",
+   "step": 5,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
     "rank_priorities"
    ],
-   "tokens_in": 1920,
+   "tokens_in": 2176,
    "tokens_out": 14,
-   "cost_usd": 0.000207
+   "cost_usd": 0.000226
   },
   {
    "type": "tool",
@@ -208,51 +232,51 @@
   },
   {
    "type": "llm",
-   "step": 5,
+   "step": 6,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2048,
-   "tokens_out": 434,
-   "cost_usd": 0.002107
+   "tokens_in": 2304,
+   "tokens_out": 418,
+   "cost_usd": 0.002054
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have one urgent finance problem set due first, then a finance midterm next week that should be started now, plus two statistics items later in the week. The main risk is letting the finance problem set crowd out midterm prep; keep both moving, but finish the problem set first and then switch to exam review.",
+    "summary": "You have one urgent finance problem set due first, then a finance midterm next week that is the big item to start now, plus two statistics tasks later in the week. Best use of the next 7 days is to finish the finance problem set quickly, then begin exam prep in parallel while keeping statistics moving with short daily blocks.",
     "notes": [
      {
       "item_id": "canvas:1401:140101",
-      "why": "This is the closest deadline and the highest-point item, so finishing it first protects your grade and frees time for exam prep.",
-      "first_step": "Spend 30 minutes outlining every question, marking the ones you can finish quickly, and solving the easiest 1\u20132 parts end-to-end."
+      "why": "This is the closest deadline and the highest-point item due this week, so getting it done first reduces immediate risk.",
+      "first_step": "Spend 30 minutes outlining the capital structure and WACC setup, then work through the first half of the problems and mark any stuck parts."
      },
      {
       "item_id": "event:51402",
-      "why": "The midterm is only a week away and the scorer says it needs about five days of preparation, so you should start now even though the problem set comes first.",
-      "first_step": "Spend 30 minutes making a compact study list from the last few topics and do one focused review set or practice problem block."
+      "why": "This exam is next week and needs sustained prep, so starting now matters even though it is not the nearest deadline.",
+      "first_step": "Do a 30-minute review pass on the midterm topics, make a one-page list of formulas and weak areas, and do 2\u20133 practice problems."
      },
      {
       "item_id": "canvas:1402:140202",
-      "why": "Homework 10 is due after the quiz but still within this week, so it is the next statistics deliverable to keep from stacking up.",
-      "first_step": "Spend 30 minutes opening the homework, solving the first problem, and listing any formulas or topics you need to review."
+      "why": "This quiz comes before the homework and is due soon enough that it needs attention this weekend.",
+      "first_step": "Spend 30 minutes on regression diagnostics: review key tests, then answer the easiest quiz-style questions you can find in notes or past work."
      },
      {
       "item_id": "canvas:1402:140201",
-      "why": "Quiz 9 is due very soon, so you need a quick review pass before it closes.",
-      "first_step": "Spend 30 minutes reviewing the quiz topic list and doing a short timed practice run on the most likely question types."
+      "why": "This homework is later in the week but still close enough that you should not leave it until the last minute.",
+      "first_step": "Spend 30 minutes identifying the problem types, set up the first question, and complete one full problem start to finish."
      }
     ],
     "warnings": [
-     "Course syllabus for Corporate Finance says exam dates are on the course calendar and uses a different time zone than your local time; the midterm event is on the calendar but has no exact time, so confirm timing if needed.",
-     "No announcements in the last 14 days added any changes.",
-     "Business Statistics had no syllabus text on Canvas, so there may be additional dated items not visible here."
+     "event:51402 comes from a syllabus entry with no exact time; the date is clear, but you should confirm timing on Canvas or in class.",
+     "No announcements changed any deadlines this week.",
+     "The finance course syllabus says deadlines are in Eastern Time, so double-check the local due time shown on Canvas when planning your work."
     ]
    },
    "is_error": false,
-   "ms": 2,
+   "ms": 1,
    "result_preview": "{\"ok\":true,\"notes_accepted\":4,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }

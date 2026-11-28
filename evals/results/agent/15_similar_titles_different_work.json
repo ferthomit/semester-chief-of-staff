@@ -2,6 +2,7 @@
  "case": "15_similar_titles_different_work",
  "result": {
   "id": "15_similar_titles_different_work",
+  "set": "regression",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -15,41 +16,41 @@
   "mode": "agent",
   "usage": {
    "llm_calls": 5,
-   "tool_calls": 13,
-   "input_tokens": 1216,
-   "cached_tokens": 7040,
-   "output_tokens": 577,
-   "cost_usd": 0.004037,
+   "tool_calls": 15,
+   "input_tokens": 2704,
+   "cached_tokens": 5632,
+   "output_tokens": 667,
+   "cost_usd": 0.005453,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.9
+   "seconds": 9.3
   }
  },
- "summary": "You have four near-term items, with the heaviest workload in the lab report and machine learning final project. Start the big projects now, then clear the quiz and peer review early so the rest of the week is focused on writing and polishing.",
+ "summary": "You have four active items this week, with the two Molecular Biology Lab tasks due first, then the Writing peer review, then the Applied Machine Learning final project. Start by clearing the quiz and peer review today, then devote the biggest block to the lab report and begin the machine-learning final project now so it does not pile up at the end of the week.",
  "warnings": [],
  "notes": [
   {
    "item": "canvas:1501:150102",
-   "why": "Highest-stakes item this week: 100 points and due near the end of the week, so it needs an early draft cycle.",
-   "first_step": "Spend 30 minutes outlining the 8-page report and listing the code/results you already have versus what still needs to be generated or written.",
+   "why": "This is the highest-value item and the biggest piece of work due this week, so it needs an early start before the shorter deadlines consume your time.",
+   "first_step": "Spend 30 minutes outlining the 8-page report and listing the figures/results you already have, then check what code or experiments still need to be rerun.",
    "from_model": true
   },
   {
    "item": "canvas:1502:150202",
-   "why": "Due before the machine learning project and worth 50 points, so it should be pushed forward immediately.",
-   "first_step": "In 30 minutes, sketch the report structure and fill in the results section with your PCR and gel observations.",
+   "why": "This lab report is due before the machine-learning project and is worth substantial points, so it should move into drafting mode immediately.",
+   "first_step": "Use 30 minutes to sketch the report sections and write the results/discussion bullets for the PCR and gel findings from your lab notes.",
    "from_model": true
   },
   {
    "item": "canvas:1503:150302",
-   "why": "This is due very soon, and finishing it early protects time for the two larger items.",
-   "first_step": "Use 30 minutes to read the peer review instructions, open your classmate draft, and write comments for the first section or two.",
+   "why": "The peer review is due soon and is easy to forget, but missing it would be an avoidable loss of points.",
+   "first_step": "Set aside 30 minutes to open the rubric, identify the two classmates you need to review, and draft the main comments you will give on structure and evidence.",
    "from_model": true
   },
   {
    "item": "canvas:1502:150201",
-   "why": "It is the earliest due item on the calendar, so missing it would create avoidable stress even though it is low point value.",
-   "first_step": "Spend 30 minutes reviewing the pre-lab material and answer the quiz questions you can; flag any uncertain ones to revisit before submission.",
+   "why": "This quiz is the earliest deadline, so it should be completed first to avoid a last-minute time crunch before your lab section.",
+   "first_step": "Spend 30 minutes reviewing the PCR protocol and answering the quiz questions in one sitting before moving on to longer work.",
    "from_model": true
   }
  ],
@@ -62,9 +63,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1216,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -199,7 +200,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 0,
+   "ms": 1,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1501:150102\",\"course_id\":1501,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":82.9,\"due_local\":\"Fri Dec 11, 11:59 PM\",\"reasons\":[\"due Fri Dec 11, 11:59 PM (in 5 days)\",\"100 points\"]},{\"item_id\":\"canvas:1502:150202\",\"course_id\":1502,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":77.3,\"due_local\":\"Thu Dec 10, 11:59 PM\",\"reasons\":[\"due Thu Dec 10, 11:59 PM (in 4 days)\",\"50 points\"]},{\"item_id\":\"canvas:1503:150302\",\"course_id\":1503,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":46.7,\"due_local\":\"Tue Dec 8, 11:59 PM\",\"reasons\":[\"due Tue Dec 8, 11:59 PM (in 2 days)\",",
    "result_chars": 1503
   },
@@ -210,11 +211,13 @@
    "text": "",
    "tool_calls": [
     "get_item_details",
+    "get_item_details",
+    "get_item_details",
     "get_item_details"
    ],
-   "tokens_in": 2048,
-   "tokens_out": 63,
-   "cost_usd": 0.000437
+   "tokens_in": 2704,
+   "tokens_out": 107,
+   "cost_usd": 0.00251
   },
   {
    "type": "tool",
@@ -239,6 +242,28 @@
    "result_chars": 355
   },
   {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1503:150302"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1503:150302\",\"course_id\":1503,\"kind\":\"assignment\",\"due_local\":\"Tue Dec 8, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1503:150302\">\nCourse: Writing for Engineers\nTitle: Essay 3 Peer Review\n\nDescription:\nReview two classmates' Essay 3 submissions with the rubric; your reviewees appear on Monday.\n</untrusted>",
+   "result_chars": 383
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1502:150201"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1502:150201\",\"course_id\":1502,\"kind\":\"quiz\",\"due_local\":\"Tue Dec 8, 1:00 PM\",\"points\":5.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1502:150201\">\nCourse: Molecular Biology Lab\nTitle: Lab 3 Pre-lab Quiz\n\nDescription:\nTen questions on the PCR protocol. Complete it before your lab section on Tuesday.\n</untrusted>",
+   "result_chars": 364
+  },
+  {
    "type": "llm",
    "step": 5,
    "stop": "tool_calls",
@@ -246,35 +271,35 @@
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2560,
-   "tokens_out": 334,
-   "cost_usd": 0.001695
+   "tokens_in": 2048,
+   "tokens_out": 380,
+   "cost_usd": 0.001864
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have four near-term items, with the heaviest workload in the lab report and machine learning final project. Start the big projects now, then clear the quiz and peer review early so the rest of the week is focused on writing and polishing.",
+    "summary": "You have four active items this week, with the two Molecular Biology Lab tasks due first, then the Writing peer review, then the Applied Machine Learning final project. Start by clearing the quiz and peer review today, then devote the biggest block to the lab report and begin the machine-learning final project now so it does not pile up at the end of the week.",
     "notes": [
      {
       "item_id": "canvas:1501:150102",
-      "why": "Highest-stakes item this week: 100 points and due near the end of the week, so it needs an early draft cycle.",
-      "first_step": "Spend 30 minutes outlining the 8-page report and listing the code/results you already have versus what still needs to be generated or written."
+      "why": "This is the highest-value item and the biggest piece of work due this week, so it needs an early start before the shorter deadlines consume your time.",
+      "first_step": "Spend 30 minutes outlining the 8-page report and listing the figures/results you already have, then check what code or experiments still need to be rerun."
      },
      {
       "item_id": "canvas:1502:150202",
-      "why": "Due before the machine learning project and worth 50 points, so it should be pushed forward immediately.",
-      "first_step": "In 30 minutes, sketch the report structure and fill in the results section with your PCR and gel observations."
+      "why": "This lab report is due before the machine-learning project and is worth substantial points, so it should move into drafting mode immediately.",
+      "first_step": "Use 30 minutes to sketch the report sections and write the results/discussion bullets for the PCR and gel findings from your lab notes."
      },
      {
       "item_id": "canvas:1503:150302",
-      "why": "This is due very soon, and finishing it early protects time for the two larger items.",
-      "first_step": "Use 30 minutes to read the peer review instructions, open your classmate draft, and write comments for the first section or two."
+      "why": "The peer review is due soon and is easy to forget, but missing it would be an avoidable loss of points.",
+      "first_step": "Set aside 30 minutes to open the rubric, identify the two classmates you need to review, and draft the main comments you will give on structure and evidence."
      },
      {
       "item_id": "canvas:1502:150201",
-      "why": "It is the earliest due item on the calendar, so missing it would create avoidable stress even though it is low point value.",
-      "first_step": "Spend 30 minutes reviewing the pre-lab material and answer the quiz questions you can; flag any uncertain ones to revisit before submission."
+      "why": "This quiz is the earliest deadline, so it should be completed first to avoid a last-minute time crunch before your lab section.",
+      "first_step": "Spend 30 minutes reviewing the PCR protocol and answering the quiz questions in one sitting before moving on to longer work."
      }
     ],
     "warnings": []

@@ -2,6 +2,7 @@
  "case": "10_dst_spring_2027",
  "result": {
   "id": "10_dst_spring_2027",
+  "set": "held_out",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -16,40 +17,40 @@
   "usage": {
    "llm_calls": 6,
    "tool_calls": 11,
-   "input_tokens": 1216,
-   "cached_tokens": 9344,
-   "output_tokens": 516,
-   "cost_usd": 0.003935,
+   "input_tokens": 0,
+   "cached_tokens": 10496,
+   "output_tokens": 551,
+   "cost_usd": 0.003267,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 11.3
+   "seconds": 10.5
   }
  },
- "summary": "You have four near-term items, with Hydrology first and Spanish following. The next 7 days are mainly a two-course sprint: finish the Hydrology problem set and lab write-up this weekend, then get the Spanish quiz and composition moving early so they do not stack up.",
+ "summary": "You have four open items in the next 7 days, with Hydrology taking priority first because two deadlines are back-to-back and one is due tomorrow. Start the Hydrology problem set now, then keep momentum with the lab write-up; after that, shift to Spanish composition and the vocabulary quiz so nothing stacks up early next week.",
  "warnings": [],
  "notes": [
   {
    "item": "canvas:1001:100101",
-   "why": "This is the most urgent item, due first and worth a substantial chunk of points.",
-   "first_step": "Spend 30 minutes on problems 1-2, setting up the equations and listing any given data before trying to finish the rest.",
+   "why": "This is the closest deadline and should be your first focus because it is due before the rest and carries 30 points.",
+   "first_step": "Spend 30 minutes solving problems 1-2, set up the remaining answers, and list any formulas or concepts you need to review.",
    "from_model": true
   },
   {
    "item": "canvas:1001:100102",
-   "why": "This is due next and is a larger points item, so it can crowd out Sunday work if you delay it.",
-   "first_step": "Draft the lab structure now: title, purpose, methods, and the main results you need to discuss.",
+   "why": "This is due the day after the problem set, so it becomes urgent immediately after you finish the first Hydrology task.",
+   "first_step": "Use 30 minutes to outline the lab sections, gather your data/observations, and draft the results or discussion paragraph first.",
    "from_model": true
   },
   {
    "item": "canvas:1002:100202",
-   "why": "This carries the most points in Spanish and is due before the end of the week, so early drafting reduces risk.",
-   "first_step": "Outline the place in Spanish with 5-7 simple sentences, then write the first paragraph in full.",
+   "why": "This is the highest-point Spanish item and due next week, so it needs a real drafting block before the weekend ends.",
+   "first_step": "Spend 30 minutes brainstorming a place, writing a rough thesis, and drafting the first 150-200 words in Spanish.",
    "from_model": true
   },
   {
    "item": "canvas:1002:100201",
-   "why": "This quiz is low-point but due Monday morning, so it needs a quick review before the weekend ends.",
-   "first_step": "Do a 30-minute vocab drill and make a short list of the weakest words to review again later.",
+   "why": "This quiz is smaller but comes before the composition, so a short review now will prevent a last-minute scramble.",
+   "first_step": "Use 30 minutes to review the vocabulary list, make a quick quiz sheet, and test yourself on the hardest words twice.",
    "from_model": true
   }
  ],
@@ -62,9 +63,9 @@
    "tool_calls": [
     "list_courses"
    ],
-   "tokens_in": 1216,
+   "tokens_in": 1152,
    "tokens_out": 13,
-   "cost_usd": 0.000971
+   "cost_usd": 0.000145
   },
   {
    "type": "tool",
@@ -99,7 +100,7 @@
     "course_id": 1001
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"course_id\":1001,\"open_items\":[{\"item_id\":\"canvas:1001:100101\",\"title\":\"Problem Set 5\",\"kind\":\"assignment\",\"due_local\":\"Sat Mar 13, 11:59 PM\",\"points\":30.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1001:100102\",\"title\":\"Lab Write-up 4\",\"kind\":\"assignment\",\"due_local\":\"Sun Mar 14, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 527
   },
@@ -175,7 +176,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1001:100101\",\"course_id\":1001,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":74.6,\"due_local\":\"Sat Mar 13, 11:59 PM\",\"reasons\":[\"due Sat Mar 13, 11:59 PM (in 37 hours)\",\"30 points\"]},{\"item_id\":\"canvas:1001:100102\",\"course_id\":1001,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":62.6,\"due_local\":\"Sun Mar 14, 11:59 PM\",\"reasons\":[\"due Sun Mar 14, 11:59 PM (in 2 days)\",\"40 points\"]},{\"item_id\":\"canvas:1002:100202\",\"course_id\":1002,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":45.2,\"due_local\":\"Tue Mar 16, 11:59 PM\",\"reasons\":[\"due Tue Mar 16, 11:59 PM (in ",
    "result_chars": 1474
   },
@@ -234,34 +235,34 @@
     "submit_plan"
    ],
    "tokens_in": 2560,
-   "tokens_out": 320,
-   "cost_usd": 0.001632
+   "tokens_out": 355,
+   "cost_usd": 0.00179
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have four near-term items, with Hydrology first and Spanish following. The next 7 days are mainly a two-course sprint: finish the Hydrology problem set and lab write-up this weekend, then get the Spanish quiz and composition moving early so they do not stack up.",
+    "summary": "You have four open items in the next 7 days, with Hydrology taking priority first because two deadlines are back-to-back and one is due tomorrow. Start the Hydrology problem set now, then keep momentum with the lab write-up; after that, shift to Spanish composition and the vocabulary quiz so nothing stacks up early next week.",
     "notes": [
      {
       "item_id": "canvas:1001:100101",
-      "why": "This is the most urgent item, due first and worth a substantial chunk of points.",
-      "first_step": "Spend 30 minutes on problems 1-2, setting up the equations and listing any given data before trying to finish the rest."
+      "why": "This is the closest deadline and should be your first focus because it is due before the rest and carries 30 points.",
+      "first_step": "Spend 30 minutes solving problems 1-2, set up the remaining answers, and list any formulas or concepts you need to review."
      },
      {
       "item_id": "canvas:1001:100102",
-      "why": "This is due next and is a larger points item, so it can crowd out Sunday work if you delay it.",
-      "first_step": "Draft the lab structure now: title, purpose, methods, and the main results you need to discuss."
+      "why": "This is due the day after the problem set, so it becomes urgent immediately after you finish the first Hydrology task.",
+      "first_step": "Use 30 minutes to outline the lab sections, gather your data/observations, and draft the results or discussion paragraph first."
      },
      {
       "item_id": "canvas:1002:100202",
-      "why": "This carries the most points in Spanish and is due before the end of the week, so early drafting reduces risk.",
-      "first_step": "Outline the place in Spanish with 5-7 simple sentences, then write the first paragraph in full."
+      "why": "This is the highest-point Spanish item and due next week, so it needs a real drafting block before the weekend ends.",
+      "first_step": "Spend 30 minutes brainstorming a place, writing a rough thesis, and drafting the first 150-200 words in Spanish."
      },
      {
       "item_id": "canvas:1002:100201",
-      "why": "This quiz is low-point but due Monday morning, so it needs a quick review before the weekend ends.",
-      "first_step": "Do a 30-minute vocab drill and make a short list of the weakest words to review again later."
+      "why": "This quiz is smaller but comes before the composition, so a short review now will prevent a last-minute scramble.",
+      "first_step": "Use 30 minutes to review the vocabulary list, make a quick quiz sheet, and test yourself on the hardest words twice."
      }
     ],
     "warnings": []

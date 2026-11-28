@@ -1746,6 +1746,8 @@ def tab_evals() -> None:
             st.caption("Last baseline run by set: " + " · ".join(
                 f"{label}: {last['by_set'][k]['passed']}/{last['by_set'][k]['total']}"
                 for k, label in SET_ORDER if k in last["by_set"]))
+        st.caption("Compare the held-out rows: regression case 24 checks the app's 'check this date' badge, which a "
+                   "plain model cannot produce.")
         if base.get("flaky_cases"):
             st.caption("Cases whose pass/fail changed between runs: " + ", ".join(md(c) for c in base["flaky_cases"]))
 

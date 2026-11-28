@@ -2,6 +2,7 @@
  "case": "08_big_project_ahead",
  "result": {
   "id": "08_big_project_ahead",
+  "set": "regression",
   "passed": true,
   "failures": [],
   "modes": [],
@@ -17,53 +18,56 @@
   "mode": "agent",
   "usage": {
    "llm_calls": 5,
-   "tool_calls": 14,
+   "tool_calls": 12,
    "input_tokens": 0,
-   "cached_tokens": 8576,
-   "output_tokens": 657,
-   "cost_usd": 0.0036,
+   "cached_tokens": 8704,
+   "output_tokens": 682,
+   "cost_usd": 0.003722,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.5
+   "seconds": 9.7
   }
  },
- "summary": "This week is dominated by a large capstone project that should be started now, plus a cluster of shorter tasks due across the next four days. The best approach is to clear the tiny, near-term items first, then block time for the capstone so it does not get squeezed out later in the week.",
- "warnings": [],
+ "summary": "This week is dominated by two things: keep all small deadlines from stacking up, and start the capstone now so the final report/code does not become a last-minute crunch. Use the next 48 hours to clear the quiz/survey items, then protect a longer block for the project and the remaining written responses.",
+ "warnings": [
+  "No syllabus deadlines were found in Canvas for these courses, so there may be nothing extra to register beyond the open assignments.",
+  "No announcements or calendar events in the last 14 days / next 7 days added anything that changes the plan."
+ ],
  "notes": [
   {
    "item": "canvas:801:80101",
-   "why": "Highest priority because it is the biggest graded item and needs several days of work before the due date.",
-   "first_step": "Spend 30 minutes outlining the report sections and listing the code cleanup tasks you still need.",
+   "why": "This is the biggest item by far and the scorer says it needs start-now attention because it is due soon and worth many points.",
+   "first_step": "Spend 30 minutes making a final-deliverable checklist from the report/code requirements, then list the remaining sections, files, and data cleanup tasks.",
    "from_model": true
   },
   {
    "item": "canvas:801:80102",
-   "why": "Due very soon and should be finished early so it does not compete with the capstone.",
-   "first_step": "In 30 minutes, draft the post by selecting one chart and writing a one-sentence question for classmates.",
+   "why": "This is due very soon and should be finished before you switch attention to larger work.",
+   "first_step": "Open the prompt, draft the post in 10 minutes, then do a quick edit and submit.",
    "from_model": true
   },
   {
    "item": "canvas:803:80302",
-   "why": "Very near deadline, even though it is low points, so it is the fastest easy win to remove today.",
-   "first_step": "Open the survey and complete it in one sitting.",
+   "why": "This has the nearest deadline, so it is the first quick win to remove before tomorrow.",
+   "first_step": "Complete the survey in one sitting and submit it immediately.",
    "from_model": true
   },
   {
    "item": "canvas:802:80201",
-   "why": "This is due later this week and should be handled before the weekend pileup starts.",
-   "first_step": "Spend 30 minutes writing a rough reflection outline and noting the gallery visit details you want to mention.",
+   "why": "This is due this week and can be handled in a short focused block once the urgent quiz/survey are done.",
+   "first_step": "Read the reflection prompt, jot 3 bullet points from the visit, and turn them into a rough paragraph.",
    "from_model": true
   },
   {
    "item": "canvas:802:80202",
-   "why": "Small but still due this week, so it is worth batching after the reflection.",
-   "first_step": "Draft a short reply in 30 minutes and leave time to revise once before submitting.",
+   "why": "This is a small but separate deadline later this week, so it is worth clearing before the weekend.",
+   "first_step": "Write a short reply outline with one main point and one example, then post it.",
    "from_model": true
   },
   {
    "item": "canvas:803:80301",
-   "why": "This quiz is due at the end of the week and is worth more than the other small tasks in this stretch.",
-   "first_step": "Set aside 30 minutes to review the relevant material and answer the quiz in one go.",
+   "why": "This quiz is due later in the week and should be scheduled after the immediate items so it does not collide with the capstone start.",
+   "first_step": "Skim the week\u2019s material, make a 5-question self-check list, then take the quiz in one sitting.",
    "from_model": true
   }
  ],
@@ -223,13 +227,11 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
-    "get_item_details",
-    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 2176,
-   "tokens_out": 82,
-   "cost_usd": 0.000532
+   "tokens_out": 24,
+   "cost_usd": 0.000271
   },
   {
    "type": "tool",
@@ -243,28 +245,6 @@
    "result_chars": 473
   },
   {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:801:80102"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:801:80102\",\"course_id\":801,\"kind\":\"assignment\",\"due_local\":\"Wed Dec 2, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:801:80102\">\nCourse: Data Science Practicum\nTitle: Discussion Post: Week 13\n\nDescription:\nShare one chart from your project and one question for your peers.\n</untrusted>",
-   "result_chars": 357
-  },
-  {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:803:80302"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:803:80302\",\"course_id\":803,\"kind\":\"quiz\",\"due_local\":\"Tue Dec 1, 11:59 PM\",\"points\":1.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:803:80302\">\nCourse: Public Speaking\nTitle: Mid-course Feedback Survey\n\nDescription:\nAnonymous, five minutes.\n</untrusted>",
-   "result_chars": 304
-  },
-  {
    "type": "llm",
    "step": 5,
    "stop": "tool_calls",
@@ -272,48 +252,51 @@
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2816,
-   "tokens_out": 401,
-   "cost_usd": 0.002016
+   "tokens_in": 2944,
+   "tokens_out": 484,
+   "cost_usd": 0.002399
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "This week is dominated by a large capstone project that should be started now, plus a cluster of shorter tasks due across the next four days. The best approach is to clear the tiny, near-term items first, then block time for the capstone so it does not get squeezed out later in the week.",
+    "summary": "This week is dominated by two things: keep all small deadlines from stacking up, and start the capstone now so the final report/code does not become a last-minute crunch. Use the next 48 hours to clear the quiz/survey items, then protect a longer block for the project and the remaining written responses.",
     "notes": [
      {
       "item_id": "canvas:801:80101",
-      "why": "Highest priority because it is the biggest graded item and needs several days of work before the due date.",
-      "first_step": "Spend 30 minutes outlining the report sections and listing the code cleanup tasks you still need."
+      "why": "This is the biggest item by far and the scorer says it needs start-now attention because it is due soon and worth many points.",
+      "first_step": "Spend 30 minutes making a final-deliverable checklist from the report/code requirements, then list the remaining sections, files, and data cleanup tasks."
      },
      {
       "item_id": "canvas:801:80102",
-      "why": "Due very soon and should be finished early so it does not compete with the capstone.",
-      "first_step": "In 30 minutes, draft the post by selecting one chart and writing a one-sentence question for classmates."
+      "why": "This is due very soon and should be finished before you switch attention to larger work.",
+      "first_step": "Open the prompt, draft the post in 10 minutes, then do a quick edit and submit."
      },
      {
       "item_id": "canvas:803:80302",
-      "why": "Very near deadline, even though it is low points, so it is the fastest easy win to remove today.",
-      "first_step": "Open the survey and complete it in one sitting."
+      "why": "This has the nearest deadline, so it is the first quick win to remove before tomorrow.",
+      "first_step": "Complete the survey in one sitting and submit it immediately."
      },
      {
       "item_id": "canvas:802:80201",
-      "why": "This is due later this week and should be handled before the weekend pileup starts.",
-      "first_step": "Spend 30 minutes writing a rough reflection outline and noting the gallery visit details you want to mention."
+      "why": "This is due this week and can be handled in a short focused block once the urgent quiz/survey are done.",
+      "first_step": "Read the reflection prompt, jot 3 bullet points from the visit, and turn them into a rough paragraph."
      },
      {
       "item_id": "canvas:802:80202",
-      "why": "Small but still due this week, so it is worth batching after the reflection.",
-      "first_step": "Draft a short reply in 30 minutes and leave time to revise once before submitting."
+      "why": "This is a small but separate deadline later this week, so it is worth clearing before the weekend.",
+      "first_step": "Write a short reply outline with one main point and one example, then post it."
      },
      {
       "item_id": "canvas:803:80301",
-      "why": "This quiz is due at the end of the week and is worth more than the other small tasks in this stretch.",
-      "first_step": "Set aside 30 minutes to review the relevant material and answer the quiz in one go."
+      "why": "This quiz is due later in the week and should be scheduled after the immediate items so it does not collide with the capstone start.",
+      "first_step": "Skim the week\u2019s material, make a 5-question self-check list, then take the quiz in one sitting."
      }
     ],
-    "warnings": []
+    "warnings": [
+     "No syllabus deadlines were found in Canvas for these courses, so there may be nothing extra to register beyond the open assignments.",
+     "No announcements or calendar events in the last 14 days / next 7 days added anything that changes the plan."
+    ]
    },
    "is_error": false,
    "ms": 1,

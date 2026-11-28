@@ -1,0 +1,346 @@
+"""The lean public app (PUBLIC_LEAN on, the default) and the AI plan cache / recorded run.
+
+What a visitor can reach: the demo student, Quick plan, the AI plan (shared key, fixed
+model, or a $0 replay of a recorded run), the Calendar tab and its .ics, the email gate to
+a demo outbox, the trace, the evals and the demo-data editor (200 KB / 500 items). What
+they cannot: Make it automatic, owner mode, real email, their own key, the calendar link,
+check-ins, their own deadlines and live Canvas. No network, no paid calls.
+"""
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from chief import agent, mailer, replay
+from chief.agent import run_agent
+from chief.budget import RunLimits
+from chief.llm import LLMConfig, ToolCall, Turn, Usage
+from chief.sources.base import DemoSource
+from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now, make_semester
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = str(ROOT / "app.py")
+FAKE_KEY = "test-shared-key-not-real"
+SUBMIT = ("submit_plan", {"summary": "Scripted plan.", "notes": [], "warnings": []})
+
+
+@pytest.fixture(autouse=True)
+def lean_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("PUBLIC_LEAN", "1")
+    monkeypatch.delenv("CHIEF_RECORDING", raising=False)              # the real stored run
+    monkeypatch.setenv("CHIEF_DATA_DIR", str(tmp_path / "data"))
+    for k in ("SHARED_LLM_API_KEY", "SHARED_LLM_PROVIDER", "SHARED_LLM_MODEL", "SMTP_HOST", "SMTP_USER",
+              "SMTP_PASSWORD", "SMTP_FROM", "CANVAS_URL", "CANVAS_TOKEN", "OWNER_PASSCODE",
+              "OWNER_LLM_API_KEY", "OWNER_EMAILS", "RUN_CAP_USD"):
+        monkeypatch.delenv(k, raising=False)
+    return tmp_path / "data"
+
+
+class Scripted:
+    """A fake model: plays (tool, args) turns; records the config it was made with."""
+    made: list = []
+
+    def __init__(self, cfg, turns):
+        self.cfg, self.turns, self.n, self.deadline = cfg, list(turns), 0, None
+        Scripted.made.append(self)
+
+    def start(self, system, user):
+        pass
+
+    def nudge(self, text):
+        pass
+
+    def add_tool_results(self, results):
+        pass
+
+    def step(self, tools):
+        self.n += 1
+        calls = self.turns.pop(0) if self.turns else [SUBMIT]
+        return Turn("", [ToolCall(f"c{self.n}_{i}", n, dict(a)) for i, (n, a) in enumerate(calls)],
+                    Usage(input=100, output=10, cost_usd=0.01), "tool_calls")
+
+
+def scripted(monkeypatch, turns=None):
+    Scripted.made.clear()
+    monkeypatch.setattr(agent, "make_provider", lambda cfg: Scripted(cfg, turns or [[("list_courses", {})], [SUBMIT]]))
+
+
+def no_model(monkeypatch):
+    def boom(cfg):
+        raise AssertionError("no model call expected")
+    monkeypatch.setattr(agent, "make_provider", boom)
+
+
+def new_app() -> AppTest:
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def button(at, prefix):
+    for b in at.button:
+        if str(b.label).startswith(prefix):
+            return b
+    raise KeyError(prefix)
+
+
+def has_button(at, prefix) -> bool:
+    return any(str(b.label).startswith(prefix) for b in at.button)
+
+
+def texts(at) -> str:
+    return "\n".join([m.value for m in at.markdown] + [c.value for c in at.caption]
+                     + [s.value for s in at.success] + [e.value for e in at.error]
+                     + [i.value for i in at.info] + [w.value for w in at.warning]).replace("\\", "")
+
+
+def tab_labels(at) -> list[str]:
+    return [t.label for t in at.tabs]
+
+
+def apply_json(at, snap) -> AppTest:
+    ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
+    ta.set_value(json.dumps(snap))
+    button(at, "Apply JSON").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def add_announcement(at, body="<p>Problem Set 6 has moved.</p>") -> AppTest:
+    ta = next(t for t in at.text_area if t.label == "Message (HTML allowed)")
+    ta.set_value(body)
+    button(at, "Add").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+# ---------------------------------------------------------------------------
+# What the public app shows, and what it hides
+# ---------------------------------------------------------------------------
+def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
+    # Even with every owner / email secret set, none of it is reachable on the lean app.
+    for k, v in {"OWNER_PASSCODE": "test-only-passcode-0123", "OWNER_LLM_API_KEY": "test-owner-key",
+                 "OWNER_EMAILS": "owner@example.com", "SMTP_HOST": "smtp.example.com", "SMTP_USER": "u@example.com",
+                 "SMTP_PASSWORD": "not-real", "SMTP_FROM": "u@example.com"}.items():
+        monkeypatch.setenv(k, v)
+    no_model(monkeypatch)
+    at = new_app()
+    top = [lab for lab in tab_labels(at) if lab in ("Priorities", "Calendar", "Make it automatic", "Under the hood")]
+    assert top == ["Priorities", "Calendar", "Under the hood"]
+    labels = [str(t.label) for t in at.text_input] + [str(t.label) for t in at.sidebar.text_input]
+    for hidden in ("API key", "Model", "Canvas URL", "Canvas access token", "Calendar link (optional .ics)",
+                   "Owner passcode", "Check in", "What", "When should it email you?"):
+        assert hidden not in labels, hidden
+    assert not at.sidebar.radio                          # no data-source or key choice
+    assert not at.sidebar.selectbox                      # no provider picker
+    assert not any(str(r.label) == "Data source" for r in at.radio)
+    t = texts(at)
+    assert "Set your own deadline" not in t and "Make your private copy" not in t
+    assert "My Canvas" not in t and "Owner" not in [str(e.label) for e in at.sidebar.expander]
+
+
+def test_hidden_modes_cannot_be_forced_through_session_state(monkeypatch):
+    no_model(monkeypatch)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.session_state["source_mode"] = "canvas"
+    at.session_state["llm_mode"] = "own"
+    at.session_state["own_key"] = "visitor-key-not-real"
+    at.session_state["owner"] = True
+    at.session_state["done_ids"] = {"canvas:101:10101": {"label": "x", "status": "open"}}
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    s = at.session_state
+    assert s["source_mode"] == "demo" and s["llm_mode"] == "shared" and s["owner"] is False
+    assert s["done_ids"] == {}
+
+
+def test_default_student_opens_on_the_recorded_ai_run_at_no_cost(monkeypatch):
+    no_model(monkeypatch)                                 # no key, no network: still an AI plan
+    at = new_app()
+    plan = at.session_state["plan"]
+    assert plan is not None and plan.mode == "agent"
+    assert plan.usage.get("replayed") and plan.usage["cost_usd"] == 0
+    t = texts(at)
+    assert "Recorded AI run" in t and "Cost now: $0" in t
+    assert "AI explanation; dates, order and links are set by code" in t
+    assert any(ev.get("type") == "tool" for ev in plan.trace)        # the Trace tab has the real tool calls
+    assert not button(at, "✨ AI plan").disabled                       # replay works without a key
+    button(at, "✨ AI plan").click().run()
+    assert not at.exception
+    assert at.session_state["plan"].usage.get("replayed")
+
+
+def test_changed_data_needs_the_shared_key_and_then_is_cached_for_everyone(monkeypatch):
+    no_model(monkeypatch)
+    at = add_announcement(new_app())
+    assert at.session_state["plan"] is None
+    assert button(at, "✨ AI plan").disabled                          # no shared key, no recording: Quick plan only
+
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHARED_LLM_PROVIDER", "anthropic")            # ignored on the lean app
+    monkeypatch.setenv("SHARED_LLM_MODEL", "claude-opus-5-5")         # ignored on the lean app
+    scripted(monkeypatch)
+    at = add_announcement(new_app())
+    button(at, "✨ AI plan").click().run()
+    assert not at.exception
+    assert len(Scripted.made) == 1
+    cfg = Scripted.made[0].cfg
+    assert (cfg.provider, cfg.model) == ("parley", "gpt-5.4-mini")
+    assert at.session_state["plan"].mode == "agent" and not at.session_state["plan"].usage.get("replayed")
+
+    # Another visitor, same edit (same data, same pretend time): replayed, no model call.
+    no_model(monkeypatch)
+    at2 = add_announcement(new_app())
+    button(at2, "✨ AI plan").click().run()
+    assert not at2.exception
+    assert at2.session_state["plan"].usage.get("replayed")
+    assert at2.session_state["plan"].usage["cost_usd"] == 0
+
+
+def test_email_gate_only_fills_the_demo_outbox(monkeypatch):
+    for k, v in {"OWNER_EMAILS": "jordan.lee@example.edu", "SMTP_HOST": "smtp.example.com",
+                 "SMTP_USER": "u@example.com", "SMTP_PASSWORD": "not-real", "SMTP_FROM": "u@example.com"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(mailer, "send", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent real email")))
+    no_model(monkeypatch)
+    at = new_app()
+    assert "this public app sends no email" in texts(at)
+    pid = at.session_state["plan"].plan_id
+    at.checkbox(key=f"confirm_{pid}_0").check().run()
+    button(at, "Send").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(at.session_state["outbox"]) == 1
+    assert at.session_state["outbox"][0]["to"] == "jordan.lee@example.edu"
+
+
+def test_calendar_tab_has_deadlines_and_no_own_deadline_form(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    assert any(str(b.label).startswith("📅") for b in at.get("download_button"))
+    assert "Set your own deadline" not in texts(at)
+    assert not has_button(at, "Add deadline")
+    assert "Next 14 days" in texts(at)
+
+
+def test_demo_editor_caps(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    snap = json.loads(json.dumps(at.session_state["demo_snapshot"]))
+    big = json.loads(json.dumps(snap))
+    big.setdefault("meta", {})["padding"] = "x" * 210_000              # over 200 KB of compact JSON
+    at = apply_json(at, big)
+    assert any("too large" in e.value for e in at.error)
+    many = json.loads(json.dumps(snap))
+    cid = str(many["courses"][0]["id"])
+    many["assignments"][cid] = many["assignments"][cid] + [
+        {"id": 900000 + i, "name": f"Filler {i}", "points_possible": 1, "due_at": None} for i in range(400)]
+    at = apply_json(at, many)                                            # 160 + 400 items > 500
+    assert any("too many items" in e.value for e in at.error)
+    # Adding announcements one by one cannot grow past the cap either (checked on every edit).
+    assert at.session_state["demo_snapshot"] == snap
+
+
+def test_full_app_still_has_everything_when_lean_is_off(monkeypatch):
+    monkeypatch.setenv("PUBLIC_LEAN", "0")
+    no_model(monkeypatch)
+    at = new_app()
+    assert "Make it automatic" in tab_labels(at)
+    assert any(str(r.label) == "Data source" for r in at.sidebar.radio)
+
+
+# ---------------------------------------------------------------------------
+# Record and replay (chief/replay.py)
+# ---------------------------------------------------------------------------
+def default_ws():
+    snap = make_semester(anchor=DEFAULT_ANCHOR, seed=DEFAULT_SEED)
+    tz = snap["profile"]["time_zone"]
+    return snap, replay.demo_workspace(DemoSource(snap), demo_now(DEFAULT_ANCHOR, tz), tz)
+
+
+def record_scripted(monkeypatch, snap, ws, turns):
+    scripted(monkeypatch, turns)
+    cfg = LLMConfig(provider="parley", api_key=FAKE_KEY, model="gpt-5.4-mini")
+    rp = replay.RecordingProvider(cfg)
+    plan = run_agent(ws, cfg, RunLimits(), provider=rp)
+    key = replay.cache_key(snap, ws.now, cfg.model)
+    return plan, replay.make_recording(key=key, turns=rp.turns, plan=plan, snapshot_hash=replay.snapshot_sha(snap),
+                                       now=ws.now, tzname=ws.tzname, cfg=cfg)
+
+
+def test_replay_reproduces_a_run_and_refuses_other_data(monkeypatch):
+    snap, ws = default_ws()
+    turns = [[("list_courses", {})], [("get_assignments", {"course_id": snap["courses"][0]["id"]})],
+             [("rank_priorities", {})], [SUBMIT]]
+    plan, rec = record_scripted(monkeypatch, snap, ws, turns)
+    assert plan.mode == "agent" and plan.usage["cost_usd"] > 0
+    no_model(monkeypatch)
+    _, ws2 = default_ws()
+    again = replay.replay(rec, ws2)
+    assert again is not None and again.usage["cost_usd"] == 0 and again.usage["replayed"]
+    assert [e.ranked.item.id for e in again.entries] == [e.ranked.item.id for e in plan.entries]
+    # Other data: a different "now" changes the ranking or the plan; never served as if it matched.
+    snap3 = make_semester(anchor=DEFAULT_ANCHOR + timedelta(days=9), seed=DEFAULT_SEED)
+    ws3 = replay.demo_workspace(DemoSource(snap3), demo_now(DEFAULT_ANCHOR + timedelta(days=9), "America/New_York"),
+                                "America/New_York")
+    assert replay.cache_key(snap3, ws3.now, "gpt-5.4-mini") != rec["key"]
+    assert replay.replay(rec, ws3) is None
+
+
+def test_replay_refuses_a_cut_or_malformed_recording(monkeypatch):
+    snap, ws = default_ws()
+    _, rec = record_scripted(monkeypatch, snap, ws, [[("list_courses", {})], [SUBMIT]])
+    no_model(monkeypatch)
+    cut = dict(rec, turns=rec["turns"][:-1])                          # never reaches submit_plan
+    assert replay.replay(cut, default_ws()[1]) is None
+    assert not replay.valid_recording({"key": "k", "turns": []})
+    assert not replay.valid_recording({"key": "k", "turns": [{}] * (replay.MAX_TURNS + 1)})
+    assert not replay.valid_recording("not a dict")
+
+
+def test_plan_cache_is_bounded_and_keeps_stored_runs(tmp_path):
+    c = replay.PlanCache(max_entries=2)
+    rec = lambda k: {"key": k, "turns": [{"text": "", "stop": "end", "tool_calls": [], "usage": {}}]}
+    for k in ("a", "b", "c"):
+        c.put(k, rec(k))
+    assert c.get("a") is None and c.get("b") and c.get("c")
+    c.put("x", rec("not-x"))                                           # key must match the recording
+    assert c.get("x") is None
+    stored = tmp_path / "stored.json"
+    stored.write_text(json.dumps(rec("s")))
+    c.ensure_loaded(stored)
+    for k in ("d", "e", "f"):
+        c.put(k, rec(k))
+    assert c.get("s") and c.is_stored("s")
+
+
+def test_the_stored_default_run_still_replays():
+    """Fails when the demo generator, the tools, the prompt or the scorer change in a way that
+    breaks the recorded run: re-record with `python scripts/record_demo_run.py` (~$0.02)."""
+    rec = replay.load_recording(ROOT / "recordings" / "demo_default.json")
+    assert rec is not None, "recordings/demo_default.json missing or invalid"
+    snap, ws = default_ws()
+    assert rec["key"] == replay.cache_key(snap, ws.now, rec["model"]), "the default demo data changed: re-record"
+    plan = replay.replay(rec, ws)
+    assert plan is not None, "the recorded run no longer replays: re-record"
+    assert plan.mode == "agent" and rec["tool_errors"] == 0
+    assert "sk-" not in json.dumps(rec) and FAKE_KEY not in json.dumps(rec)
+
+
+def test_calendar_export_has_no_duplicate_syllabus_items_after_an_ai_plan(monkeypatch):
+    """The plan's syllabus items and its workspace's overlap: each is exported once."""
+    from chief.sources import ics
+    calls = []
+    real = ics.export_ics
+    monkeypatch.setattr(ics, "export_ics", lambda items, tzname: (calls.append(list(items)), real(items, tzname=tzname))[1])
+    no_model(monkeypatch)
+    at = new_app()
+    assert any(e.ranked.item.source == "syllabus" for e in at.session_state["plan"].entries)
+    assert calls
+    for exported in calls:
+        ids = [i.id for i in exported]
+        assert len(ids) == len(set(ids)), [i for i in ids if ids.count(i) > 1]

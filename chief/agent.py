@@ -225,10 +225,12 @@ def _finish(ws: Workspace, mode: str, usage: dict) -> Plan:
 
 def run_agent(ws: Workspace, cfg: LLMConfig, limits: RunLimits = RunLimits(),
               on_event: Optional[Callable[[dict], None]] = None,
-              budget_check: Optional[Callable[[float], Optional[str]]] = None) -> Plan:
+              budget_check: Optional[Callable[[float], Optional[str]]] = None,
+              provider=None) -> Plan:
     """Run the agent. `on_event` receives trace events as they happen (for live UI; "llm"
     events carry the cost of that model call). `budget_check(cost_so_far)` may return a
-    message to stop early (shared-key caps). Never raises an Exception."""
+    message to stop early (shared-key caps). `provider` replaces the model client (see
+    chief.replay: record a run, or replay a recorded one). Never raises an Exception."""
     emit = on_event or (lambda e: None)
     t0 = time.monotonic()
     usage = _usage_dict(ws, cfg)
@@ -239,7 +241,7 @@ def run_agent(ws: Workspace, cfg: LLMConfig, limits: RunLimits = RunLimits(),
         return time.monotonic() - t0 > limits.max_seconds
 
     try:
-        provider = make_provider(cfg)
+        provider = provider if provider is not None else make_provider(cfg)
         try:  # each model call's HTTP timeout is cut to the time left (see chief.llm)
             provider.deadline = t0 + limits.max_seconds
         except Exception:

@@ -42,21 +42,30 @@ from chief.agent import Plan, build_plan, run_agent  # noqa: E402
 from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
 from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
 from chief.llm import LLMConfig  # noqa: E402
-from chief import mailer, render  # noqa: E402
+from chief import mailer, render, replay  # noqa: E402
 from chief.sources.base import DemoSource, SourceError  # noqa: E402
+from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
 from chief.tools import Workspace  # noqa: E402
 
 st.set_page_config(page_title="Semester chief of staff", page_icon="🗓️", layout="wide")
+
+# The public deploy is LEAN (on unless PUBLIC_LEAN=0): it hides, without deleting, everything
+# that is not needed to judge the agent: Make it automatic, owner mode, real email, bring-your-
+# own key, the calendar link, check-ins and your own deadlines, and live Canvas. The demo
+# student, both plans, the .ics download, the email gate (to a demo outbox), the trace, the
+# evals and the demo-data editor stay. Set PUBLIC_LEAN=0 to see everything (tag full-version).
+PUBLIC_LEAN = os.environ.get("PUBLIC_LEAN", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 LEDGER = Ledger()
 DEFAULT_MODELS = {"parley": "gpt-5.4-mini", "anthropic": "claude-opus-5-5", "openai": "gpt-5.4-mini"}
 PROVIDER_LABEL = {"parley": "MIT Parley (class credit)", "anthropic": "Anthropic (Claude)", "openai": "OpenAI"}
 SHARED_KEY = os.environ.get("SHARED_LLM_API_KEY", "")
-SHARED_PROVIDER = os.environ.get("SHARED_LLM_PROVIDER", "parley")
-SHARED_MODEL = os.environ.get("SHARED_LLM_MODEL", "gpt-5.4-mini")
-SHARED_DAILY_CAP = env_float("SHARED_DAILY_CAP_USD", 1.50)
-SHARED_TOTAL_CAP = env_float("SHARED_TOTAL_CAP_USD", 8.00)
-RUN_CAP = env_float("RUN_CAP_USD", 0.25)
+# On the lean public app the shared key is fixed to Parley's gpt-5.4-mini, whatever the secrets say.
+SHARED_PROVIDER = "parley" if PUBLIC_LEAN else os.environ.get("SHARED_LLM_PROVIDER", "parley")
+SHARED_MODEL = "gpt-5.4-mini" if PUBLIC_LEAN else os.environ.get("SHARED_LLM_MODEL", "gpt-5.4-mini")
+SHARED_DAILY_CAP = env_float("SHARED_DAILY_CAP_USD", 5.00)
+SHARED_TOTAL_CAP = env_float("SHARED_TOTAL_CAP_USD", 10.00)
+RUN_CAP = env_float("RUN_CAP_USD", 0.10)
 RUNS_PER_SESSION = env_int("RUNS_PER_SESSION_PER_HOUR", 6)
 SHARED_RUNS_PER_CLIENT = env_int("SHARED_RUNS_PER_CLIENT_PER_HOUR", 12)   # survives page reloads
 SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 40)
@@ -64,7 +73,10 @@ SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 40)
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
 FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 200)
 REPO_URL = os.environ.get("REPO_URL", "https://github.com/ferthomit/semester-chief-of-staff")
-MAX_SNAPSHOT_BYTES = 1_500_000
+MAX_SNAPSHOT_BYTES = 200_000     # demo data editor: compact JSON (the default student is ~90 KB)
+MAX_SNAPSHOT_ITEMS = 500         # courses + assignments + announcements + calendar events
+# The default student's recorded AI run (scripts/record_demo_run.py). CHIEF_RECORDING overrides it (tests).
+RECORDING_PATH = Path(os.environ.get("CHIEF_RECORDING") or (ROOT / "recordings" / "demo_default.json"))
 
 # Owner mode: the person who deploys the app unlocks their own model key and their own
 # email addresses with a passcode (Streamlit secrets). Nothing about it is shown to visitors.
@@ -165,9 +177,9 @@ def init_state() -> None:
     s = ss()
     s.setdefault("sid", pysecrets.token_hex(8))
     s.setdefault("source_mode", "demo")
-    s.setdefault("demo_anchor", datetime.now(get_tz(DEFAULT_TZ)).date())
+    s.setdefault("demo_anchor", DEFAULT_ANCHOR)   # fixed pretend day (the recorded AI run is for it)
     s.setdefault("demo_now_override", None)   # set when an eval case is loaded
-    s.setdefault("demo_seed", 7)
+    s.setdefault("demo_seed", DEFAULT_SEED)
     s.setdefault("demo_snapshot", None)
     s.setdefault("snap_ver", 0)               # bumped on every snapshot change (edit-form keys)
     s.setdefault("canvas", None)              # CanvasSource (holds the token in memory only)
@@ -183,6 +195,10 @@ def init_state() -> None:
     s.setdefault("done_ids", {})              # check-ins: item id -> {"label", "status"} (session only)
     s.setdefault("checkin_choices", [])       # check-in that could be several items: [(id, label)]
     s.setdefault("own_deadlines", [])         # deadlines the student set: [{"id","title","due_utc","time_known"}]
+    s.setdefault("replay_failed", set())      # cache keys whose recorded run did not replay here
+    if PUBLIC_LEAN:  # whatever the session holds, the lean app is the demo student on the shared key
+        s.source_mode, s.owner, s.llm_mode, s.canvas = "demo", False, "shared", None
+        s.done_ids, s.checkin_choices, s.own_deadlines = {}, [], []
 
 
 def reset_student_state(own_too: bool = False) -> None:
@@ -269,9 +285,7 @@ def current_now(tzname: str) -> datetime:
     if ss().source_mode == "demo":
         if ss().demo_now_override:
             return ss().demo_now_override
-        local_now = datetime.now(get_tz(tzname))
-        return datetime.combine(ss().demo_anchor, local_now.time().replace(microsecond=0),
-                                tzinfo=get_tz(tzname)).astimezone(timezone.utc)
+        return demo_now(ss().demo_anchor, tzname)   # the pretend day at 9:00 AM: same data, same plan
     return utcnow()
 
 
@@ -295,6 +309,8 @@ def ics_events(src, now: datetime, tzname: str):
 def workspace_for(src) -> Workspace:
     tzname = current_tz(src)
     now = current_now(tzname)
+    if ss().source_mode == "demo":
+        return replay.demo_workspace(src, now, tzname)   # same build as the recorded run
     evs, err = ics_events(src, now, tzname)
     ws = Workspace(source=src, now=now, tzname=tzname, ics_events=evs)
     if err:
@@ -319,6 +335,8 @@ def owner_configured() -> bool:
 
 
 def llm_config() -> LLMConfig | None:
+    if PUBLIC_LEAN:  # one shared key, fixed model; nothing a visitor types
+        return LLMConfig(provider=SHARED_PROVIDER, api_key=SHARED_KEY, model=SHARED_MODEL) if SHARED_KEY else None
     if ss().llm_mode == "owner" and is_owner() and OWNER_KEY:
         return LLMConfig(provider=OWNER_PROVIDER, api_key=OWNER_KEY, model=OWNER_MODEL)
     if ss().llm_mode == "shared" and SHARED_KEY:
@@ -330,6 +348,52 @@ def llm_config() -> LLMConfig | None:
         return None
     prov = ss().get("own_provider", "parley")
     return LLMConfig(provider=prov, api_key=key, model=(ss().get("own_model") or DEFAULT_MODELS[prov]).strip())
+
+
+# ---------------------------------------------------------------------------
+# The AI plan cache: a run on demo data someone already ran is replayed at $0 (chief.replay)
+# ---------------------------------------------------------------------------
+def cache_model() -> str:
+    cfg = llm_config()
+    return cfg.model if cfg else DEFAULT_MODELS["parley"]
+
+
+def demo_cache_key() -> str | None:
+    """Exact demo data + pretend time + model. None for live Canvas (never cached)."""
+    if ss().source_mode != "demo":
+        return None
+    snap = demo_snapshot()
+    now = current_now(current_tz(DemoSource(snap)))
+    return replay.cache_key(snap, now, cache_model())
+
+
+def cached_run(key: str | None) -> dict | None:
+    if not key or key in ss().replay_failed:
+        return None
+    replay.CACHE.ensure_loaded(RECORDING_PATH)
+    return replay.CACHE.get(key)
+
+
+def replay_run(key: str, rec: dict) -> bool:
+    """Rebuild the plan from a recorded run: the agent loop, tools and scorer run again on this
+    data, with the model's recorded replies. Free. False if it does not reproduce the run."""
+    try:
+        ws = new_workspace()
+        plan = replay.replay(rec, ws, RunLimits(max_cost_usd=RUN_CAP))
+    except SourceError:
+        plan = None
+    if plan is None:
+        ss().replay_failed.add(key)
+        if not replay.CACHE.is_stored(key):
+            replay.CACHE.discard(key)
+        return False
+    try:
+        if apply_checkins(ws):
+            plan = rebuilt(ws, plan)
+    except Exception:
+        pass
+    ss().plan, ss().plan_ws = plan, ws
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -481,9 +545,45 @@ def handle_checkin(text: str) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 # Sidebar
 # ---------------------------------------------------------------------------
+def demo_controls() -> None:
+    st.caption("Jordan Lee, 8 fictional courses, with planted traps (time zones, duplicates, "
+               "a booby-trapped announcement). Edit it in **Under the hood → Demo data**.")
+    d = st.date_input("Pretend today is", value=ss().demo_anchor, disabled=bool(ss().demo_now_override),
+                      help="The demo student's 'today' (at 9:00 AM). Thu Dec 3 has a recorded AI run.")
+    if d != ss().demo_anchor:
+        ss().demo_anchor = d
+        set_snapshot(None, None)
+    if ss().demo_now_override:
+        st.info(f"Eval case loaded: now = {md(fmt_local(ss().demo_now_override, current_tz(current_source())))}")
+        if st.button("Back to the generated demo"):
+            set_snapshot(None, None)
+            st.rerun()
+
+
+def sidebar_lean() -> None:
+    st.caption("Reads every course, finds every deadline (even the ones only in a syllabus) and ranks what to "
+               "do now. The model reads the messy text; code owns dates, order and links.")
+    st.markdown("**Demo student (fictional)**")
+    demo_controls()
+    st.divider()
+    st.markdown("**AI plan**")
+    if SHARED_KEY:
+        day, total = LEDGER.shared_spend()
+        st.caption(f"{md(SHARED_MODEL)} via MIT Parley, on the app's shared key: at most ${RUN_CAP:.2f} a run; "
+                   f"today ${day:.2f} of ${SHARED_DAILY_CAP:.2f}, total ${total:.2f} of ${SHARED_TOTAL_CAP:.2f}.")
+    else:
+        st.caption("No shared key on this server right now: the recorded AI run and the Quick plan still work.")
+    st.caption("Same data, same plan: data someone already ran replays the recorded model replies at $0.")
+    st.divider()
+    st.caption(f"Open source · [code and docs]({REPO_URL}) · fictional data only · nothing is stored")
+
+
 def sidebar() -> None:
     with st.sidebar:
         st.markdown("### 🗓️ Semester chief of staff")
+        if PUBLIC_LEAN:
+            sidebar_lean()
+            return
         st.caption("Connects Canvas, your files, your calendar and your inbox: what to do now, and why.")
 
         st.markdown("**1 · Your data**")
@@ -495,17 +595,7 @@ def sidebar() -> None:
             reset_student_state(own_too=True)
 
         if ss().source_mode == "demo":
-            st.caption("Jordan Lee, 8 fictional courses, with planted traps (time zones, duplicates, "
-                       "a booby-trapped announcement). Edit it in **Under the hood → Demo data**.")
-            d = st.date_input("Pretend today is", value=ss().demo_anchor, disabled=bool(ss().demo_now_override))
-            if d != ss().demo_anchor:
-                ss().demo_anchor = d
-                set_snapshot(None, None)
-            if ss().demo_now_override:
-                st.info(f"Eval case loaded: now = {md(fmt_local(ss().demo_now_override, current_tz(current_source())))}")
-                if st.button("Back to the generated demo"):
-                    set_snapshot(None, None)
-                    st.rerun()
+            demo_controls()
         else:
             canvas_panel()
 
@@ -539,7 +629,7 @@ def sidebar() -> None:
                 st.caption("No key? **Quick plan (free)** and the **Calendar** tab work without one.")
         owner_panel()
         st.divider()
-        st.caption(f"Open source · [code and docs]({REPO_URL}) · read-only · nothing is stored")
+        st.caption(f"Open source · [code and docs]({REPO_URL}) · GET-only Canvas calls · nothing is stored")
 
 
 def _try_unlock() -> None:
@@ -594,7 +684,9 @@ def canvas_panel() -> None:
     if ss().canvas is None:
         url = st.text_input("Canvas URL", value=f"https://{allowed.split(',')[0].strip().lstrip('*.')}")
         token = st.text_input("Canvas access token", type="password",
-                              help="Read-only use. Kept in this session's memory only; never stored or logged.")
+                              help="The app only makes read (GET) calls, but a Canvas token carries your full "
+                                   "permissions: give it a short expiry and delete it after. Kept in this "
+                                   "session's memory only; never stored or logged.")
         with st.expander("How do I get a token? (1 minute)"):
             st.markdown("1. In Canvas: **Account → Settings**.\n"
                         "2. Under *Approved integrations*: **+ New access token**.\n"
@@ -670,8 +762,12 @@ def tab_priorities() -> None:
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
-    run_ai = c1.button("✨ AI plan", type="primary", disabled=cfg is None,
-                       help=None if cfg else "Add an API key in the sidebar, or use the quick plan.")
+    key = demo_cache_key()
+    cached = cached_run(key)
+    no_ai = ("The AI plan isn't available on this server right now. Quick plan gives the same order, computed by code."
+             if PUBLIC_LEAN else "Add an API key in the sidebar, or use the quick plan.")
+    run_ai = c1.button("✨ AI plan", type="primary", disabled=cfg is None and cached is None,
+                       help=("Same data as a recorded run: replayed at $0." if cached else None if cfg else no_ai))
     run_quick = c2.button("⚡ Quick plan (free)", help="Same ranking, computed by code only. No AI, no key needed.")
 
     if run_quick and allow_free_compute():
@@ -679,10 +775,20 @@ def tab_priorities() -> None:
             make_quick_plan()
         except SourceError as e:
             st.error(md(e))
-    if run_ai and cfg:
-        do_agent_run(cfg)
+    if run_ai:
+        if cached is not None and key and allow_free_compute():
+            if not replay_run(key, cached):
+                if cfg:
+                    do_agent_run(cfg, key)
+                else:
+                    st.warning("The recorded run does not match this data. " + no_ai)
+        elif cached is None and cfg:
+            do_agent_run(cfg, key)
+    elif ss().plan is None and cached is not None and key and replay.CACHE.is_stored(key):
+        replay_run(key, cached)   # the default student opens on its recorded AI run ($0)
 
-    checkin_box()
+    if not PUBLIC_LEAN:
+        checkin_box()
 
     plan: Plan | None = ss().plan
     if plan is None:
@@ -728,7 +834,9 @@ def checkin_box() -> None:
                    + (" …" if len(own) > 5 else "") + " (Calendar tab)")
 
 
-def do_agent_run(cfg: LLMConfig) -> None:
+def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
+    """A live run. On demo data (`key` set) a successful run is recorded for the shared cache,
+    so the same data never pays twice."""
     shared = ss().llm_mode == "shared" and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
     owner_run = ss().llm_mode == "owner" and is_owner() and bool(OWNER_KEY) and cfg.api_key == OWNER_KEY
     run_id = uuid.uuid4().hex
@@ -787,10 +895,19 @@ def do_agent_run(cfg: LLMConfig) -> None:
                 elif ev.get("type") == "fallback":
                     st.markdown(f"↩️ falling back to the code-only plan: {md(ev.get('reason'))}")
             limits = RunLimits(max_cost_usd=RUN_CAP)
-            plan = run_agent(ws, cfg, limits, on_event=on_event, budget_check=budget_check)
+            recorder = replay.RecordingProvider(cfg)
+            plan = run_agent(ws, cfg, limits, on_event=on_event, budget_check=budget_check, provider=recorder)
             u = plan.usage
             status.update(label=f"Done: {u.get('llm_calls', 0)} model calls, {u.get('tool_calls', 0)} tool calls, "
                                 f"${u.get('cost_usd', 0):.3f}, {u.get('seconds', 0)}s", state="complete", expanded=False)
+        if key and plan.mode == "agent" and ss().source_mode == "demo":
+            try:
+                rec = replay.make_recording(key=key, turns=recorder.turns, plan=plan,
+                                            snapshot_hash=replay.snapshot_sha(demo_snapshot()), now=ws.now,
+                                            tzname=ws.tzname, cfg=cfg, label="visitor run")
+                replay.CACHE.put(key, rec)
+            except Exception:
+                pass
         try:
             if apply_checkins(ws):   # work the student already checked in as done stays out
                 plan = rebuilt(ws, plan)
@@ -811,6 +928,13 @@ def show_plan(plan: Plan) -> None:
                  "agent_fallback": "code only (the AI step did not finish)"}.get(plan.mode, "code only")
     st.markdown(f"**{md(plan.summary)}**")
     st.caption(f"Order computed by code from dates, points and type of work · notes by: {mode_note}")
+    u = plan.usage or {}
+    if u.get("replayed"):
+        st.caption(f"Recorded AI run: the model's replies ({md(u.get('model'))}, recorded {md(u.get('recorded_at') or '')}, "
+                   f"${float(u.get('recorded_cost_usd') or 0):.3f} then) were played back through the real tools and "
+                   "scorer on this exact data. Cost now: $0. Change the data to make a new run.")
+    if any(e.from_model for e in plan.entries) or plan.mode == "agent":
+        st.caption("🤖 marks an AI explanation; dates, order and links are set by code.")
 
     if plan.flags or plan.warnings:
         with st.container(border=True):
@@ -834,7 +958,7 @@ def show_plan(plan: Plan) -> None:
             pts = f" · {it.points:g} pts" if it.points else ""
             st.markdown(f"**{i}.** :{color}[{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}] · due **{md(due)}**{md(pts)} · {md(it.course_name)}")
             st.markdown(f"**{item_link(it.title, it.url)}**")
-            st.markdown(f"{md(e.why)}")
+            st.markdown(("🤖 " if e.from_model else "") + md(e.why))
             st.markdown(f"→ *First step:* {md(e.first_step)}")
             with st.expander(f"Why this rank (score {r.score})"):
                 for reason in r.reasons:
@@ -892,10 +1016,12 @@ def allowed_recipient(addr: str) -> bool:
 
 def email_section(plan: Plan, ics_text: str = "") -> None:
     st.markdown("#### 📧 Email this plan")
-    owner_send = is_owner() and bool(OWNER_EMAILS)
+    owner_send = (not PUBLIC_LEAN) and is_owner() and bool(OWNER_EMAILS)
     # Owner mode sends real email (demo or live plan) to an allow-listed address; otherwise
-    # the demo only fills the outbox.
+    # the demo only fills the outbox. The lean public app never sends email.
     demo = ss().source_mode == "demo" and not owner_send
+    if PUBLIC_LEAN and not demo:
+        return
     footer = ("You received this because you pressed Send in Semester chief of staff. Nothing is scheduled; "
               "no further emails will come unless you press Send again.")
     subj = render.subject(plan)
@@ -913,6 +1039,9 @@ def email_section(plan: Plan, ics_text: str = "") -> None:
             st.caption("This demo student has no email address. Download the plan instead.")
             return
         st.markdown(f"To: **{md(to)}** · demo: goes to the outbox below, nothing is sent")
+        if PUBLIC_LEAN:
+            st.caption("The approval gate is real (exact preview, confirm, one Send per plan); this public app "
+                       "sends no email, so the message lands in the demo outbox.")
     else:
         to = str(recipient_profile().get("primary_email") or "")
         if not to:
@@ -949,6 +1078,8 @@ def email_section(plan: Plan, ics_text: str = "") -> None:
             st.rerun()
         else:
             try:
+                if PUBLIC_LEAN:                        # never reached: the lean app is demo-only
+                    raise mailer.MailError("This public app sends no email.")
                 if not allowed_recipient(to):          # checked again at the moment of sending
                     raise mailer.MailError("This address is not on the app's email allow-list.")
                 mailer.check_limits(LEDGER, ss().sid, to)
@@ -1042,9 +1173,14 @@ def deadlines_ws() -> Workspace | None:
 
 
 def tab_calendar() -> None:
-    st.caption("Deadlines from Canvas and the syllabi, class sessions, your own calendar link, and the deadlines "
-               "you set yourself. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "
-               "reads the syllabi.)")
+    if PUBLIC_LEAN:
+        st.caption("Deadlines from Canvas and the syllabi, class sessions and the student's own calendar, for the "
+                   "next two weeks. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "
+                   "reads the syllabi.)")
+    else:
+        st.caption("Deadlines from Canvas and the syllabi, class sessions, your own calendar link, and the deadlines "
+                   "you set yourself. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "
+                   "reads the syllabi.)")
     if not canvas_ready():
         return
     if st.button("Refresh"):
@@ -1056,6 +1192,7 @@ def tab_calendar() -> None:
     extra = [e.ranked.item for e in plan.entries if e.ranked.item.source == "syllabus"] if plan else []
     if pws is not None:
         extra += [i for i in pws.items.values() if i.source == "syllabus"]
+    extra = list({i.id: i for i in extra}.values())   # the plan's and its workspace's syllabus items overlap
     own = own_items()
 
     # The table rows (and the .ics file: exactly what the table shows, minus duplicates).
@@ -1103,7 +1240,15 @@ def tab_calendar() -> None:
         lines.append(f"- {md(clock)} · :{TAG_COLOR.get(tag, 'gray')}[{md(tag)}] · {md(title)}"
                      + (f" · {md(course)}" if course else ""))
     flush()
+    if not PUBLIC_LEAN:
+        own_deadline_form(ws, today, own)
+    with st.expander(f"All deadlines, as a table ({len(rows)})"):
+        st.toggle("Show submitted / graded too", key="show_done_toggle")
+        cfg = {"Link": st.column_config.LinkColumn("Link", display_text="open")} if live_links() else None
+        st.dataframe(rows, hide_index=True, width="stretch", column_config=cfg)
 
+
+def own_deadline_form(ws: Workspace, today: date, own: list) -> None:
     st.markdown("#### Set your own deadline")
     flash = ss().pop("cal_flash", None)
     if flash:
@@ -1131,11 +1276,6 @@ def tab_calendar() -> None:
             l, r = st.columns([5, 1])
             l.markdown(f"- {md(it.title)} · {md(own_when(it.due_utc, it.time_known))}")
             r.button("Remove", key=f"rm_{it.id}", on_click=_remove_own, args=(it.id,))
-
-    with st.expander(f"All deadlines, as a table ({len(rows)})"):
-        st.toggle("Show submitted / graded too", key="show_done_toggle")
-        cfg = {"Link": st.column_config.LinkColumn("Link", display_text="open")} if live_links() else None
-        st.dataframe(rows, hide_index=True, width="stretch", column_config=cfg)
 
 
 # ---------------------------------------------------------------------------
@@ -1234,6 +1374,18 @@ def submission_state(a: dict) -> str:
     return str(sub.get("workflow_state") or "unsubmitted")
 
 
+def snapshot_items(snap: dict) -> int:
+    """Courses + assignments + announcements + calendar events (what the item cap counts)."""
+    n = 0
+    for key in ("courses", "announcements", "calendar_events"):
+        v = snap.get(key)
+        n += len(v) if isinstance(v, list) else 0
+    assigns = snap.get("assignments")
+    if isinstance(assigns, dict):
+        n += sum(len(v) for v in assigns.values() if isinstance(v, list))
+    return n
+
+
 def check_snapshot(snap: object) -> tuple[str | None, Workspace | None]:
     """Run what the pages run on this snapshot (plan, deadlines, renders, exports, forms).
     Returns (short error, None), or (None, the ranked workspace) if every page can show it."""
@@ -1244,6 +1396,12 @@ def check_snapshot(snap: object) -> tuple[str | None, Workspace | None]:
                           ("announcements", list), ("calendar_events", list)):
             if snap.get(key) is not None and not isinstance(snap.get(key), kind):
                 return f"'{key}' must be a JSON {'object' if kind is dict else 'list'}.", None
+        size = len(json.dumps(snap, separators=(",", ":"), ensure_ascii=False, default=str).encode())
+        if size > MAX_SNAPSHOT_BYTES:
+            return f"too large ({size // 1000} KB; the limit is {MAX_SNAPSHOT_BYTES // 1000} KB)", None
+        n = snapshot_items(snap)
+        if n > MAX_SNAPSHOT_ITEMS:
+            return f"too many items ({n}; the limit is {MAX_SNAPSHOT_ITEMS} courses, assignments, announcements and events)", None
         src = DemoSource(snap)
         ws = workspace_for(src)
         ws.load_everything()
@@ -1395,12 +1553,13 @@ def tab_demo() -> None:
         if len(shown.encode()) > MAX_SNAPSHOT_BYTES:
             shown = json.dumps(snap, separators=(",", ":"), ensure_ascii=False)
         if len(shown.encode()) > MAX_SNAPSHOT_BYTES:
-            st.info("This snapshot is too large to show here (over 1.5 MB). Use Download JSON, or paste a new one below.")
+            st.info(f"This snapshot is too large to show here (over {MAX_SNAPSHOT_BYTES // 1000} KB). Use Download JSON, "
+                    "or paste a new one below.")
             shown = ""
         raw = st.text_area("Snapshot JSON", value=shown, height=380)
         if b1.button("Apply JSON"):
-            if len(raw.encode()) > MAX_SNAPSHOT_BYTES:
-                st.error("Too large (max 1.5 MB).")
+            if len(raw.encode()) > 4 * MAX_SNAPSHOT_BYTES:   # indented JSON is larger; the real check is below
+                st.error(f"Too large (the limit is {MAX_SNAPSHOT_BYTES // 1000} KB of compact JSON).")
             else:
                 try:
                     new = json.loads(raw)
@@ -1444,8 +1603,9 @@ def tab_trace() -> None:
 
 
 def tab_evals() -> None:
-    st.markdown("Held-out cases the agent was not built against (fictional students with a known right answer). "
-                "Success = every expectation in a case holds.")
+    st.markdown("Fictional students with a known right answer. Success = every expectation in a case holds. "
+                "Cases 01-07 and 09-12 were written before the code was tuned on them (held-out); 08 and 13-15 "
+                "are regression cases, added after a failure was found and fixed.")
     res_path = ROOT / "evals" / "results" / "latest.json"
     if st.button("Run the free (code-only) evals now") and allow_free_compute():
         from evals.run_evals import run_all
@@ -1496,6 +1656,7 @@ def tab_hood() -> None:
 HOOD_TABS = [("Trace", tab_trace), ("Evals", tab_evals), ("Demo data", tab_demo), ("How it works", tab_about)]
 TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Make it automatic", tab_automatic),
         ("Under the hood", tab_hood)]
+LEAN_TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Under the hood", tab_hood)]
 
 
 def guarded(body, reset_key: str) -> None:
@@ -1515,8 +1676,9 @@ def main() -> None:
         sidebar()
     except Exception as e:  # a broken snapshot must not take the whole page down
         st.sidebar.error(f"The sidebar could not be shown ({type(e).__name__}).")
-    tabs = st.tabs([name for name, _ in TABS])
-    for i, (tab, (_, body)) in enumerate(zip(tabs, TABS)):
+    shown = LEAN_TABS if PUBLIC_LEAN else TABS
+    tabs = st.tabs([name for name, _ in shown])
+    for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
         with tab:
             guarded(body, f"reset_demo_{i}")
 

@@ -335,7 +335,7 @@ def test_shared_spend_is_booked_even_when_the_run_is_interrupted(monkeypatch, is
 
 def test_shared_run_refused_unless_a_full_run_fits(monkeypatch, isolated_env):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
-    Ledger().add_shared_spend(1.40)                                  # daily cap 1.50, run cap 0.25
+    Ledger().add_shared_spend(4.95)                                  # daily cap 5.00, run cap 0.10
     use_provider(monkeypatch, lambda: ScriptedProvider([]))
     at = new_app()
     button(at, "✨ AI plan").click().run()
@@ -355,8 +355,10 @@ def test_per_client_limit_survives_page_reload(monkeypatch, isolated_env):
     monkeypatch.setenv("SHARED_RUNS_PER_CLIENT_PER_HOUR", "2")
     monkeypatch.setattr(streamlit, "context", FakeContext("203.0.113.7, 10.0.0.1"))
     use_provider(monkeypatch, lambda: ScriptedProvider([[SUBMIT]]))
+    from chief import replay
     outcomes = []
     for _ in range(3):                                               # a fresh session each time = reload
+        replay.CACHE.clear()     # same data would replay the first run for free: test the limiter itself
         at = new_app()
         button(at, "✨ AI plan").click().run()
         outcomes.append([e.value for e in at.error])
@@ -550,10 +552,10 @@ def test_malformed_demo_json_never_breaks_the_page(name, mutate):
 def test_raw_json_editor_never_shows_truncated_json():
     at = new_app()
     snap = snapshot_of(at)
-    # Small compactly, over 1.5 MB once indented (many tiny objects).
-    snap.setdefault("meta", {})["padding"] = [{"a": 1} for _ in range(110_000)]
+    # Under the 200 KB cap compactly, over it once indented (many tiny objects).
+    snap.setdefault("meta", {})["padding"] = [{"a": 1} for _ in range(12_000)]
     compact = json.dumps(snap, separators=(",", ":"))
-    assert len(compact) < 1_500_000 < len(json.dumps(snap, indent=1))
+    assert len(compact) < 200_000 < len(json.dumps(snap, indent=1))
     ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
     ta.set_value(compact)
     button(at, "Apply JSON").click().run()

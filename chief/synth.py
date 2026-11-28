@@ -8,8 +8,10 @@ deadlines, Canvas calendar events, a personal ICS calendar, announcements) and c
 planted traps that a correct plan must handle. `planted()` lists those traps for the UI
 and the evals; `resolve()` finds the object a trap points at.
 
-Everything is computed relative to `anchor` ("today" for the demo student), so the demo
-always looks current. The same (anchor, seed, tz) always gives the same snapshot:
+Everything is computed relative to `anchor` (the demo student's "today"). The app opens on
+a fixed pretend moment, DEFAULT_ANCHOR at DEMO_CLOCK, so the default demo is the same data
+every day and its recorded AI run (recordings/demo_default.json) stays valid; visitors can
+pick another date. The same (anchor, seed, tz) always gives the same snapshot:
 `seed` only changes filler details (submission times, announcement times, which filler
 descriptions are empty); the traps are always in the same place.
 
@@ -28,7 +30,18 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
 from zoneinfo import ZoneInfo
 
-__all__ = ["make_semester", "planted", "resolve", "TRAP_IDS"]
+__all__ = ["make_semester", "planted", "resolve", "TRAP_IDS", "DEFAULT_ANCHOR", "DEFAULT_SEED",
+           "DEMO_CLOCK", "demo_now"]
+
+# The app's default pretend moment for the demo student: Thu Dec 3, 2026, 9:00 AM local.
+DEFAULT_ANCHOR = date(2026, 12, 3)
+DEFAULT_SEED = 7
+DEMO_CLOCK = time(9, 0)
+
+
+def demo_now(anchor: date, tzname: str = "America/New_York") -> datetime:
+    """The demo's "now" (UTC): the pretend day at DEMO_CLOCK in the student's time zone."""
+    return datetime.combine(anchor, DEMO_CLOCK, tzinfo=ZoneInfo(tzname)).astimezone(timezone.utc)
 
 SCHOOL = "Quillfield School of Management"
 CANVAS = "https://canvas.example.edu"

@@ -1,0 +1,126 @@
+# Semester chief of staff: your priorities email, on your schedule.
+#
+# This copy does NOT run on a schedule. In your own PRIVATE copy of the repository
+# (Use this template > Private), either paste the file made on the setup page, or
+# remove the "#" in front of the two schedule lines below and set your time IN UTC
+# (example: "0 23 * * 0" = Sundays 23:00 UTC = 6 PM in New York in winter).
+# Settings go in Settings > Secrets and variables > Actions. Guide: docs/SETUP.md.
+name: Semester chief
+
+on:
+  workflow_dispatch: {}
+  # schedule:
+  #   - cron: "0 23 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semester-chief
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      digest: ${{ steps.secrets.outputs.digest }}
+      mirror: ${{ steps.secrets.outputs.mirror }}
+    steps:
+      - name: Check that the secrets are set
+        id: secrets
+        env:
+          HAS_CANVAS_TOKEN: ${{ secrets.CANVAS_TOKEN != '' }}
+          HAS_EMAIL_TO: ${{ secrets.EMAIL_TO != '' }}
+          HAS_RCLONE_CONFIG: ${{ secrets.RCLONE_CONFIG != '' }}
+        run: |
+          if [ "$HAS_CANVAS_TOKEN" = "true" ] && [ "$HAS_EMAIL_TO" = "true" ]; then
+            echo "digest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "digest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Not set up yet::Add the CANVAS_TOKEN and EMAIL_TO secrets (Settings > Secrets and variables > Actions) to get your email. See docs/SETUP.md. Nothing was sent."
+          fi
+          if [ "$HAS_CANVAS_TOKEN" = "true" ] && [ "$HAS_RCLONE_CONFIG" = "true" ]; then
+            echo "mirror=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mirror=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  digest:
+    name: Priorities email
+    needs: check
+    if: needs.check.outputs.digest == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Build and send the email
+        env:
+          CANVAS_URL: ${{ secrets.CANVAS_URL }}
+          CANVAS_TOKEN: ${{ secrets.CANVAS_TOKEN }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          PARLEY_API_KEY: ${{ secrets.PARLEY_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DIGEST_PROVIDER: ${{ vars.DIGEST_PROVIDER }}
+          DIGEST_MODEL: ${{ vars.DIGEST_MODEL }}
+        run: python -m chief.digest
+
+  mirror:
+    name: Cloud folder mirror
+    needs: check
+    if: needs.check.outputs.mirror == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      RCLONE_REMOTE: ${{ secrets.RCLONE_REMOTE || 'gdrive:Canvas' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Install rclone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
+      - name: Write the rclone config
+        env:
+          RCLONE_CONFIG_TEXT: ${{ secrets.RCLONE_CONFIG }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONFIG_TEXT" > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+      - name: List what the cloud folder already has
+        run: |
+          rclone lsjson -R --files-only "$RCLONE_REMOTE" > remote_listing.json 2>/dev/null || echo "[]" > remote_listing.json
+      - name: Download new Canvas files
+        env:
+          CANVAS_URL: ${{ secrets.CANVAS_URL }}
+          CANVAS_TOKEN: ${{ secrets.CANVAS_TOKEN }}
+        run: python -m chief.sync --out mirror --skip-list remote_listing.json
+      - name: Copy them to the cloud folder (copy never deletes)
+        run: |
+          rclone copy mirror "$RCLONE_REMOTE" --log-level ERROR
+      - name: Remove the rclone config
+        if: always()
+        run: |
+          rm -f ~/.config/rclone/rclone.conf

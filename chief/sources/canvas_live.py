@@ -459,6 +459,12 @@ class CanvasSource:
 
     def _api_list(self, path: str, params: list[tuple[str, str]], *, what: str, missing_ok: bool) -> list[dict[str, Any]]:
         """GET a paginated JSON list, following same-host Link rel="next" up to max_pages."""
+        return self._api_pages(path, params, what=what, missing_ok=missing_ok)[0]
+
+    def _api_pages(self, path: str, params: list[tuple[str, str]], *, what: str,
+                   missing_ok: bool) -> tuple[list[dict[str, Any]], bool]:
+        """_api_list, plus True when the FIRST page was refused (403 / 404 / permission-401
+        with missing_ok), so a caller can tell "may not list this" from "empty"."""
         url: Optional[str] = self._api + path
         query: Optional[list[tuple[str, str]]] = params
         out: list[dict[str, Any]] = []
@@ -467,14 +473,14 @@ class CanvasSource:
             resp = self._request(url, params=query, send_token=True)
             pages += 1
             if not self._check_status(resp, what=what, missing_ok=missing_ok):
-                break
+                return out, pages == 1
             data = self._json(resp, what=what)
             if not isinstance(data, list):
                 raise SourceError(f"Canvas sent an unexpected response while loading {what}.")
             out.extend(row for row in data if isinstance(row, dict))
             url = self._next_link(resp, url)
             query = None  # the next link already carries its own query string
-        return out
+        return out, False
 
     def _is_canvas_url(self, url: str) -> bool:
         """True only if BOTH urllib and httpx (which sends the request) read the URL as
@@ -633,12 +639,29 @@ class CanvasSource:
             return _one_line(f.get("display_name") or f.get("filename") or "syllabus.pdf"), text
         return None
 
-    def _download(self, url: str) -> Optional[bytes]:
+    def files(self, course_id: int) -> Optional[list[dict[str, Any]]]:
+        """Every file of a course (Canvas file objects, paginated; not cached), or None when
+        this account may not list them: students often get 403 on /courses/:id/files
+        (chief.sync then reads the File items of the course's modules instead)."""
+        cid = _course_id(course_id)
+        rows, denied = self._api_pages(f"/courses/{cid}/files", [("per_page", "100")],
+                                       what=f"the files of course {cid}", missing_ok=True)
+        return None if denied else rows
+
+    def download_file(self, url: str, sink: Any, *, max_bytes: int, max_seconds: Optional[float] = None) -> bool:
+        """Stream a Canvas file into `sink` (a binary file object) under the same rules as
+        the syllabus PDF: token only on the Canvas host, every other hop SSRF-checked, size
+        cap enforced while reading. False (sink possibly partly written) on any refusal."""
+        return self._download(url, max_bytes=max_bytes, sink=sink, max_seconds=max_seconds) is not None
+
+    def _download(self, url: str, *, max_bytes: Optional[int] = None, sink: Any = None,
+                  max_seconds: Optional[float] = None) -> Optional[bytes]:
         """Download a Canvas file, following at most PDF_MAX_HOPS redirects by hand.
 
         The first hop goes to the Canvas host with the token. Canvas then redirects to
         file storage on another host: every such hop is SSRF-checked and fetched WITHOUT
-        the token, and the token is never sent again for the rest of the chain."""
+        the token, and the token is never sent again for the rest of the chain.
+        With `sink`, the body is written there and b"" is returned on success."""
         try:
             current = urljoin(self.base_url + "/", url)
         except ValueError:  # e.g. "https://[oops/x"
@@ -669,31 +692,42 @@ class CanvasSource:
                     continue
                 if resp.status_code != 200:
                     return None
-                return self._read_capped(resp)
+                return self._read_capped(resp, max_bytes=max_bytes, sink=sink, max_seconds=max_seconds)
             finally:
                 resp.close()
         return None  # too many redirects
 
-    def _read_capped(self, resp: httpx.Response) -> Optional[bytes]:
-        """Read a streamed body; None if it is over PDF_MAX_BYTES or takes too long."""
+    def _read_capped(self, resp: httpx.Response, *, max_bytes: Optional[int] = None, sink: Any = None,
+                     max_seconds: Optional[float] = None) -> Optional[bytes]:
+        """Read a streamed body; None if it is over `max_bytes` (default PDF_MAX_BYTES) or
+        takes too long. With `sink`, chunks are written there (not kept in memory) and b""
+        is returned."""
+        if max_bytes is None:
+            max_bytes = PDF_MAX_BYTES  # read at call time (tests patch the module constant)
         encoding = resp.headers.get("content-encoding", "").strip().lower()
         if encoding not in ("", "identity"):
             # We asked for identity. A compressed body is refused: decoding even one
             # network chunk of a gzip bomb could expand far past the size cap.
             return None
         declared = resp.headers.get("content-length", "").strip()
-        if declared.isascii() and declared.isdigit() and (len(declared) > 12 or int(declared) > PDF_MAX_BYTES):
+        if declared.isascii() and declared.isdigit() and (len(declared) > 12 or int(declared) > max_bytes):
             return None
-        deadline = time.monotonic() + 2 * self.timeout  # also stops slow-drip servers
+        # Also stops slow-drip servers.
+        deadline = time.monotonic() + (max_seconds if max_seconds is not None else 2 * self.timeout)
         buf = bytearray()
+        received = 0
         try:
             # Identity encoding was enforced above, so iter_bytes() decodes nothing and
             # the cap counts the bytes actually received.
             for chunk in resp.iter_bytes():
-                buf.extend(chunk)
-                if len(buf) > PDF_MAX_BYTES or time.monotonic() > deadline:
+                received += len(chunk)
+                if received > max_bytes or time.monotonic() > deadline:
                     return None
-        except httpx.HTTPError:
+                if sink is not None:
+                    sink.write(chunk)
+                else:
+                    buf.extend(chunk)
+        except (httpx.HTTPError, OSError):
             return None
         return bytes(buf)
 

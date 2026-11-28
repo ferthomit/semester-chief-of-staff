@@ -368,7 +368,7 @@ def test_per_client_limit_survives_page_reload(monkeypatch, isolated_env):
 
 def test_free_recomputes_are_rate_limited(monkeypatch):
     monkeypatch.setenv("FREE_RUNS_PER_SESSION_PER_HOUR", "3")
-    at = new_app()                                                   # All deadlines computed: 1
+    at = new_app()                                                   # Calendar tab computed: 1
     button(at, "⚡ Quick plan").click().run()                         # 2
     button(at, "⚡ Quick plan").click().run()                         # 3
     assert not at.warning
@@ -491,7 +491,7 @@ def test_all_deadlines_ics_exports_only_what_the_table_shows(monkeypatch):
     monkeypatch.setattr(ics, "export_ics", spy)
     at = new_app()
     ws = at.session_state["deadlines_cache"]
-    assert calls, "the All deadlines export ran"
+    assert calls, "the Calendar tab export ran"
     exported = calls[-1]
     assert not any(normalize.is_duplicate(i) for i in exported)
     assert not any(i.due_utc and i.due_utc < ws.now - timedelta(days=14) for i in exported)

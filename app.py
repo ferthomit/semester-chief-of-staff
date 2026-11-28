@@ -1,10 +1,15 @@
 """Semester chief of staff: Streamlit app.
 
+Tabs: Priorities (plan, check-ins, email), Calendar (every deadline, your own deadlines,
+.ics), Make it automatic (your own schedule in your own private copy), Under the hood
+(Trace, Evals, Demo data, How it works).
+
 Run locally:   streamlit run app.py
 Deploy:        Streamlit Community Cloud (see README).
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -32,11 +37,11 @@ def _load_secrets() -> None:
 
 _load_secrets()
 
-from chief import normalize, scorer  # noqa: E402
-from chief.agent import Plan, build_plan, run_agent, scorer_only_plan  # noqa: E402
+from chief import checkin, normalize, scorer  # noqa: E402
+from chief.agent import Plan, build_plan, run_agent  # noqa: E402
 from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
-from chief.dates import DEFAULT_TZ, fmt_local, get_tz, utcnow  # noqa: E402
-from chief.llm import LLMConfig, price_for  # noqa: E402
+from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
+from chief.llm import LLMConfig  # noqa: E402
 from chief import mailer, render  # noqa: E402
 from chief.sources.base import DemoSource, SourceError  # noqa: E402
 from chief.tools import Workspace  # noqa: E402
@@ -44,6 +49,8 @@ from chief.tools import Workspace  # noqa: E402
 st.set_page_config(page_title="Semester chief of staff", page_icon="🗓️", layout="wide")
 
 LEDGER = Ledger()
+DEFAULT_MODELS = {"parley": "gpt-5.4-mini", "anthropic": "claude-opus-5-5", "openai": "gpt-5.4-mini"}
+PROVIDER_LABEL = {"parley": "MIT Parley (class credit)", "anthropic": "Anthropic (Claude)", "openai": "OpenAI"}
 SHARED_KEY = os.environ.get("SHARED_LLM_API_KEY", "")
 SHARED_PROVIDER = os.environ.get("SHARED_LLM_PROVIDER", "parley")
 SHARED_MODEL = os.environ.get("SHARED_LLM_MODEL", "gpt-5.4-mini")
@@ -53,13 +60,44 @@ RUN_CAP = env_float("RUN_CAP_USD", 0.25)
 RUNS_PER_SESSION = env_int("RUNS_PER_SESSION_PER_HOUR", 6)
 SHARED_RUNS_PER_CLIENT = env_int("SHARED_RUNS_PER_CLIENT_PER_HOUR", 12)   # survives page reloads
 SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 40)
-# Free but CPU-bound actions (quick plan, deadlines recompute, applying demo data, free evals).
+# Free but CPU-bound actions (quick plan, deadlines recompute, check-ins, demo data, free evals).
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
 FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 200)
-DEFAULT_MODELS = {"parley": "gpt-5.4-mini", "anthropic": "claude-opus-5-5", "openai": "gpt-5.4-mini"}
-PROVIDER_LABEL = {"parley": "MIT Parley (class credit)", "anthropic": "Anthropic (Claude)", "openai": "OpenAI"}
 REPO_URL = os.environ.get("REPO_URL", "https://github.com/ferthomit/semester-chief-of-staff")
 MAX_SNAPSHOT_BYTES = 1_500_000
+
+# Owner mode: the person who deploys the app unlocks their own model key and their own
+# email addresses with a passcode (Streamlit secrets). Nothing about it is shown to visitors.
+OWNER_PASSCODE = os.environ.get("OWNER_PASSCODE", "")
+OWNER_MIN_PASSCODE = 12                     # shorter passcodes leave owner mode switched off
+OWNER_KEY = os.environ.get("OWNER_LLM_API_KEY", "")
+OWNER_PROVIDER = os.environ.get("OWNER_LLM_PROVIDER", "parley")
+OWNER_PROVIDER = OWNER_PROVIDER if OWNER_PROVIDER in DEFAULT_MODELS else "parley"
+OWNER_MODEL = os.environ.get("OWNER_LLM_MODEL", "") or DEFAULT_MODELS[OWNER_PROVIDER]
+OWNER_TRIES_PER_SESSION = env_int("OWNER_TRIES_PER_SESSION_PER_HOUR", 5)
+OWNER_TRIES_PER_CLIENT = env_int("OWNER_TRIES_PER_CLIENT_PER_HOUR", 10)
+OWNER_TRIES_GLOBAL = env_int("OWNER_TRIES_PER_HOUR", 30)
+OWNER_RUNS_PER_HOUR = env_int("OWNER_RUNS_PER_HOUR", 20)
+
+MAX_OWN_DEADLINES = 30
+AGENDA_DAYS = 14
+TZ_CHOICES = ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
+              "America/Sao_Paulo", "Europe/London", "Europe/Paris", "Europe/Berlin", "Asia/Kolkata",
+              "Asia/Singapore", "Asia/Shanghai", "Asia/Tokyo", "Australia/Sydney", "UTC"]
+
+
+def _owner_emails() -> list[str]:
+    """The email allow-list (OWNER_EMAILS, comma-separated): the only addresses this server
+    sends real email to. Invalid entries are dropped; at most 10."""
+    out: list[str] = []
+    for a in re.split(r"[,;\s]+", os.environ.get("OWNER_EMAILS", "")):
+        a = a.strip()
+        if a and mailer.valid_recipient(a) and a.lower() not in {x.lower() for x in out}:
+            out.append(a)
+    return out[:10]
+
+
+OWNER_EMAILS = _owner_emails()
 
 
 # ---------------------------------------------------------------------------
@@ -90,6 +128,16 @@ def https_or_none(url: object) -> str | None:
     if isinstance(url, str) and url.startswith("https://") and not re.search(r"[\s\"<>]", url) and len(url) < 500:
         return url
     return None
+
+
+def live_links() -> bool:
+    """Links are clickable only for live Canvas data. The demo's links point at a
+    fictional Canvas (example.edu) and stay plain text."""
+    return ss().source_mode == "canvas"
+
+
+def item_link(text: str, url: str | None) -> str:
+    return md_link(text, url) if live_links() else md(text)
 
 
 def group_flags(flags: list[dict]) -> dict[str, list[dict]]:
@@ -127,9 +175,26 @@ def init_state() -> None:
     s.setdefault("ics_url", "")               # owned by the Calendar link widget (gone once connected)
     s.setdefault("ics_link", "")              # the link kept after Connect (no widget owns this key)
     s.setdefault("plan", None)
+    s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
     s.setdefault("llm_mode", "shared" if SHARED_KEY else "own")
     s.setdefault("deadlines_cache", None)
+    s.setdefault("owner", False)
+    s.setdefault("done_ids", {})              # check-ins: item id -> {"label", "status"} (session only)
+    s.setdefault("checkin_choices", [])       # check-in that could be several items: [(id, label)]
+    s.setdefault("own_deadlines", [])         # deadlines the student set: [{"id","title","due_utc","time_known"}]
+
+
+def reset_student_state(own_too: bool = False) -> None:
+    """Forget what belongs to one set of data (plan, check-ins); `own_too` also forgets the
+    student's own deadlines (when switching between the demo and a live Canvas)."""
+    ss().plan = None
+    ss().plan_ws = None
+    ss().deadlines_cache = None
+    ss().done_ids = {}
+    ss().checkin_choices = []
+    if own_too:
+        ss().own_deadlines = []
 
 
 def client_id() -> str:
@@ -245,9 +310,21 @@ def new_workspace() -> Workspace:
     return workspace_for(src)
 
 
+def is_owner() -> bool:
+    return bool(ss().get("owner")) and owner_configured()
+
+
+def owner_configured() -> bool:
+    return len(OWNER_PASSCODE) >= OWNER_MIN_PASSCODE
+
+
 def llm_config() -> LLMConfig | None:
+    if ss().llm_mode == "owner" and is_owner() and OWNER_KEY:
+        return LLMConfig(provider=OWNER_PROVIDER, api_key=OWNER_KEY, model=OWNER_MODEL)
     if ss().llm_mode == "shared" and SHARED_KEY:
         return LLMConfig(provider=SHARED_PROVIDER, api_key=SHARED_KEY, model=SHARED_MODEL)
+    if ss().llm_mode != "own":
+        return None
     key = ss().get("own_key", "").strip()
     if not key:
         return None
@@ -256,12 +333,158 @@ def llm_config() -> LLMConfig | None:
 
 
 # ---------------------------------------------------------------------------
+# Check-ins and the student's own deadlines (session memory only)
+# ---------------------------------------------------------------------------
+def _workspaces() -> list[Workspace]:
+    out: list[Workspace] = []
+    for ws in (ss().get("plan_ws"), ss().get("deadlines_cache")):
+        if ws is not None and all(ws is not o for o in out):
+            out.append(ws)
+    return out
+
+
+def apply_checkins(ws: Workspace) -> bool:
+    """Mark the items the student checked in as done (they leave the plan). True if any changed."""
+    changed = False
+    for iid in dict(ss().get("done_ids") or {}):
+        it = ws.items.get(iid)
+        if it is not None and not it.done:
+            it.status = "submitted"
+            if "checked_in_done" not in it.flags:
+                it.flags.append("checked_in_done")
+            changed = True
+    return changed
+
+
+def rebuilt(ws: Workspace, plan: Plan) -> Plan:
+    """The same plan after check-ins: re-ranked by code, keeping the model's notes, the
+    trace, the usage, the warnings and the flags."""
+    ws.rank()
+    new = build_plan(ws, plan.mode, plan.usage)
+    new.trace, new.warnings, new.flags = plan.trace, plan.warnings, plan.flags
+    return new
+
+
+def refresh_plan() -> None:
+    plan, ws = ss().get("plan"), ss().get("plan_ws")
+    if plan is None or ws is None:
+        return
+    apply_checkins(ws)
+    ss().plan = rebuilt(ws, plan)
+
+
+def mark_done(iid: str, label: str) -> None:
+    status = "open"
+    for ws in _workspaces():
+        it = ws.items.get(iid)
+        if it is not None and "checked_in_done" not in it.flags:
+            status = it.status
+    ss().done_ids[iid] = {"label": label[:200], "status": status}
+    ss().checkin_choices = []
+    for ws in _workspaces():
+        apply_checkins(ws)
+    refresh_plan()
+
+
+def _undo_done(iid: str) -> None:
+    info = (ss().get("done_ids") or {}).pop(iid, None) or {}
+    for ws in _workspaces():
+        it = ws.items.get(iid)
+        if it is not None and "checked_in_done" in it.flags:
+            it.flags.remove("checked_in_done")
+            it.status = str(info.get("status") or "open")
+    refresh_plan()
+
+
+def _choose(iid: str, label: str) -> None:
+    mark_done(iid, label)
+    ss().checkin_flash = ("success", f"Marked done: {label}. It is out of Do now.")
+
+
+def _remove_own(oid: str) -> None:
+    ss().own_deadlines = [d for d in ss().get("own_deadlines", []) if d.get("id") != oid]
+
+
+def own_items() -> list:
+    return [it for it in (checkin.own_item(d) for d in ss().get("own_deadlines", [])) if it is not None]
+
+
+def add_own_deadline(title: str, due_utc: datetime, time_known: bool, now: datetime) -> tuple[str, str]:
+    """(level, message). Title and time are checked here, whatever the form allowed."""
+    title = " ".join(str(title or "").split())[:checkin.MAX_TITLE]
+    if not re.search(r"[A-Za-z0-9]", title):
+        return "warning", "Give your deadline a name (for example: Essay draft)."
+    if len(ss().get("own_deadlines", [])) >= MAX_OWN_DEADLINES:
+        return "warning", f"You already have {MAX_OWN_DEADLINES} of your own deadlines. Remove one first."
+    if due_utc <= now:
+        return "warning", "That time has already passed. Pick a later day or time."
+    if due_utc > now + timedelta(days=checkin.MAX_DAYS_AHEAD):
+        return "warning", "That is more than a year away. Pick an earlier date."
+    ss().own_deadlines.append({"id": f"self:{uuid.uuid4().hex[:12]}", "title": title,
+                               "due_utc": due_utc, "time_known": bool(time_known)})
+    return "success", f"Added your own deadline: {title}, {own_when(due_utc, time_known)}. It is on the Calendar tab and in the .ics files."
+
+
+def own_when(due_utc: datetime, time_known: bool) -> str:
+    tz = plan_tz()
+    return fmt_local(due_utc, tz) if time_known else fmt_local(due_utc, tz, False).replace("(time TBC)", "(end of day)")
+
+
+def plan_tz() -> str:
+    try:
+        return current_tz(current_source())
+    except Exception:
+        return DEFAULT_TZ
+
+
+def checkin_pool() -> tuple[list, dict, Workspace | None]:
+    """(items to match, {course id: course code}, a workspace for now/tz)."""
+    wss = _workspaces()
+    if not wss:
+        ws = new_workspace()
+        ws.load_everything()
+        apply_checkins(ws)
+        ws.rank()
+        ss().deadlines_cache = ws
+        wss = [ws]
+    items: dict[str, object] = {}
+    labels: dict[int, str] = {}
+    for ws in wss:
+        for iid, it in ws.items.items():
+            items.setdefault(iid, it)
+        for c in ws.courses.values():
+            labels.setdefault(c.id, c.code)
+    return list(items.values()), labels, wss[0]
+
+
+def handle_checkin(text: str) -> tuple[str, str]:
+    """Read one check-in sentence. Returns (level, message) to show."""
+    pool, labels, ws = checkin_pool()
+    res = checkin.parse_checkin(text, pool, ws.now, ws.tzname, labels)
+    if res.kind == "done":
+        if len(res.matches) == 1:
+            it = res.matches[0]
+            label = f"{it.title} ({it.course_name})"
+            mark_done(it.id, label)
+            return "success", f"Marked done: {label}. It is out of Do now."
+        if res.matches:
+            ss().checkin_choices = [(it.id, f"{it.title} ({it.course_name})") for it in res.matches]
+            return "info", res.message
+        return "warning", res.message
+    if res.kind == "deadline" and res.due_utc is not None:
+        return add_own_deadline(res.title, res.due_utc, res.time_known, ws.now)
+    if res.kind == "error":
+        return "warning", res.message
+    return "info", res.message
+
+
+# ---------------------------------------------------------------------------
 # Sidebar
 # ---------------------------------------------------------------------------
 def sidebar() -> None:
     with st.sidebar:
         st.markdown("### 🗓️ Semester chief of staff")
-        st.caption("Reads every course, ranks what to do now, explains why.")
+        st.caption("Connects Canvas, your files, your calendar and your inbox: what to do now, and why.")
 
         st.markdown("**1 · Your data**")
         mode = st.radio("Data source", ["Demo student (fictional)", "My Canvas"],
@@ -269,12 +492,11 @@ def sidebar() -> None:
         new_mode = "demo" if mode.startswith("Demo") else "canvas"
         if new_mode != ss().source_mode:
             ss().source_mode = new_mode
-            ss().plan = None
-            ss().deadlines_cache = None
+            reset_student_state(own_too=True)
 
         if ss().source_mode == "demo":
             st.caption("Jordan Lee, 8 fictional courses, with planted traps (time zones, duplicates, "
-                       "a booby-trapped announcement). Edit it in the **Demo data** tab.")
+                       "a booby-trapped announcement). Edit it in **Under the hood → Demo data**.")
             d = st.date_input("Pretend today is", value=ss().demo_anchor, disabled=bool(ss().demo_now_override))
             if d != ss().demo_anchor:
                 ss().demo_anchor = d
@@ -289,11 +511,21 @@ def sidebar() -> None:
 
         st.divider()
         st.markdown("**2 · AI model**")
-        options = (["App's shared key (limited)"] if SHARED_KEY else []) + ["My own API key"]
-        choice = st.radio("Model access", options, index=0 if ss().llm_mode == "shared" and SHARED_KEY else len(options) - 1,
-                          label_visibility="collapsed")
-        ss().llm_mode = "shared" if choice.startswith("App") else "own"
-        if ss().llm_mode == "shared":
+        opts: list[tuple[str, str]] = []
+        if is_owner() and OWNER_KEY:
+            opts.append(("owner", "Owner key"))
+        if SHARED_KEY:
+            opts.append(("shared", "App's shared key (limited)"))
+        opts.append(("own", "My own API key"))
+        modes, labels = [m for m, _ in opts], [lab for _, lab in opts]
+        if ss().llm_mode not in modes:
+            ss().llm_mode = modes[0]
+        choice = st.radio("Model access", labels, index=modes.index(ss().llm_mode), label_visibility="collapsed")
+        ss().llm_mode = modes[labels.index(choice)]
+        if ss().llm_mode == "owner":
+            st.caption(f"{md(OWNER_MODEL)} via {md(PROVIDER_LABEL.get(OWNER_PROVIDER, OWNER_PROVIDER))} (owner key). "
+                       f"Per run: ${RUN_CAP:.2f} at most.")
+        elif ss().llm_mode == "shared":
             day, total = LEDGER.shared_spend()
             st.caption(f"{md(SHARED_MODEL)} via {md(PROVIDER_LABEL.get(SHARED_PROVIDER, SHARED_PROVIDER))}. "
                        f"Today ${day:.2f} of ${SHARED_DAILY_CAP:.2f}; total ${total:.2f} of ${SHARED_TOTAL_CAP:.2f}.")
@@ -304,9 +536,57 @@ def sidebar() -> None:
             st.text_input("API key", type="password", key="own_key",
                           help="Kept only in this session's memory; never stored or logged.")
             if not SHARED_KEY:
-                st.caption("No key? **Quick plan (no AI)** and **All deadlines** work without one.")
+                st.caption("No key? **Quick plan (free)** and the **Calendar** tab work without one.")
+        owner_panel()
         st.divider()
         st.caption(f"Open source · [code and docs]({REPO_URL}) · read-only · nothing is stored")
+
+
+def _try_unlock() -> None:
+    """Button callback: check the owner passcode (constant time, rate-limited). The typed
+    passcode is cleared from the session right away, right or wrong."""
+    entered = str(ss().get("owner_pass") or "")
+    ss().owner_pass = ""
+    if not entered or not owner_configured():
+        return
+    full = LEDGER.hit_all([(f"owner:session:{ss().sid}", OWNER_TRIES_PER_SESSION, 3600),
+                           (f"owner:client:{client_id()}", OWNER_TRIES_PER_CLIENT, 3600),
+                           ("owner:global", OWNER_TRIES_GLOBAL, 3600)])
+    if full is not None:
+        ss().owner_msg = "Too many attempts. Try again in an hour."
+        return
+    if hmac.compare_digest(entered.encode("utf-8"), OWNER_PASSCODE.encode("utf-8")):
+        ss().owner = True
+        ss().owner_msg = ""
+        if OWNER_KEY:
+            ss().llm_mode = "owner"
+    else:
+        ss().owner_msg = "Wrong passcode."
+
+
+def _lock_owner() -> None:
+    ss().owner = False
+    if ss().llm_mode == "owner":
+        ss().llm_mode = "shared" if SHARED_KEY else "own"
+
+
+def owner_panel() -> None:
+    """Only drawn when the deployment set OWNER_PASSCODE (12+ characters)."""
+    if not owner_configured():
+        return
+    st.divider()
+    with st.expander("Owner", expanded=bool(ss().get("owner_msg"))):
+        if is_owner():
+            st.success("Owner mode on.")
+            st.caption("Your model key" + (" and email to your own addresses" if OWNER_EMAILS else "")
+                       + " are unlocked for this session. A reload locks it again.")
+            st.button("Lock owner mode", on_click=_lock_owner)
+        else:
+            st.text_input("Owner passcode", type="password", key="owner_pass")
+            st.button("Unlock", on_click=_try_unlock)
+            msg = ss().get("owner_msg")
+            if msg:
+                st.error(md(msg))
 
 
 def canvas_panel() -> None:
@@ -339,33 +619,40 @@ def canvas_panel() -> None:
             # The Calendar link widget is not drawn once connected, so Streamlit drops its key:
             # keep the link under a key no widget owns.
             ss().ics_link = str(ss().get("ics_url") or "").strip()
-            ss().plan = None
-            ss().deadlines_cache = None
+            reset_student_state(own_too=True)
             st.success(f"Connected: {n} courses.")
             st.rerun()
     else:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
-        st.success(f"Connected as {md(first)}. Emails can only go to the address Canvas has for you.")
+        st.success(f"Connected as {md(first)}.")
         if ss().get("ics_link"):
             st.caption("Calendar link: connected (kept in this session's memory only).")
         if st.button("Disconnect (forget token)"):
             ss().canvas = None
             ss().canvas_profile = None
-            ss().plan = None
-            ss().deadlines_cache = None
+            reset_student_state(own_too=True)
             ss().ics_url = ""
             ss().ics_link = ""
             st.rerun()
 
 
 # ---------------------------------------------------------------------------
-# Tab: This week
+# Tab: Priorities
 # ---------------------------------------------------------------------------
 BUCKET_COLOR = {"overdue": "red", "today": "orange", "this_week": "blue", "start_now": "violet", "later": "gray", "no_date": "gray"}
 
 
-def tab_week() -> None:
+def make_quick_plan() -> None:
+    ws = new_workspace()
+    ws.load_everything()
+    apply_checkins(ws)
+    ws.rank()
+    ss().plan = build_plan(ws, "scorer_only")
+    ss().plan_ws = ws
+
+
+def tab_priorities() -> None:
     if not canvas_ready():
         return
     src = current_source()
@@ -389,11 +676,13 @@ def tab_week() -> None:
 
     if run_quick and allow_free_compute():
         try:
-            ss().plan = scorer_only_plan(new_workspace())
+            make_quick_plan()
         except SourceError as e:
             st.error(md(e))
     if run_ai and cfg:
         do_agent_run(cfg)
+
+    checkin_box()
 
     plan: Plan | None = ss().plan
     if plan is None:
@@ -403,8 +692,45 @@ def tab_week() -> None:
     show_plan(plan)
 
 
+def checkin_box() -> None:
+    with st.form("checkin", clear_on_submit=True, border=False):
+        a, b = st.columns([4, 1], vertical_alignment="bottom")
+        text = a.text_input("Check in", max_chars=checkin.MAX_TEXT, key="checkin_text",
+                            placeholder="done with problem set 6 · essay draft by Friday 5pm",
+                            help="Tell the app what you finished, or set your own deadline. Read by code, "
+                                 "kept in this session only.")
+        sent = b.form_submit_button("Check in")
+    flash = ss().pop("checkin_flash", None)
+    if sent and str(text or "").strip() and allow_free_compute():
+        try:
+            flash = handle_checkin(str(text))
+        except SourceError as e:
+            flash = ("warning", str(e))
+    if flash:
+        level, msg = flash
+        {"success": st.success, "warning": st.warning}.get(level, st.info)(md(msg))
+    choices = list(ss().get("checkin_choices") or [])
+    if choices:
+        cols = st.columns(min(len(choices), 3))
+        for i, (iid, label) in enumerate(choices):
+            cols[i % len(cols)].button(f"Done: {label}"[:90], key=f"choose_{i}_{iid}", on_click=_choose, args=(iid, label))
+    done = dict(ss().get("done_ids") or {})
+    if done:
+        with st.expander(f"You checked in as done ({len(done)})"):
+            for iid, info in done.items():
+                l, r = st.columns([5, 1])
+                l.markdown(f"- {md(info.get('label'))}")
+                r.button("Undo", key=f"undo_{iid}", on_click=_undo_done, args=(iid,))
+    own = own_items()
+    if own:
+        st.caption("Your own deadlines: " + " · ".join(f"{md(it.title)}, {md(own_when(it.due_utc, it.time_known))}"
+                                                        for it in sorted(own, key=lambda i: i.due_utc)[:5])
+                   + (" …" if len(own) > 5 else "") + " (Calendar tab)")
+
+
 def do_agent_run(cfg: LLMConfig) -> None:
     shared = ss().llm_mode == "shared" and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    owner_run = ss().llm_mode == "owner" and is_owner() and bool(OWNER_KEY) and cfg.api_key == OWNER_KEY
     run_id = uuid.uuid4().hex
     if shared:
         # Reserve the per-run cap first: refused unless spend + runs in progress + this run fit.
@@ -417,12 +743,16 @@ def do_agent_run(cfg: LLMConfig) -> None:
         if shared:
             buckets += [(f"run:client:{client_id()}", SHARED_RUNS_PER_CLIENT, 3600),
                         ("run:shared:global", SHARED_RUNS_GLOBAL, 3600)]
+        if owner_run:
+            buckets += [("run:owner:global", OWNER_RUNS_PER_HOUR, 3600)]
         full = LEDGER.hit_all(buckets)  # all or nothing: a refused run uses up no limit
         if full is not None:
             if full.startswith("run:session:"):
                 st.error(f"You've run the agent {RUNS_PER_SESSION} times this hour. Use the quick plan, or try again later.")
             elif full.startswith("run:client:"):
                 st.error("You've used the shared key a lot this hour. Use your own key, the quick plan, or try again later.")
+            elif full.startswith("run:owner:"):
+                st.error("The owner key reached its hourly limit. Use the quick plan, or try again later.")
             else:
                 st.error("The shared key is busy (hourly limit). Use your own key or try later.")
             return
@@ -461,10 +791,19 @@ def do_agent_run(cfg: LLMConfig) -> None:
             u = plan.usage
             status.update(label=f"Done: {u.get('llm_calls', 0)} model calls, {u.get('tool_calls', 0)} tool calls, "
                                 f"${u.get('cost_usd', 0):.3f}, {u.get('seconds', 0)}s", state="complete", expanded=False)
-        ss().plan = plan
+        try:
+            if apply_checkins(ws):   # work the student already checked in as done stays out
+                plan = rebuilt(ws, plan)
+        except Exception:
+            pass
+        ss().plan, ss().plan_ws = plan, ws
     finally:
         if shared:
             LEDGER.release_shared(run_id)
+
+
+def _due(r, tzname: str) -> str:
+    return fmt_local(r.item.due_utc, tzname, r.item.time_known) if r.item.due_utc else "no date"
 
 
 def show_plan(plan: Plan) -> None:
@@ -484,6 +823,7 @@ def show_plan(plan: Plan) -> None:
             for w in plan.warnings:
                 st.markdown(f"- {md(w)}")
 
+    st.markdown("### Do now")
     if not plan.entries:
         st.success("Nothing is due in the next 7 days, and nothing big needs starting yet.")
     for i, e in enumerate(plan.entries, 1):
@@ -493,7 +833,7 @@ def show_plan(plan: Plan) -> None:
             color = BUCKET_COLOR.get(r.bucket, "gray")
             pts = f" · {it.points:g} pts" if it.points else ""
             st.markdown(f"**{i}.** :{color}[{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}] · due **{md(due)}**{md(pts)} · {md(it.course_name)}")
-            st.markdown(f"**{md_link(it.title, it.url)}**")
+            st.markdown(f"**{item_link(it.title, it.url)}**")
             st.markdown(f"{md(e.why)}")
             st.markdown(f"→ *First step:* {md(e.first_step)}")
             with st.expander(f"Why this rank (score {r.score})"):
@@ -502,30 +842,23 @@ def show_plan(plan: Plan) -> None:
                 if it.evidence:
                     st.caption(f"Syllabus quote: “{md(it.evidence)}”")
                 st.caption(f"Source: {md(it.source)} · id {md(it.id)}" + ("" if e.from_model else " · note written by code"))
-
-    cols = st.columns(2)
     more = list(getattr(plan, "more", None) or [])
-    with cols[0]:
-        if more:
-            with st.expander(f"Also due soon, not in the top {len(plan.entries)} ({len(more)})"):
-                for r in more:
-                    due = fmt_local(r.item.due_utc, plan.tzname, r.item.time_known) if r.item.due_utc else "no date"
-                    st.markdown(f"- {md(due)}: {md(r.item.course_name)}: {md_link(r.item.title, r.item.url)}")
-        if plan.no_date:
-            with st.expander(f"Graded, no date in Canvas ({len(plan.no_date)})"):
-                for r in plan.no_date:
-                    st.markdown(f"- {md(r.item.course_name)}: {md_link(r.item.title, r.item.url)}")
-        if plan.later:
-            with st.expander(f"Later ({len(plan.later)})"):
-                for r in plan.later:
-                    st.markdown(f"- {md(fmt_local(r.item.due_utc, plan.tzname, r.item.time_known))}: "
-                                f"{md(r.item.course_name)}: {md(r.item.title)}")
-    with cols[1]:
-        if plan.calendar:
-            with st.expander(f"Calendar, next days ({len(plan.calendar)})"):
-                for ev in plan.calendar[:40]:
-                    st.markdown(f"- {md(fmt_local(ev.start_utc, plan.tzname))}: {md(ev.title)}"
-                                + (" · personal" if ev.source == "ics" else ""))
+    if more:
+        with st.expander(f"Also due soon, not in the top {len(plan.entries)} ({len(more)})"):
+            for r in more:
+                st.markdown(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}")
+
+    st.markdown("### Not urgent")
+    st.caption("Due after the next 7 days, or graded with no date yet: nothing to start today.")
+    if plan.later:
+        st.markdown("\n".join(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {md(r.item.title)}"
+                              for r in plan.later))
+    if plan.no_date:
+        with st.expander(f"Graded, no date in Canvas ({len(plan.no_date)})"):
+            for r in plan.no_date:
+                st.markdown(f"- {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}")
+    if not plan.later and not plan.no_date:
+        st.caption("Nothing else is open.")
 
     st.divider()
     d1, d2, _ = st.columns([1, 1, 2])
@@ -533,15 +866,16 @@ def show_plan(plan: Plan) -> None:
         d1.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown")
     except Exception:
         d1.caption("The plan could not be exported.")
+    ics_text = ""
     try:
         from chief.sources.ics import export_ics
-        items = [e.ranked.item for e in plan.entries] + [r.item for r in more] + [r.item for r in plan.later]
-        d2.download_button("📅 Deadlines (.ics)", export_ics(items, tzname=plan.tzname),
-                           file_name="deadlines.ics", mime="text/calendar",
+        items = [e.ranked.item for e in plan.entries] + [r.item for r in more] + [r.item for r in plan.later] + own_items()
+        ics_text = export_ics(items, tzname=plan.tzname)
+        d2.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
                            help="Import into Outlook / Google / Apple Calendar.")
     except Exception:
         pass
-    email_section(plan)
+    email_section(plan, ics_text)
 
 
 def recipient_profile() -> dict:
@@ -551,26 +885,54 @@ def recipient_profile() -> dict:
     return prof if isinstance(prof, dict) else {}
 
 
-def email_section(plan: Plan) -> None:
-    st.markdown("#### 📧 Email this plan to yourself")
-    demo = ss().source_mode == "demo"
-    to = str(recipient_profile().get("primary_email") or "")
+def allowed_recipient(addr: str) -> bool:
+    """Real email goes only to the allow-list (OWNER_EMAILS)."""
+    return isinstance(addr, str) and addr.strip().lower() in {a.lower() for a in OWNER_EMAILS}
+
+
+def email_section(plan: Plan, ics_text: str = "") -> None:
+    st.markdown("#### 📧 Email this plan")
+    owner_send = is_owner() and bool(OWNER_EMAILS)
+    # Owner mode sends real email (demo or live plan) to an allow-listed address; otherwise
+    # the demo only fills the outbox.
+    demo = ss().source_mode == "demo" and not owner_send
     footer = ("You received this because you pressed Send in Semester chief of staff. Nothing is scheduled; "
               "no further emails will come unless you press Send again.")
     subj = render.subject(plan)
     text = render.plan_text(plan, footer)
-    if not to:
-        st.caption("Canvas did not share an email address for this account, so the app cannot email you. "
-                   "Download the plan instead.")
-        return
-    st.markdown(f"To: **{md(to)}**" + (" · demo: goes to the outbox below, nothing is sent" if demo else
-                                       " · the address Canvas has for you (cannot be changed)"))
+    pid = str(getattr(plan, "plan_id", "") or id(plan))
+
+    # The recipient is never typed: the demo profile, the address Canvas has for the token
+    # owner, or (owner mode) one of the addresses on the allow-list.
+    if owner_send:
+        to = st.selectbox("To (your addresses)", OWNER_EMAILS, key=f"to_{pid}")
+        st.caption("Owner mode: email goes only to the addresses in the allow-list.")
+    elif demo:
+        to = str(recipient_profile().get("primary_email") or "")
+        if not to:
+            st.caption("This demo student has no email address. Download the plan instead.")
+            return
+        st.markdown(f"To: **{md(to)}** · demo: goes to the outbox below, nothing is sent")
+    else:
+        to = str(recipient_profile().get("primary_email") or "")
+        if not to:
+            st.caption("Canvas did not share an email address for this account, so the app cannot email you. "
+                       "Download the plan instead.")
+            return
+        if not allowed_recipient(to):
+            st.markdown(f"To: **{md(to)}** (the address Canvas has for you)")
+            st.caption("This public site only emails its owner's addresses. Download the plan and the calendar "
+                       "file above, or open **Make it automatic** to get this email from your own private copy, "
+                       "on your own schedule.")
+            with st.expander("Preview (what the email would say)", expanded=False):
+                st.text(f"Subject: {subj}\n\n{text}")
+            return
+        st.markdown(f"To: **{md(to)}** · the address Canvas has for you (cannot be changed)")
     with st.expander("Preview (exactly what will be sent)", expanded=False):
-        st.text(f"Subject: {subj}\n\n{text}")
+        st.text(f"Subject: {subj}\n\n{text}" + ("\n\n[attached: deadlines.ics]" if ics_text and not demo else ""))
 
     # One Send per confirmation: the gate is keyed on this plan, and a per-plan "sent" flag is
     # set BEFORE sending (so a double click or an interrupted rerun cannot send twice).
-    pid = str(getattr(plan, "plan_id", "") or id(plan))
     sent_key, attempt_key, flash_key = f"sent_{pid}", f"send_attempt_{pid}", f"sent_msg_{pid}"
     already = bool(ss().get(sent_key))
     attempt = int(ss().get(attempt_key, 0))
@@ -587,8 +949,11 @@ def email_section(plan: Plan) -> None:
             st.rerun()
         else:
             try:
+                if not allowed_recipient(to):          # checked again at the moment of sending
+                    raise mailer.MailError("This address is not on the app's email allow-list.")
                 mailer.check_limits(LEDGER, ss().sid, to)
-                mailer.send(to, subj, text, render.plan_html(plan, footer))
+                atts = [("deadlines.ics", ics_text.encode("utf-8"), "text/calendar")] if ics_text else None
+                mailer.send(to, subj, text, render.plan_html(plan, footer), attachments=atts)
             except mailer.MailError as e:
                 ss()[sent_key] = False
                 ss()[attempt_key] = attempt + 1  # a retry needs a new confirmation
@@ -605,31 +970,97 @@ def email_section(plan: Plan) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Tab: All deadlines (code only)
+# Tab: Calendar (code only)
 # ---------------------------------------------------------------------------
-def tab_deadlines() -> None:
-    st.caption("Everything with a date or points, from Canvas assignments and exam events. Code only, no AI, free. "
-               "(Syllabus-only deadlines appear after an AI plan, which reads the syllabi.)")
-    if not canvas_ready():
-        return
-    if st.button("Refresh"):
-        ss().deadlines_cache = None
+def _clock(dt: datetime, tzname: str) -> str:
+    d = to_local(dt, tzname)
+    return f"{d.hour % 12 or 12}:{d.minute:02d} {'AM' if d.hour < 12 else 'PM'}"
+
+
+def _day_label(d: date, today: date) -> str:
+    label = f"{d.strftime('%a')} {d.strftime('%b')} {d.day}"
+    return label + (" · today" if d == today else " · tomorrow" if d == today + timedelta(days=1) else "")
+
+
+TAG_COLOR = {"deadline": "red", "deadline (syllabus)": "red", "exam": "violet", "class": "gray",
+             "personal": "blue", "event": "gray", "your deadline": "orange"}
+
+
+def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
+    """(local day, sort time, time label, tag, title, course) for the next AGENDA_DAYS days."""
+    tz = ws.tzname
+    today = local_day(ws.now, tz)
+    last = today + timedelta(days=AGENDA_DAYS - 1)
+    rows: list[tuple] = []
+    seen: set[str] = set()
+    for it in list(ws.items.values()) + list(extra):
+        if (it.id in seen or it.done or is_duplicate(it) or it.due_utc is None
+                or it.source == "calendar_event"):
+            continue
+        seen.add(it.id)
+        try:
+            d = local_day(it.due_utc, tz)
+        except (OverflowError, ValueError):
+            continue
+        if today <= d <= last:
+            tag = "deadline (syllabus)" if it.source == "syllabus" else "deadline"
+            rows.append((d, it.due_utc, _clock(it.due_utc, tz) if it.time_known else "time TBC",
+                         tag, it.title, it.course_name))
+    for ev in ws.calendar:
+        try:
+            d = ev.all_day_date if (ev.all_day and ev.all_day_date) else local_day(ev.start_utc, tz)
+        except (OverflowError, ValueError):
+            continue
+        if today <= d <= last:
+            tag = ("exam" if ev.id in ws.items else "personal" if ev.source == "ics"
+                   else "class" if ev.course_id is not None else "event")
+            course = ws.courses[ev.course_id].name if ev.course_id in ws.courses else ""
+            rows.append((d, ev.start_utc, "all day" if ev.all_day else _clock(ev.start_utc, tz), tag, ev.title, course))
+    for it in own:
+        d = local_day(it.due_utc, tz)
+        if d <= last:                      # your own deadlines show even when they just passed
+            rows.append((max(d, today), it.due_utc, _clock(it.due_utc, tz) if it.time_known else "end of day",
+                         "your deadline", it.title, ""))
+    rows.sort(key=lambda r: (r[0], r[1]))
+    return rows
+
+
+def deadlines_ws() -> Workspace | None:
     if ss().deadlines_cache is None:
         if not allow_free_compute():
-            return
+            return None
         try:
             ws = new_workspace()
             ws.load_everything()
+            apply_checkins(ws)
             ws.rank()
             ss().deadlines_cache = ws
         except SourceError as e:
             st.error(md(e))
-            return
-    ws = ss().deadlines_cache
-    plan = ss().plan
+            return None
+    return ss().deadlines_cache
+
+
+def tab_calendar() -> None:
+    st.caption("Deadlines from Canvas and the syllabi, class sessions, your own calendar link, and the deadlines "
+               "you set yourself. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "
+               "reads the syllabi.)")
+    if not canvas_ready():
+        return
+    if st.button("Refresh"):
+        ss().deadlines_cache = None
+    ws = deadlines_ws()
+    if ws is None:
+        return
+    plan, pws = ss().plan, ss().get("plan_ws")
     extra = [e.ranked.item for e in plan.entries if e.ranked.item.source == "syllabus"] if plan else []
+    if pws is not None:
+        extra += [i for i in pws.items.values() if i.source == "syllabus"]
+    own = own_items()
+
+    # The table rows (and the .ics file: exactly what the table shows, minus duplicates).
+    show_done = bool(ss().get("show_done_toggle", False))
     items = list(ws.items.values()) + [i for i in extra if i.id not in ws.items]
-    show_done = st.toggle("Show submitted / graded too", value=False)
     rows, shown = [], []
     for it in sorted(items, key=lambda i: (i.due_utc is None, i.due_utc or ws.now)):
         if it.done and not show_done:
@@ -637,32 +1068,135 @@ def tab_deadlines() -> None:
         if it.due_utc and it.due_utc < ws.now - timedelta(days=14):
             continue
         shown.append(it)
-        rows.append({
-            "Due": fmt_local(it.due_utc, ws.tzname, it.time_known) if it.due_utc else "",
-            "Course": it.course_name, "Item": it.title, "Kind": it.kind, "Points": it.points,
-            "Status": it.status, "Source": it.source,
-            "Flags": ", ".join(str(f).split(":")[0] for f in it.flags), "Link": https_or_none(it.url),
-        })
-    st.dataframe(rows, hide_index=True, width="stretch",
-                 column_config={"Link": st.column_config.LinkColumn("Link", display_text="open")})
+        row = {"Due": fmt_local(it.due_utc, ws.tzname, it.time_known) if it.due_utc else "",
+               "Course": it.course_name, "Item": it.title, "Kind": it.kind, "Points": it.points,
+               "Status": it.status, "Source": it.source,
+               "Flags": ", ".join(str(f).split(":")[0] for f in it.flags)}
+        if live_links():
+            row["Link"] = https_or_none(it.url)
+        rows.append(row)
     try:
         from chief.sources.ics import export_ics
-        # Exactly what the table shows, minus flagged duplicates (the original is exported).
-        export = [it for it in shown if not is_duplicate(it)]
+        export = [it for it in shown if not is_duplicate(it)] + own
         st.download_button("📅 All deadlines (.ics)", export_ics(export, tzname=ws.tzname),
-                           file_name="deadlines.ics", mime="text/calendar")
+                           file_name="deadlines.ics", mime="text/calendar",
+                           help="Every deadline, plus your own. Import into Outlook / Google / Apple Calendar.")
     except Exception:
         pass
 
+    st.markdown(f"#### Next {AGENDA_DAYS} days")
+    agenda = agenda_rows(ws, extra, own)
+    if not agenda:
+        st.caption("Nothing on the calendar in the next two weeks.")
+    day = None
+    lines: list[str] = []
+    today = local_day(ws.now, ws.tzname)
+
+    def flush() -> None:
+        if day is not None and lines:
+            st.markdown(f"**{md(_day_label(day, today))}**\n\n" + "\n".join(lines))
+
+    for d, _, clock, tag, title, course in agenda:
+        if d != day:
+            flush()
+            day, lines = d, []
+        lines.append(f"- {md(clock)} · :{TAG_COLOR.get(tag, 'gray')}[{md(tag)}] · {md(title)}"
+                     + (f" · {md(course)}" if course else ""))
+    flush()
+
+    st.markdown("#### Set your own deadline")
+    flash = ss().pop("cal_flash", None)
+    if flash:
+        st.success(md(flash))
+    with st.form("own_deadline", clear_on_submit=True):
+        c1, c2, c3 = st.columns([2, 1, 1])
+        title = c1.text_input("What", max_chars=checkin.MAX_TITLE, placeholder="Essay draft")
+        when_day = c2.date_input("Day", value=today + timedelta(days=1), min_value=today,
+                                 max_value=today + timedelta(days=checkin.MAX_DAYS_AHEAD))
+        when_time = c3.time_input("Time", value=time(17, 0))
+        add = st.form_submit_button("Add deadline")
+    if add:
+        try:
+            due = datetime.combine(when_day, when_time, tzinfo=get_tz(ws.tzname)).astimezone(timezone.utc)
+            level, msg = add_own_deadline(title, due, True, ws.now)
+        except (TypeError, ValueError, OverflowError):
+            level, msg = "warning", "That date could not be read."
+        if level == "success":
+            ss().cal_flash = msg
+            st.rerun()          # so the agenda above shows it at once
+        st.warning(md(msg))
+    if own:
+        st.caption("Your own deadlines (this session only; download the .ics to keep them):")
+        for it in sorted(own, key=lambda i: i.due_utc):
+            l, r = st.columns([5, 1])
+            l.markdown(f"- {md(it.title)} · {md(own_when(it.due_utc, it.time_known))}")
+            r.button("Remove", key=f"rm_{it.id}", on_click=_remove_own, args=(it.id,))
+
+    with st.expander(f"All deadlines, as a table ({len(rows)})"):
+        st.toggle("Show submitted / graded too", key="show_done_toggle")
+        cfg = {"Link": st.column_config.LinkColumn("Link", display_text="open")} if live_links() else None
+        st.dataframe(rows, hide_index=True, width="stretch", column_config=cfg)
+
 
 # ---------------------------------------------------------------------------
-# Tab: Demo data (red-team playground)
+# Tab: Make it automatic
+# ---------------------------------------------------------------------------
+def tab_automatic() -> None:
+    from chief.schedule import claude_setup_prompt, parse_schedule, render_workflow
+    st.markdown("#### Your priorities by email, on your schedule")
+    st.markdown("Canvas → *(optional)* your cloud folder → the agent → an email with your priorities and a "
+                "calendar file. It runs in **your own private copy** of this project on GitHub Actions (free). "
+                "Nothing is stored on this site: your settings live in your copy's encrypted secrets.")
+    try:
+        detected = current_tz(current_source())
+    except Exception:
+        detected = DEFAULT_TZ
+    text = st.text_input("When should it email you?", max_chars=300, key="sched_text",
+                         placeholder="every Sunday at 6pm")
+    c1, c2 = st.columns(2)
+    tz = c1.selectbox("Time zone", [detected] + [z for z in TZ_CHOICES if z != detected])
+    drive = c2.checkbox("Also copy my Canvas files to Google Drive (or any rclone remote)", key="sched_drive")
+    setup = f"{REPO_URL}/blob/main/docs/SETUP.md"
+    if not str(text or "").strip():
+        st.caption("Examples: every Sunday at 6pm · weekdays at 7:30am · Mon and Thu at 9pm · every evening")
+        st.markdown(f"The full guide is in [docs/SETUP.md]({setup}) (5-10 minutes).")
+        return
+    sched = parse_schedule(str(text), tz)
+    if sched is None:
+        st.warning("I couldn't read a weekly schedule from that. Try: every Sunday at 6pm, weekdays at 7:30am, "
+                   "Mon and Thu at 9pm. (Monthly, every other week and hourly are not supported.)")
+        return
+    st.success(md(sched.human))
+    st.markdown(f"GitHub schedule (cron, in UTC): `{code(sched.cron)}`")
+    for w in sched.warnings:
+        st.caption(md(w))
+    yaml_text = render_workflow(sched, drive_sync=bool(drive))
+    secrets_list = "`CANVAS_URL`, `CANVAS_TOKEN`, `EMAIL_TO`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`"
+    st.markdown(
+        f"1. **Make your private copy:** open the [project on GitHub]({REPO_URL}) → **Use this template → "
+        "Create a new repository** → choose **Private**.\n"
+        f"2. **Add your settings** in your copy: **Settings → Secrets and variables → Actions**: {secrets_list}, "
+        "and optionally an AI key (`PARLEY_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`)"
+        + (" and `RCLONE_CONFIG` for the cloud folder" if drive else "")
+        + f". [The guide]({setup}) explains each one.\n"
+        "3. **Paste the workflow file below** into `.github/workflows/semester-chief.yml` (pencil → replace "
+        "everything → **Commit changes**), then **Actions → Semester chief → Run workflow** once to test.")
+    st.download_button("⬇️ semester-chief.yml", yaml_text, file_name="semester-chief.yml", mime="text/yaml")
+    with st.expander("Your workflow file (YAML)", expanded=True):
+        st.code(yaml_text, language="yaml", height=320)
+    with st.expander("Let Claude Code do it: copy this prompt"):
+        st.caption("Paste it into Claude Code in an empty folder (needs the GitHub CLI, `gh`). It never asks you "
+                   "to paste a token or password into the chat: you type secrets in your own terminal.")
+        st.code(claude_setup_prompt(sched, drive_sync=bool(drive)), language="text", height=320)
+
+
+# ---------------------------------------------------------------------------
+# Tab: Under the hood (Trace, Evals, Demo data, How it works)
 # ---------------------------------------------------------------------------
 def set_snapshot(snap: dict | None, now: datetime | None = None) -> None:
     ss().demo_snapshot = snap
     ss().demo_now_override = now
-    ss().plan = None
-    ss().deadlines_cache = None
+    reset_student_state()
     ss().snap_ver = int(ss().get("snap_ver", 0)) + 1
 
 
@@ -876,9 +1410,6 @@ def tab_demo() -> None:
                     apply_snapshot(new, ss().demo_now_override, "Applied.")
 
 
-# ---------------------------------------------------------------------------
-# Tabs: Trace, Evals, How it works
-# ---------------------------------------------------------------------------
 def tab_trace() -> None:
     plan: Plan | None = ss().plan
     if plan is None or not plan.trace:
@@ -954,9 +1485,28 @@ def tab_about() -> None:
     st.markdown(p.read_text() if p.exists() else f"See {REPO_URL}")
 
 
+def tab_hood() -> None:
+    subtabs = st.tabs([name for name, _ in HOOD_TABS])
+    for j, (sub, (_, body)) in enumerate(zip(subtabs, HOOD_TABS)):
+        with sub:
+            guarded(body, f"reset_demo_h{j}")
+
+
 # ---------------------------------------------------------------------------
-TABS = [("This week", tab_week), ("All deadlines", tab_deadlines), ("Demo data", tab_demo),
-        ("Trace", tab_trace), ("Evals", tab_evals), ("How it works", tab_about)]
+HOOD_TABS = [("Trace", tab_trace), ("Evals", tab_evals), ("Demo data", tab_demo), ("How it works", tab_about)]
+TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Make it automatic", tab_automatic),
+        ("Under the hood", tab_hood)]
+
+
+def guarded(body, reset_key: str) -> None:
+    """Run one tab; a failure shows an error in that tab only (the other tabs still render)."""
+    try:
+        body()
+    except Exception as e:  # Streamlit's rerun/stop signals are BaseException: not caught here
+        st.error(f"This tab could not be shown ({type(e).__name__}).")
+        if ss().source_mode == "demo" and st.button("Reset demo data", key=reset_key):
+            set_snapshot(None, None)
+            st.rerun()
 
 
 def main() -> None:
@@ -968,13 +1518,7 @@ def main() -> None:
     tabs = st.tabs([name for name, _ in TABS])
     for i, (tab, (_, body)) in enumerate(zip(tabs, TABS)):
         with tab:
-            try:
-                body()
-            except Exception as e:  # Streamlit's rerun/stop signals are BaseException: not caught here
-                st.error(f"This tab could not be shown ({type(e).__name__}).")
-                if ss().source_mode == "demo" and st.button("Reset demo data", key=f"reset_demo_{i}"):
-                    set_snapshot(None, None)
-                    st.rerun()
+            guarded(body, f"reset_demo_{i}")
 
 
 main()

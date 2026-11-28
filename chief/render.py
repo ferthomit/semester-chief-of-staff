@@ -41,7 +41,7 @@ def _more_line(plan: Plan) -> str:
         what = f"{len(more)} more due this week or to start soon"
     else:
         what = f"{len(more)} more to start soon"
-    return f"{what} (not shown here; see All deadlines in the app)."
+    return f"{what} (not shown here; see the Calendar tab in the app, or the attached calendar file)."
 
 
 def _group(flags: list[dict]) -> dict[str, list[dict]]:

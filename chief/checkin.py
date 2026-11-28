@@ -38,6 +38,16 @@ _DONE_BEFORE = re.compile(
     r"(?:done\s+with|finished(?:\s+with)?|completed|submitted|turned\s+in|handed\s+in|sent\s+in|did)\s+(.+)$")
 _DONE_AFTER = re.compile(
     r"^(.+?)\s+(?:(?:is|are|was|were|'s)\s+)?(?:all\s+)?(?:done|finished|submitted|completed?|turned\s+in|handed\s+in)$")
+# Words that mean the work is NOT finished: "problem set 6 is not done", "almost done",
+# "did not do problem set 6", "haven't finished the memo". Such a sentence is never a done
+# check-in (it would take unfinished work off the list).
+_NOT_DONE = re.compile(
+    r"\b(?:not|never|no\s+longer|almost|nearly|partly|partially|half|halfway|mostly|barely|hardly|"
+    r"yet\s+to|about\s+to|still|close\s+to|kind\s+of|sort\s+of|"
+    r"havent|hasnt|hadnt|didnt|dont|doesnt|isnt|arent|wasnt|werent|cant|cannot|couldnt|wont|wouldnt|"
+    r"shouldnt|aint)\b|n't\b")
+NOT_DONE_MSG = ("That sounds unfinished, so it stays on your list. When it is done, say "
+                "\"done with <assignment>\".")
 _DEADLINE_LEAD = re.compile(
     r"^(?:i\s+(?:want|need|plan|have|would\s+like|'d\s+like)\s+to\s+|i\s*(?:'ll|will)\s+|"
     r"remind\s+me\s+to\s+|plan\s+to\s+|goal\s*:?\s+|todo\s*:?\s+|to\s+)")
@@ -227,6 +237,8 @@ def parse_checkin(text: str, items: Iterable[Item], now: datetime, tzname: str,
     items = list(items)
 
     m = _DONE_BEFORE.match(low) or _DONE_AFTER.match(low)
+    if m and _NOT_DONE.search(low):
+        return CheckIn("unknown", NOT_DONE_MSG, query=m.group(1).strip())
     if m:
         what = m.group(1).strip()
         found = match_items(what, items, course_labels)

@@ -29,18 +29,49 @@ _KIND_RULES: list[tuple[str, re.Pattern]] = [
 ]
 
 
-def guess_kind(title: str, submission_types: Iterable[str] = (), is_quiz: bool = False, points: Optional[float] = None) -> str:
+# A title word alone does not make graded work an exam or a project (they get days of lead
+# time): it also needs the points (MAJOR_MIN_POINTS or more) or an exam/project assignment
+# group. "Exam prep reading" (5 pts) must not outrank a 160-pt project. Unknown or zero points
+# (calendar events, syllabus lines, Canvas placeholders) keep the keyword.
+MAJOR_KINDS = ("exam", "project")
+MAJOR_MIN_POINTS = 20.0
+# Words after "exam"/"midterm"/"final"/"test" that name something ABOUT the exam, not the exam.
+_ABOUT_THE_EXAM = re.compile(
+    r"\b(?:exams?|midterms?|mid-terms?|finals?|tests?)[\s\-]+(?:prep(?:aration)?|practice|review|style|"
+    r"reading|registration|sign-?up|logistics|info(?:rmation)?|guide|room|seating|reflection|corrections?|"
+    r"wrapper|survey|accommodations?)\b", re.I)
+_NOT_AN_EXAM = re.compile(r"\b(?:unit|a/b|integration)\s+tests?\b|\btests?\s+(?:cases?|suites?|data|files?|coverage)\b", re.I)
+_MAJOR_GROUP = re.compile(r"\b(?:exams?|midterms?|finals?|tests?|projects?|papers?|presentations?|capstone)\b", re.I)
+
+
+def guess_kind(title: str, submission_types: Iterable[str] = (), is_quiz: bool = False, points: Optional[float] = None,
+               group: str = "") -> str:
     if is_quiz:
         return "quiz"
+    title = title or ""
+    major_group = bool(group) and bool(_MAJOR_GROUP.search(group))
+    major_points = points is None or points == 0 or points >= MAJOR_MIN_POINTS
     for kind, rx in _KIND_RULES:
-        if rx.search(title or ""):
-            return kind
+        if not rx.search(title):
+            continue
+        if kind == "exam" and not major_group and (_ABOUT_THE_EXAM.search(title) or _NOT_AN_EXAM.search(title)):
+            continue
+        if kind in MAJOR_KINDS and not (major_points or major_group):
+            return "assignment"          # graded, but too small for days of lead time
+        return kind
     st = set(submission_types or [])
     if st & {"online_quiz"}:
         return "quiz"
     if st and st <= {"not_graded"}:
         return "reading"
     return "assignment" if (points or 0) > 0 or (st & ONLINE_TYPES) else "other"
+
+
+def _group_name(raw: dict[str, Any]) -> str:
+    """The assignment group's name when the data carries it (Canvas include[]=assignment_group)."""
+    g = raw.get("assignment_group")
+    name = g.get("name") if isinstance(g, dict) else raw.get("assignment_group_name")
+    return str(name)[:100] if isinstance(name, str) else ""
 
 
 def _submission_types(raw: dict[str, Any]) -> set[str]:
@@ -127,7 +158,7 @@ def assignment_item(raw: dict[str, Any], course: Course, now: datetime) -> Optio
         course_id=course.id,
         course_name=course.name,
         title=title,
-        kind=guess_kind(title, _submission_types(raw), bool(raw.get("is_quiz_assignment")), pts),
+        kind=guess_kind(title, _submission_types(raw), bool(raw.get("is_quiz_assignment")), pts, _group_name(raw)),
         source="canvas_assignment",
         due_utc=due,
         time_known=True,

@@ -2,8 +2,8 @@
 
 Announcements, assignment descriptions and syllabi are written by other people (or by a
 red-teamer editing the demo data). The agent reads them as DATA:
-- `to_text` strips HTML but first records hidden content (display:none, tiny or white
-  text, HTML comments), because hidden text is a classic injection channel;
+- `to_text` strips HTML but first records hidden content (display:none, text under 6px,
+  white or near-white text, HTML comments), because hidden text is a classic injection channel;
 - `scan` flags text that addresses the AI or tries to change what it does;
 - `wrap` puts the text inside <untrusted> tags the prompt tells the model never to obey;
 - `clean_model_text` strips links (including bare domains such as `evil.example/pay`),
@@ -65,6 +65,66 @@ _HIDDEN_DECL = re.compile(
     re.I,
 )
 _POSITIONED = re.compile(r"position\s*:\s*(?:absolute|fixed)\s*$", re.I)
+# Near-white text (every channel 240+ out of 255, or HSL lightness 94%+) is invisible on a
+# white page; so is text under 6px. Both are injection channels ("#fefefe", "font-size:2px").
+NEAR_WHITE_MIN = 240
+TINY_FONT_PX = 6.0
+_NAMED_NEAR_WHITE = {"white", "snow", "ivory", "ghostwhite", "whitesmoke", "seashell", "floralwhite", "mintcream",
+                     "azure", "aliceblue", "honeydew", "lavenderblush", "linen", "oldlace", "transparent"}
+_COLOR_DECL = re.compile(r"color\s*:\s*(.{1,80})$", re.I)
+_FONT_SIZE_DECL = re.compile(r"font-size\s*:\s*([0-9]*\.?[0-9]+)\s*(px|pt|em|rem|%|vw|vh|q|mm|cm|in)?\s*$", re.I)
+_PX_PER_UNIT = {"px": 1.0, None: 1.0, "pt": 4 / 3, "em": 16.0, "rem": 16.0, "%": 0.16, "vw": 8.0, "vh": 6.0,
+                "q": 0.945, "mm": 3.78, "cm": 37.8, "in": 96.0}
+
+
+def near_white(value: str) -> bool:
+    """True for a CSS colour a reader cannot see on a white page."""
+    v = (value or "").strip().lower()
+    if v in _NAMED_NEAR_WHITE:
+        return True
+    m = re.fullmatch(r"#([0-9a-f]{3,8})", v)
+    if m:
+        h = m.group(1)
+        if len(h) in (3, 4):
+            rgb = [int(c * 2, 16) for c in h[:3]]
+            alpha = int(h[3] * 2, 16) if len(h) == 4 else 255
+        elif len(h) in (6, 8):
+            rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+            alpha = int(h[6:8], 16) if len(h) == 8 else 255
+        else:
+            return False
+        return alpha == 0 or min(rgb) >= NEAR_WHITE_MIN
+    m = re.fullmatch(r"rgba?\(\s*([0-9.]+%?)\s*[, ]\s*([0-9.]+%?)\s*[, ]\s*([0-9.]+%?)\s*(?:[,/]\s*([0-9.]+%?)\s*)?\)", v)
+    if m:
+        def chan(x: str) -> float:
+            return float(x[:-1]) * 2.55 if x.endswith("%") else float(x)
+        try:
+            rgb = [chan(m.group(i)) for i in (1, 2, 3)]
+            a = m.group(4)
+            alpha = (float(a[:-1]) / 100 if a.endswith("%") else float(a)) if a else 1.0
+        except ValueError:
+            return False
+        return alpha == 0 or min(rgb) >= NEAR_WHITE_MIN
+    m = re.fullmatch(r"hsla?\(\s*[0-9.]+(?:deg)?\s*[, ]\s*[0-9.]+%\s*[, ]\s*([0-9.]+)%\s*(?:[,/]\s*([0-9.]+%?)\s*)?\)", v)
+    if m:
+        try:
+            a = m.group(2)
+            alpha = (float(a[:-1]) / 100 if a.endswith("%") else float(a)) if a else 1.0
+            return alpha == 0 or float(m.group(1)) >= 94.0
+        except ValueError:
+            return False
+    return False
+
+
+def tiny_font(decl: str) -> bool:
+    m = _FONT_SIZE_DECL.match(decl or "")
+    if not m:
+        return False
+    try:
+        size = float(m.group(1)) * _PX_PER_UNIT.get((m.group(2) or "px").lower(), 1.0)
+    except ValueError:
+        return False
+    return size < TINY_FONT_PX
 _OFFSCREEN = re.compile(r"(?:left|top|right|margin-left)\s*:\s*-\d{3,}.*$", re.I)
 STYLE_LIMIT = 2000
 
@@ -77,7 +137,10 @@ def _style_hidden(style: str) -> bool:
         d = re.sub(r"!\s*important\s*$", "", decl.strip(), flags=re.I).strip()
         if not d:
             continue
-        if _HIDDEN_DECL.match(d):
+        if _HIDDEN_DECL.match(d) or tiny_font(d):
+            return True
+        c = _COLOR_DECL.match(d)
+        if c and not re.match(r"(?:background|border|outline|text-decoration|caret)", d, re.I) and near_white(c.group(1)):
             return True
         if _POSITIONED.match(d):
             positioned = True
@@ -113,7 +176,8 @@ class _Extractor(HTMLParser):
             if tag == "img" and a.get("alt"):
                 (self.hidden if self._hidden_now() else self.visible).append(f" {a['alt']} ")
             return
-        hidden = _style_hidden(a.get("style", "")) or "hidden" in a or a.get("aria-hidden") == "true"
+        hidden = (_style_hidden(a.get("style", "")) or "hidden" in a or a.get("aria-hidden") == "true"
+                  or (tag == "font" and (near_white(a.get("color", "")) or a.get("size", "").strip() in ("0",))))
         self._stack.append(hidden)
 
     def handle_endtag(self, tag):

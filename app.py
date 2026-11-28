@@ -381,7 +381,7 @@ def tab_week() -> None:
     st.markdown(f"#### {md(who) + ', here' if who else 'Here'} is what matters now")
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · demo data" if ss().source_mode == "demo" else " · live Canvas"))
 
-    c1, c2, _ = st.columns([1.3, 1.2, 3])
+    c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
     run_ai = c1.button("✨ AI plan", type="primary", disabled=cfg is None,
                        help=None if cfg else "Add an API key in the sidebar, or use the quick plan.")

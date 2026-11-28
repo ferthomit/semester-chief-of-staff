@@ -7,7 +7,7 @@ A student with 8 courses has deadlines in 8 places: Canvas assignments, syllabus
 One click: the agent reads every course (assignments, syllabi, announcements, calendar), finds the deadlines that exist only in a syllabus, ranks what to do now, and gives a reason and a first step for each priority. **The model reads the messy text; code owns dates, order and links.**
 
 - **Priorities:** *Do now* and *Not urgent*, ranked by a fixed scoring rule you can inspect (*Why this rank*).
-- **Calendar:** every deadline and class session for the next two weeks, as one `.ics` file for Outlook, Google or Apple Calendar.
+- **Calendar:** the next two weeks of deadlines and class sessions on screen, and every open deadline as one `.ics` file for Outlook, Google or Apple Calendar.
 - **Under the hood:** the trace of every model and tool call, the evals, and the demo data you can edit.
 
 This public app runs on a fictional student (8 courses with planted traps), so anyone can test it without credentials.
@@ -25,7 +25,7 @@ This public app runs on a fictional student (8 courses with planted traps), so a
 | `get_item_details` | the assignment description, to write a useful first step |
 | `submit_plan` | the model's summary and notes; the app renders dates, links and order from data |
 
-The model chooses which tools to call and writes the explanations (marked 🤖). It never decides the order, never writes a date, link or email address, and has no tool that sends anything.
+The model chooses which tools to call and writes the explanations (marked 🤖). It never sets the order, a due date, a link or an email address: those come from data. Its 🤖 notes can mention days, so trust the due date on each card. It has no tool that sends anything.
 
 ### What is guaranteed, and what is best effort
 
@@ -36,8 +36,8 @@ The model chooses which tools to call and writes the explanations (marked 🤖).
 
 - **Fictional data only** on this public app: nothing is stored, and no email is sent.
 - **The approval gate is real:** you read the exact preview, confirm, and Send works once per plan. Here the message goes to a demo outbox.
-- **Caps:** per run (14 model calls, 45 tool calls, $0.10, 150 s), per session, per visitor and per day on the app's shared key, which is fixed to gpt-5.4-mini. Data that someone already ran is replayed from the recorded model replies at $0, and the default student opens on a recorded run.
-- **Fallback:** if the model fails or hits a cap, you still get the full plan computed by code. **Quick plan** does that directly, free.
+- **Caps:** per run (14 model calls, 45 tool calls, the dollar cap shown in the sidebar, 150 s), per session, per visitor and per day on the app's shared key, which is fixed to gpt-5.4-mini. Data that someone already ran is replayed from the recorded model replies at $0, and the default student opens on a recorded run.
+- **Fallback:** if the model fails or hits a cap, you still get a plan computed by code from the Canvas data (without the syllabus-only deadlines, which need the model to read the syllabi). **Quick plan** does that directly, free.
 
 ### Built, then pulled from the public app
 

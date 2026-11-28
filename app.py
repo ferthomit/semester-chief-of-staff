@@ -10,6 +10,7 @@ Deploy:        Streamlit Community Cloud (see README).
 from __future__ import annotations
 
 import hmac
+import logging
 import json
 import os
 import re
@@ -379,13 +380,17 @@ def replay_run(key: str, rec: dict) -> bool:
     data, with the model's recorded replies. Free. False if it does not reproduce the run."""
     try:
         ws = new_workspace()
-        plan = replay.replay(rec, ws, RunLimits(max_cost_usd=RUN_CAP))
+        plan = replay.replay(rec, ws)          # costs $0: the per-run dollar cap does not apply
     except SourceError:
         plan = None
     if plan is None:
+        # Out of date (the code or the data changed): drop it, so a fresh run can be cached in its
+        # place, and say so in the server log (the stored run needs re-recording).
+        if replay.CACHE.is_stored(key):
+            logging.getLogger("semester_chief").warning(
+                "The stored AI run no longer replays: re-record it (python scripts/record_demo_run.py).")
+        replay.CACHE.forget(key)
         ss().replay_failed.add(key)
-        if not replay.CACHE.is_stored(key):
-            replay.CACHE.discard(key)
         return False
     try:
         if apply_checkins(ws):
@@ -764,11 +769,16 @@ def tab_priorities() -> None:
     cfg = llm_config()
     key = demo_cache_key()
     cached = cached_run(key)
-    no_ai = ("The AI plan isn't available on this server right now. Quick plan gives the same order, computed by code."
+    no_ai = ("The AI plan isn't available on this server right now. Quick plan ranks the Canvas data with the same "
+             "rule, by code; it doesn't read syllabi, so syllabus-only exams and milestones are missing."
              if PUBLIC_LEAN else "Add an API key in the sidebar, or use the quick plan.")
-    run_ai = c1.button("✨ AI plan", type="primary", disabled=cfg is None and cached is None,
+    # A fixed key: the button keeps its identity when its help text changes (cache state), so a
+    # click is never dropped.
+    run_ai = c1.button("✨ AI plan", key="ai_plan", type="primary", disabled=cfg is None and cached is None,
                        help=("Same data as a recorded run: replayed at $0." if cached else None if cfg else no_ai))
-    run_quick = c2.button("⚡ Quick plan (free)", help="Same ranking, computed by code only. No AI, no key needed.")
+    run_quick = c2.button("⚡ Quick plan (free)", key="quick_plan",
+                          help="The same scoring rule, by code only, on the Canvas data (it does not read syllabi). "
+                               "No AI, no key needed.")
 
     if run_quick and allow_free_compute():
         try:
@@ -844,6 +854,9 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
         # Reserve the per-run cap first: refused unless spend + runs in progress + this run fit.
         ok, msg = LEDGER.reserve_shared(run_id, RUN_CAP, SHARED_DAILY_CAP, SHARED_TOTAL_CAP)
         if not ok:
+            if PUBLIC_LEAN:   # no own-key field on the public app
+                msg = msg.replace("Use your own key or try tomorrow", "Use the Quick plan or try tomorrow") \
+                         .replace("Use your own key.", "Use the Quick plan.")
             st.error(msg)
             return
     try:
@@ -858,11 +871,14 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             if full.startswith("run:session:"):
                 st.error(f"You've run the agent {RUNS_PER_SESSION} times this hour. Use the quick plan, or try again later.")
             elif full.startswith("run:client:"):
-                st.error("You've used the shared key a lot this hour. Use your own key, the quick plan, or try again later.")
+                st.error("You've used the shared key a lot this hour. "
+                         + ("Use the Quick plan, or try again later." if PUBLIC_LEAN
+                            else "Use your own key, the quick plan, or try again later."))
             elif full.startswith("run:owner:"):
                 st.error("The owner key reached its hourly limit. Use the quick plan, or try again later.")
             else:
-                st.error("The shared key is busy (hourly limit). Use your own key or try later.")
+                st.error("The shared key is busy (hourly limit). "
+                         + ("Use the Quick plan or try later." if PUBLIC_LEAN else "Use your own key or try later."))
             return
         try:
             ws = new_workspace()
@@ -906,6 +922,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                                             snapshot_hash=replay.snapshot_sha(demo_snapshot()), now=ws.now,
                                             tzname=ws.tzname, cfg=cfg, label="visitor run")
                 replay.CACHE.put(key, rec)
+                ss().replay_failed.discard(key)     # the fresh recording is served from now on
             except Exception:
                 pass
         try:
@@ -1217,7 +1234,8 @@ def tab_calendar() -> None:
         export = [it for it in shown if not is_duplicate(it)] + own
         st.download_button("📅 All deadlines (.ics)", export_ics(export, tzname=ws.tzname),
                            file_name="deadlines.ics", mime="text/calendar",
-                           help="Every deadline, plus your own. Import into Outlook / Google / Apple Calendar.")
+                           help=("Every open deadline. " if PUBLIC_LEAN else "Every deadline, plus your own. ")
+                                + "Import into Outlook / Google / Apple Calendar.")
     except Exception:
         pass
 
@@ -1531,7 +1549,7 @@ def tab_demo() -> None:
                             row["submission"] = sub
                     apply_snapshot(new, ss().demo_now_override, "Saved. Make a new plan to see the effect.")
 
-    st.markdown("**Load a held-out eval case**")
+    st.markdown("**Load an eval case**")
     cases = sorted((ROOT / "evals" / "cases").glob("*.json"))
     e1, e2 = st.columns([3, 1])
     pick = e1.selectbox("Case", cases, format_func=lambda p: p.stem, label_visibility="collapsed")

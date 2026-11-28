@@ -344,3 +344,48 @@ def test_calendar_export_has_no_duplicate_syllabus_items_after_an_ai_plan(monkey
     for exported in calls:
         ids = [i.id for i in exported]
         assert len(ids) == len(set(ids)), [i for i in ids if ids.count(i) > 1]
+
+
+def test_replay_ignores_the_per_run_dollar_cap(monkeypatch):
+    monkeypatch.setenv("RUN_CAP_USD", "0")          # an operator stopping paid runs must not lose the $0 replay
+    no_model(monkeypatch)
+    at = new_app()
+    assert at.session_state["plan"] is not None and at.session_state["plan"].usage.get("replayed")
+
+
+def test_a_stale_stored_run_gives_way_to_a_fresh_cached_run(monkeypatch, tmp_path):
+    """The code changed and the stored run no longer replays: the first click pays once, and that
+    fresh run is then replayed (for this visitor and the next), never paid again."""
+    rec = json.loads((ROOT / "recordings" / "demo_default.json").read_text())
+    rec["plan_ids"] = list(reversed(rec["plan_ids"]))               # simulate drift
+    stale = tmp_path / "stale.json"
+    stale.write_text(json.dumps(rec))
+    monkeypatch.setenv("CHIEF_RECORDING", str(stale))
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    scripted(monkeypatch)
+    at = new_app()
+    assert at.session_state["plan"] is None                          # the stale run is not shown
+    button(at, "✨ AI plan").click().run()
+    assert not at.exception and len(Scripted.made) == 1
+    button(at, "✨ AI plan").click().run()
+    assert len(Scripted.made) == 1 and at.session_state["plan"].usage.get("replayed")
+    at2 = new_app()
+    button(at2, "✨ AI plan").click().run()
+    assert len(Scripted.made) == 1 and at2.session_state["plan"].usage.get("replayed")
+
+
+def test_plan_buttons_have_stable_keys(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    assert at.button(key="ai_plan").label.startswith("✨ AI plan")
+    assert at.button(key="quick_plan").label.startswith("⚡ Quick plan")
+
+
+def test_lean_errors_never_suggest_an_own_key(monkeypatch):
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHARED_DAILY_CAP_USD", "0.05")
+    scripted(monkeypatch)
+    at = add_announcement(new_app())
+    button(at, "✨ AI plan").click().run()
+    errs = " ".join(e.value for e in at.error)
+    assert errs and "own key" not in errs and "Quick plan" in errs

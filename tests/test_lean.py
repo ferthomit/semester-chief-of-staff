@@ -591,11 +591,11 @@ def test_one_secret_switches_connecting_off(monkeypatch):
     assert "Canvas access token" not in [str(t.label) for t in at.sidebar.text_input]
 
 
-def test_drive_setup_prompt_never_asks_for_a_token_in_chat(monkeypatch):
+def test_setup_prompt_never_asks_for_a_token_in_chat(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     code = " ".join(c.value for c in at.sidebar.code)
-    assert "chief.sync" in code and "never ask me to paste it in chat" in code and "MIT/Fall 2026" in code
+    assert "docs/YOUR_CLAUDE.md" in code and "Never ask me to paste my Canvas token" in code
 
 
 def test_how_it_works_page_follows_the_connector_switch():
@@ -639,3 +639,207 @@ def test_connect_without_a_model_still_shows_the_week(monkeypatch):
     plan = at.session_state["plan"]
     assert plan is not None and plan.mode == "scorer_only" and plan.week.urgent
     assert "syllabus-only deadlines are missing" in texts(at)
+
+
+def test_set_it_up_in_my_claude_button_hands_over_the_setup(monkeypatch):
+    import urllib.parse
+    import app
+    assert app.SETUP_LINK.startswith("claude://code/new?q=")
+    prompt = urllib.parse.unquote(app.SETUP_LINK.split("?q=", 1)[1])
+    assert prompt == app.SETUP_PROMPT and len(prompt) < 5000            # within the deep-link limits
+    assert "docs/YOUR_CLAUDE.md" in prompt and "Never ask me to paste my Canvas token" in prompt
+    guide = (app.ROOT / "docs" / "YOUR_CLAUDE.md").read_text()
+    assert "--save-token" in guide and "Never ask the student to paste a token" in guide
+    assert (app.ROOT / "docs" / "STUDENT_CLAUDE_TEMPLATE.md").exists()
+    assert (app.ROOT / "requirements-local.txt").read_text().count("keyring") == 1
+    no_model(monkeypatch)
+    at = new_app()
+    links = at.get("link_button")
+    assert len(links) == 2 and {lb.proto.url for lb in links} == {app.SETUP_LINK}   # sidebar + under the plan
+    assert "This site is the free trial" in texts(at)
+
+
+# ---------------------------------------------------------------------------
+# Nov 29 audit of the real-data flow (each test uses the exact failing input)
+# ---------------------------------------------------------------------------
+def _canvas_class(courses=None, fail_course=None):
+    import chief.sources.canvas_live as cl
+    from chief.sources.base import SourceError
+    from tests.test_redteam_app import fake_canvas_class
+    base = fake_canvas_class()
+
+    class C(base):
+        def courses(self):
+            return list(super().courses()) if courses is None else courses
+
+        def assignments(self, cid):
+            if fail_course is not None and cid == fail_course:
+                raise SourceError("Could not reach canvas.example.edu (ReadTimeout). Check the connection and try again.")
+            return super().assignments(cid)
+    return C
+
+
+def _to_my_canvas(at):
+    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    return at
+
+
+def test_connect_is_never_greyed_out_and_an_empty_click_says_why(monkeypatch):
+    import chief.sources.canvas_live as cl
+    monkeypatch.setattr(cl, "CanvasSource", lambda *a, **k: pytest.fail("connected without a token"))
+    no_model(monkeypatch)
+    at = _to_my_canvas(new_app())
+    assert not button(at, "Connect").disabled            # a pasted token counts on the first tap
+    button(at, "Connect").click().run()
+    assert "Paste your Canvas token first." in texts(at)
+
+
+def test_your_data_choice_follows_every_click(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    radio = lambda: next(r for r in at.sidebar.radio if r.label == "Your data")   # noqa: E731
+    for choice, mode in [("My Canvas", "canvas"), ("Demo student (fictional)", "demo"), ("My Canvas", "canvas")]:
+        radio().set_value(choice).run()
+        assert at.session_state["source_mode"] == mode, choice
+
+
+def test_connect_is_rate_limited(monkeypatch):
+    import chief.sources.canvas_live as cl
+    from chief.sources.base import SourceError
+    tries = []
+
+    def refused(*a, **k):
+        tries.append(1)
+        raise SourceError("Canvas rejected the token (expired, revoked, or for a different school?).")
+
+    monkeypatch.setenv("CONNECTS_PER_SESSION_PER_HOUR", "2")
+    monkeypatch.setattr(cl, "CanvasSource", refused)
+    no_model(monkeypatch)
+    at = _to_my_canvas(new_app())
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("guess").run()
+    for _ in range(3):
+        button(at, "Connect").click().run()
+    assert len(tries) == 2 and "Too many connection attempts" in texts(at)
+
+
+def test_zero_courses_warns_instead_of_an_all_clear(monkeypatch):
+    import chief.sources.canvas_live as cl
+    monkeypatch.setattr(cl, "CanvasSource", _canvas_class(courses=[]))
+    no_model(monkeypatch)
+    at = _to_my_canvas(new_app())
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    button(at, "Connect").click().run()
+    assert "Canvas lists no active courses where you are a student" in texts(at)
+    assert at.session_state["plan"] is None                    # no "Nothing is due" plan built
+
+
+def test_one_failing_course_still_gives_the_week_and_says_so(monkeypatch):
+    import chief.sources.canvas_live as cl
+    monkeypatch.setattr(cl, "CanvasSource", _canvas_class(fail_course=101))
+    no_model(monkeypatch)
+    at = _to_my_canvas(new_app())
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    button(at, "Connect").click().run()
+    plan = at.session_state["plan"]
+    assert plan is not None and plan.week.urgent and plan.week.incomplete
+    assert any("could not be loaded" in w for w in plan.warnings)
+
+
+def test_auto_ai_runs_after_every_tab_is_drawn(monkeypatch):
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    scripted(monkeypatch)
+    at = _connect(monkeypatch)
+    assert at.session_state["plan"].mode == "agent"
+    assert not any("Connect your Canvas in the sidebar first" in i.value for i in at.info)   # Calendar tab drawn
+    assert "auto_ai_pending" not in at.session_state
+
+
+def test_calendar_off_means_not_sent_and_fetched_once(monkeypatch):
+    import chief.sources.ics as ics
+    calls = []
+
+    def counted(url, **kw):
+        calls.append(url)
+        from tests.test_redteam_app import fake_ics
+        return fake_ics(url)
+
+    monkeypatch.setattr(ics, "fetch_ics", counted)
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    scripted(monkeypatch)
+    import chief.sources.canvas_live as cl
+    from tests.test_redteam_app import fake_canvas_class
+    monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
+    at = _to_my_canvas(new_app())
+    next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value("https://cal.example.com/x.ics")
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    button(at, "Connect").click().run()
+    assert len(calls) == 1                                       # quick plan, AI plan, Calendar tab: one fetch
+    assert at.session_state["plan_ws"].ics_events
+    at.sidebar.toggle(key="show_calendar").set_value(False).run()
+    button(at, "⚡ Quick plan").click().run()
+    assert at.session_state["plan_ws"].ics_events == []          # off: neither shown nor sent
+
+
+def test_a_failing_calendar_link_says_so_and_can_be_added_after_connect(monkeypatch):
+    import chief.sources.ics as ics
+    from chief.sources.ics import IcsError
+
+    def broken(url, **kw):
+        raise IcsError("The calendar link answered with an error (HTTP 404).")
+
+    monkeypatch.setattr(ics, "fetch_ics", broken)
+    no_model(monkeypatch)
+    at = _connect(monkeypatch)                                   # connected without a link
+    assert has_button(at, "Add calendar")
+    next(t for t in at.sidebar.text_input if t.key == "ics_url_add").set_value("https://cal.example.com/x.ics").run()
+    button(at, "Add calendar").click().run()
+    button(at, "⚡ Quick plan").click().run()
+    assert "Calendar link could not be read" in texts(at)
+
+
+def test_share_link_opens_on_my_canvas(monkeypatch):
+    no_model(monkeypatch)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["canvas"] = ""
+    at.run()
+    assert at.session_state["source_mode"] == "canvas"
+    assert "Canvas access token" in [str(t.label) for t in at.sidebar.text_input]
+
+
+def test_a_calendar_added_after_connect_reaches_the_summary_without_a_new_run(monkeypatch):
+    import chief.sources.ics as ics
+    from tests.test_redteam_app import fake_ics
+    monkeypatch.setattr(ics, "fetch_ics", lambda url, **kw: fake_ics(url).replace("PERSONAL dentist", "Bridgewater interview"))
+    no_model(monkeypatch)
+    at = _connect(monkeypatch)
+    first = at.session_state["plan"]
+    assert not first.week.calendar
+    next(t for t in at.sidebar.text_input if t.key == "ics_url_add").set_value("https://cal.example.com/x.ics").run()
+    button(at, "Add calendar").click().run()
+    plan = at.session_state["plan"]
+    assert any("Bridgewater interview" in c for c in plan.week.calendar) and plan.mode == first.mode
+    at.sidebar.toggle(key="show_calendar").set_value(False).run()
+    assert not at.session_state["plan"].week.calendar
+    at.sidebar.toggle(key="show_calendar").set_value(True).run()
+    assert any("Bridgewater interview" in c for c in at.session_state["plan"].week.calendar)
+
+
+def test_a_finished_ai_run_survives_a_click(monkeypatch):
+    import copy as _copy
+    no_model(monkeypatch)
+    at = _connect(monkeypatch)
+    done = _copy.copy(at.session_state["plan"])
+    done.mode = "agent"
+    at.session_state["agent_box"] = {"done": (done, at.session_state["plan_ws"])}
+    at.run()
+    assert at.session_state["plan"].mode == "agent"
+
+
+def test_calendar_tab_says_when_a_course_did_not_load(monkeypatch):
+    import chief.sources.canvas_live as cl
+    monkeypatch.setattr(cl, "CanvasSource", _canvas_class(fail_course=101))
+    no_model(monkeypatch)
+    at = _to_my_canvas(new_app())
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    button(at, "Connect").click().run()
+    assert "Press Refresh to try again." in texts(at)

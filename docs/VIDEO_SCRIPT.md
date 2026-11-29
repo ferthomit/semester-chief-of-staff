@@ -121,6 +121,8 @@ Model text is marked 🤖: the note at the top of an opened line, the Warnings a
   - **Check the agent row before recording.** The caption under its table names the run. `Results from 2026-11-29 07:17 UTC` (25/25): say the voiceover as written. `Results from 2026-11-28 22:37 UTC` (24/25): say "Now it passes eighteen of nineteen held-out cases." instead, and 18 of 19 in answer 2. Any other run: use its numbers (held-out = first row + blind row, never the regression row), never more than the tab shows.
   - 19 of 19 = 11/11 + 8/8; 18 of 19 = 11/11 + 7/8. The plain model's 11 = 10/11 + 1/8 (last run; its 3 runs scored 10-11 of 19), so never say more than eleven. Never call 24/25 or 25/25 "held-out": cases 08, 13-15 and 24-25 are regression cases. Say "Claude subagent": the blind cases are independent of our code, not of our model family. "About an hour a week" is our estimate, so keep the "about". The Evals tab says the subagent "never read the code (chief/)": say "read", not "saw". Do not press *Run the free (code-only) evals now* on camera.
 
+**New on Nov 29 (evening): "try it here, keep it in your own Claude".** The page now ends with a **🤖 Set it up in my Claude** button (sidebar, and under the plan), and a line under the date points to *My Canvas*. If the closing shot has room (check the timing), end the voiceover with: "Try it free here; when it helps, one click keeps it in your own Claude." Otherwise put that line in the written submission. Never record real course data.
+
 ## After recording
 
 - Watch it once with the sound off. Can you read every value named above (dates, *Ignored*, the *check date* tag, the recipient, *not sent*, the eval numbers)? If not, raise the zoom and record again.

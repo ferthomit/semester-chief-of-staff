@@ -16,7 +16,9 @@ import os
 import re
 import secrets as pysecrets
 import sys
+import threading
 import types
+import urllib.parse
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -70,7 +72,6 @@ from chief.sources.base import DemoSource, SourceError  # noqa: E402
 from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
 from chief.tools import Workspace  # noqa: E402
 
-st.set_page_config(page_title="Semester chief of staff", page_icon="🗓️", layout="wide")
 
 # Static styles only (no data is ever put in here): a readable line length, calmer spacing,
 # and a visible focus ring for keyboard users.
@@ -97,6 +98,18 @@ PUBLIC_LEAN = os.environ.get("PUBLIC_LEAN", "1").strip().lower() not in {"0", "f
 # One secret switches them off again: PUBLIC_CONNECT = "0".
 PUBLIC_CONNECT = os.environ.get("PUBLIC_CONNECT", "1").strip().lower() not in {"0", "false", "no", "off"}
 
+
+def _open_on_canvas() -> bool:
+    """?canvas in the link: open on My Canvas with the sidebar open (a link to share)."""
+    try:
+        return PUBLIC_CONNECT and "canvas" in st.query_params
+    except Exception:
+        return False
+
+
+st.set_page_config(page_title="Semester chief of staff", page_icon="🗓️", layout="wide",
+                   initial_sidebar_state="expanded" if _open_on_canvas() else "auto")
+
 LEDGER = Ledger()
 DEFAULT_MODELS = {"parley": "gpt-5.4-mini", "anthropic": "claude-opus-5-5", "openai": "gpt-5.4-mini"}
 PROVIDER_LABEL = {"parley": "MIT Parley (class credit)", "anthropic": "Anthropic (Claude)", "openai": "OpenAI"}
@@ -108,7 +121,13 @@ SHARED_DAILY_CAP = env_float("SHARED_DAILY_CAP_USD", 5.00)
 SHARED_TOTAL_CAP = env_float("SHARED_TOTAL_CAP_USD", 10.00)
 RUN_CAP = env_float("RUN_CAP_USD", 0.10)
 RUNS_PER_SESSION = env_int("RUNS_PER_SESSION_PER_HOUR", 6)
-SHARED_RUNS_PER_CLIENT = env_int("SHARED_RUNS_PER_CLIENT_PER_HOUR", 12)   # survives page reloads
+SHARED_RUNS_PER_CLIENT = env_int("SHARED_RUNS_PER_CLIENT_PER_HOUR", 30)   # survives page reloads; a class
+# on one wifi shares one address, so this is generous: the global limit and dollar caps are the backstop.
+CONNECTS_PER_SESSION = env_int("CONNECTS_PER_SESSION_PER_HOUR", 10)
+CONNECTS_PER_CLIENT = env_int("CONNECTS_PER_CLIENT_PER_HOUR", 400)   # a whole room shares one address
+ICS_CACHE_S = 600                # a calendar link is fetched at most every 10 minutes per session
+AUTO_AI_TRIES = 2                # the AI run after Connect is restarted at most once if a click stopped it
+_RUN = threading.local()         # per script run (each session's run has its own thread)
 SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 40)
 # Free but CPU-bound actions (quick plan, deadlines recompute, check-ins, demo data, free evals).
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
@@ -225,7 +244,7 @@ def ss():
 def init_state() -> None:
     s = ss()
     s.setdefault("sid", pysecrets.token_hex(8))
-    s.setdefault("source_mode", "demo")
+    s.setdefault("source_mode", "canvas" if _open_on_canvas() else "demo")
     s.setdefault("demo_anchor", DEFAULT_ANCHOR)   # fixed pretend day (the recorded AI run is for it)
     s.setdefault("demo_now_override", None)   # set when an eval case is loaded
     s.setdefault("demo_seed", DEFAULT_SEED)
@@ -260,6 +279,9 @@ def reset_student_state(own_too: bool = False) -> None:
     ss().deadlines_cache = None
     ss().done_ids = {}
     ss().checkin_choices = []
+    ss().pop("auto_plan", None)
+    ss().pop("auto_ai_pending", None)
+    ss().pop("auto_ai_tries", None)
     if own_too:
         ss().own_deadlines = []
 
@@ -342,19 +364,37 @@ def current_now(tzname: str) -> datetime:
 
 def ics_events(src, now: datetime, tzname: str):
     from chief.sources.ics import IcsError, fetch_ics, parse_ics
-    text = None
     try:
         if ss().source_mode == "demo":
             text = src.personal_ics()
-        elif ss().get("ics_link"):
-            text = fetch_ics(ss().ics_link)
-        if text:
-            return parse_ics(text, now - timedelta(hours=12), now + timedelta(days=21), default_tz=tzname), None
+            if text:
+                return parse_ics(text, now - timedelta(hours=12), now + timedelta(days=21), default_tz=tzname), None
+            return [], None
+        link = str(ss().get("ics_link") or "")
+        if not link:
+            ss().ics_error = ""
+            return [], None
+        cached = ss().get("ics_cache")
+        if cached and cached[0] == link and (utcnow() - cached[1]).total_seconds() < ICS_CACHE_S:
+            text, err = cached[2], cached[3]
+        else:
+            try:
+                text, err = fetch_ics(link), None
+            except IcsError as e:
+                text, err = None, str(e)
+            except Exception as e:  # never break the page on a bad calendar
+                text, err = None, f"Calendar could not be read ({type(e).__name__})."
+            ss().ics_cache = (link, utcnow(), text, err)
+        ss().ics_error = err or ""
+        if err or not text:
+            return [], err
+        return parse_ics(text, now - timedelta(hours=12), now + timedelta(days=21), default_tz=tzname), None
     except IcsError as e:
+        ss().ics_error = str(e)
         return [], str(e)
-    except Exception as e:  # never break the page on a bad calendar
-        return [], f"Calendar could not be read ({type(e).__name__})."
-    return [], None
+    except Exception as e:
+        ss().ics_error = f"Calendar could not be read ({type(e).__name__})."
+        return [], ss().ics_error
 
 
 def tz_warning(src, tzname: str) -> str | None:
@@ -375,7 +415,8 @@ def workspace_for(src) -> Workspace:
         if w:
             ws.warnings.append(w)
         return ws
-    evs, err = ics_events(src, now, tzname)
+    # Switched off: the calendar is neither shown nor sent to the model.
+    evs, err = ics_events(src, now, tzname) if ss().get("show_calendar", True) else ([], None)
     ws = Workspace(source=src, now=now, tzname=tzname, ics_events=evs)
     if err:
         ws.warnings.append(f"Calendar link: {err}")
@@ -511,6 +552,21 @@ def rebuilt(ws: Workspace, plan: Plan) -> Plan:
     new = build_plan(ws, plan.mode, plan.usage)
     new.trace, new.warnings, new.flags = plan.trace, plan.warnings, plan.flags
     return new
+
+
+def calendar_changed() -> None:
+    """The calendar link was added or the toggle flipped: rebuild the summary from the same
+    plan (no new AI run), and let the Calendar tab read it again."""
+    ss().deadlines_cache = None
+    plan, ws = ss().get("plan"), ss().get("plan_ws")
+    if plan is None or ws is None or ss().source_mode != "canvas":
+        return
+    try:
+        ws.ics_events = ics_events(ws.source, ws.now, ws.tzname)[0] if ss().get("show_calendar", True) else []
+        ws.load_calendar(days_ahead=21)
+        ss().plan = rebuilt(ws, plan)
+    except SourceError:
+        pass
 
 
 def refresh_plan() -> None:
@@ -656,7 +712,7 @@ def sidebar_lean() -> None:
                "The model reads the messy text; code owns dates, order and links.")
     if PUBLIC_CONNECT:
         mode = st.radio("Your data", ["Demo student (fictional)", "My Canvas"],
-                        index=0 if ss().source_mode == "demo" else 1, horizontal=True)
+                        index=0 if ss().source_mode == "demo" else 1, horizontal=True, key="data_choice")
         new_mode = "demo" if mode.startswith("Demo") else "canvas"
         if new_mode != ss().source_mode:
             ss().source_mode = new_mode
@@ -667,7 +723,7 @@ def sidebar_lean() -> None:
         demo_controls()
     else:
         canvas_panel()
-    st.toggle("Show my calendar events", key="show_calendar", value=True,
+    st.toggle("Show my calendar events", key="show_calendar", value=True, on_change=calendar_changed,
               help="Your own calendar (the demo student's, or your Outlook / Google link): interviews and "
                    "other events in the summary and on the Calendar tab.")
     st.divider()
@@ -685,26 +741,45 @@ def sidebar_lean() -> None:
     if owner_link() or is_owner():
         owner_panel_lean()
     st.divider()
-    with st.expander("📁 Your Canvas files in Google Drive, kept up to date"):
-        st.caption("Done by your own Claude on your own computer, not by this site (it never holds your Google "
-                   "or Canvas access). Paste this into Claude Code:")
-        st.code(DRIVE_PROMPT, language="text")
+    keep_it_sidebar()
     st.caption(f"Open source · [code and docs]({REPO_URL}) · tokens stay in your session · nothing is stored")
 
 
-DRIVE_PROMPT = """Set up a daily copy of my Canvas course files into Google Drive, on this computer.
-1. Find my Google Drive for desktop folder (ask me if you can't). Create MIT/Fall 2026 inside it
-   unless I name another folder.
-2. Clone https://github.com/ferthomit/semester-chief-of-staff, make a Python venv, install
-   requirements.txt.
-3. Ask me to create a Canvas token (canvas.mit.edu > Account > Settings > New access token,
-   short expiry) and store it in this computer's credential store (macOS Keychain or Windows
-   Credential Manager). I type it in the terminal myself; never ask me to paste it in chat.
-4. Run: python -m chief.sync --out "<Drive>/MIT/Fall 2026" with CANVAS_URL=https://canvas.mit.edu
-   and CANVAS_TOKEN read from the credential store. It makes one folder per course, the files
-   filed as in Canvas, and DEADLINES.md. It only adds files; it never deletes.
-5. Schedule it once a day (launchd on macOS, Task Scheduler on Windows) and show me how to stop it.
-6. Tell me the token's expiry date and remind me to renew it."""
+SETUP_PROMPT = """Set up Semester chief of staff for me on this computer: my Canvas courses kept in a \
+Google Drive folder by course (files, syllabi, assignment instructions, announcements, every deadline), \
+updated in the background every 2 hours, and a short weekly plan if I want one.
+1. Clone https://github.com/ferthomit/semester-chief-of-staff into my home folder (not inside Google \
+Drive), or git pull if it is already there.
+2. Read docs/YOUR_CLAUDE.md in it and follow it step by step. Ask me only for what you can't find yourself.
+Never ask me to paste my Canvas token or any password into this chat: I will type the token into a \
+terminal when the guide says so."""
+# Opens Claude Code in the Claude desktop app with the prompt typed in; nothing runs until the
+# student reads it and presses Enter (support.claude.com: "Open Claude Desktop with a link").
+SETUP_LINK = "claude://code/new?q=" + urllib.parse.quote(SETUP_PROMPT, safe="")
+SETUP_LABEL = "🤖 Set it up in my Claude"
+
+
+def keep_it_sidebar() -> None:
+    """The way out of this site: hand the setup to the student's own Claude."""
+    st.markdown("**Keep it: run it in your own Claude**")
+    st.caption("This site is the free trial: one paste, nothing to install, none of your own AI credits used. "
+               "When it helps, one click hands the setup to your own Claude: your courses then stay organized "
+               "in Google Drive in the background, your token stays on your computer, and you can ask Claude "
+               "anything about your courses.")
+    st.link_button(SETUP_LABEL, SETUP_LINK, type="primary")
+    with st.expander("No Claude desktop app? Copy the setup prompt"):
+        st.caption("Paste it into Claude Code (in the Claude desktop app or a terminal). "
+                   "Get the app at [claude.com/download](https://claude.com/download).")
+        st.code(SETUP_PROMPT, language="text")
+
+
+def keep_it_footer() -> None:
+    """Under the plan: the same hand-off, for visitors who never open the sidebar (phones)."""
+    st.divider()
+    a, b = st.columns([3, 2], vertical_alignment="center")
+    a.caption("Useful? Keep it: one click sets it up in your own Claude, running in the background on your "
+              "computer (opens the Claude desktop app; the sidebar has the prompt to copy). This site is the free trial.")
+    b.link_button(SETUP_LABEL, SETUP_LINK)
 
 
 def owner_panel_lean() -> None:
@@ -735,7 +810,8 @@ def sidebar() -> None:
 
         st.markdown("**1 · Your data**")
         mode = st.radio("Data source", ["Demo student (fictional)", "My Canvas"],
-                        index=0 if ss().source_mode == "demo" else 1, label_visibility="collapsed")
+                        index=0 if ss().source_mode == "demo" else 1, label_visibility="collapsed",
+                        key="data_choice_full")
         new_mode = "demo" if mode.startswith("Demo") else "canvas"
         if new_mode != ss().source_mode:
             ss().source_mode = new_mode
@@ -831,61 +907,111 @@ def owner_panel() -> None:
                 st.error(md(msg))
 
 
+ICS_HELP = ("Outlook on the web: Settings → Calendar → Shared calendars → Publish a calendar → copy the ICS "
+            "link (not the HTML one). Google: Settings → your calendar → Secret address in iCal format. Kept in "
+            "this session's memory only.")
+
+
+def _course_label(c: dict) -> str:
+    from chief import guard
+    return guard.plain(str(c.get("name") or c.get("course_code") or ""), 40)
+
+
+def connect_canvas(url: str, token: str) -> None:
+    """Connect: one click after pasting (no Enter needed), rate-limited, then the plan builds itself."""
+    if not str(token or "").strip():
+        st.warning("Paste your Canvas token first.")
+        return
+    full = LEDGER.hit_all([(f"connect:session:{ss().sid}", CONNECTS_PER_SESSION, 3600),
+                           (f"connect:client:{client_id()}", CONNECTS_PER_CLIENT, 3600)])
+    if full is not None:
+        st.warning("Too many connection attempts this hour. Wait a few minutes, then try again.")
+        return
+    from chief.sources.canvas_live import CanvasSource
+    try:
+        with st.spinner("Connecting to Canvas…"):
+            src = CanvasSource(url, token)
+            prof = src.profile()
+            courses = src.courses()
+    except SourceError as e:
+        st.error(md(e))
+        return
+    except Exception as e:
+        st.error(f"Could not connect ({type(e).__name__}).")
+        return
+    ss().canvas, ss().canvas_profile = src, prof
+    ss().canvas_courses = [_course_label(c) for c in courses]
+    # The Calendar link widget is not drawn once connected, so Streamlit drops its key:
+    # keep the link under a key no widget owns.
+    ss().ics_link = str(ss().get("ics_url") or "").strip()
+    ss().ics_cache, ss().ics_error = None, ""
+    reset_student_state(own_too=True)
+    if courses:
+        ss().auto_plan = True       # the Priorities tab builds the plan by itself: no extra click
+    st.rerun()
+
+
 def canvas_panel() -> None:
     allowed = os.environ.get("CANVAS_ALLOWED_HOSTS", "canvas.mit.edu")
     if ss().canvas is None:
         url = st.text_input("Canvas URL", value=f"https://{allowed.split(',')[0].strip().lstrip('*.')}")
         token = st.text_input("Canvas access token", type="password",
-                              help="The app only makes read (GET) calls, but a Canvas token carries your full "
-                                   "permissions: give it a short expiry and delete it after. Kept in this "
-                                   "session's memory only; never stored or logged.")
+                              help="Kept in this session's memory only; never stored or logged. The app only makes "
+                                   "read (GET) calls, but a token carries your full Canvas permissions: keep it in a "
+                                   "password manager, and delete it in Canvas when you stop using it.")
+        settings = https_or_none(str(url or "").strip().rstrip("/") + "/profile/settings")
         with st.expander("How do I get a token? (1 minute)"):
-            st.markdown("1. In Canvas: **Account → Settings**.\n"
-                        "2. Under *Approved integrations*: **+ New access token**.\n"
-                        "3. Purpose: `chief of staff`; set an expiry date (e.g. one week).\n"
-                        "4. Copy the token here. Delete it in Canvas whenever you like.")
-        st.caption("Quick plan runs on this server only. AI plan sends your course text (assignments, "
-                   "syllabi, announcements; never the token) to the model. This site keeps nothing after "
-                   "you close the tab.")
-        st.text_input("Calendar link (optional .ics)", type="password", key="ics_url",
-                      help="Outlook: Settings → Calendar → Shared calendars → Publish → ICS link. "
-                           "Google: Settings → your calendar → Secret address in iCal format.")
-        if st.button("Connect", type="primary", disabled=not token):
-            from chief.sources.canvas_live import CanvasSource
-            try:
-                src = CanvasSource(url, token)
-                prof = src.profile()
-                n = len(src.courses())
-            except SourceError as e:
-                st.error(md(e))
-                return
-            except Exception as e:
-                st.error(f"Could not connect ({type(e).__name__}).")
-                return
-            ss().canvas, ss().canvas_profile = src, prof
-            # The Calendar link widget is not drawn once connected, so Streamlit drops its key:
-            # keep the link under a key no widget owns.
-            ss().ics_link = str(ss().get("ics_url") or "").strip()
-            reset_student_state(own_too=True)
-            ss().auto_plan = True       # the Priorities tab builds the plan by itself: no extra click
-            st.success(f"Connected: {n} courses.")
-            st.rerun()
+            st.markdown(f"1. Open {md_link('your Canvas settings', settings) if settings else 'Canvas → Account → Settings'} "
+                        "in a browser (the Canvas phone app can't make tokens). *Approved integrations* is near "
+                        "the bottom.\n"
+                        "2. **+ New access token**. Purpose: `chief of staff`. Expires: the end of the term.\n"
+                        "3. **Generate token**, copy it, paste it above, and press **Connect**.\n"
+                        "4. Save it in your password manager: Canvas shows it only once, and this site forgets it "
+                        "when you close the tab. Or keep it in your own Claude (bottom of this sidebar): then you "
+                        "never paste it again.")
+        st.caption("Connect builds your plan with the AI: it sends your course text (assignments, syllabi, "
+                   "announcements) and, if you add a calendar link, your event titles to the model; never the "
+                   "token. This site keeps nothing after you close the tab.")
+        st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
+        if st.button("Connect", type="primary"):      # never disabled: a pasted value counts on the click
+            connect_canvas(url, token)
     else:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
         st.success(f"Connected as {md(first)}.")
+        names = list(ss().get("canvas_courses") or [])
+        if names:
+            st.caption(f"{len(names)} courses: {md(', '.join(names[:8]))}" + (" …" if len(names) > 8 else ""))
+        else:
+            st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
         hidden = list(getattr(ss().canvas, "hidden_courses", None) or [])
         if hidden:
             st.caption(f"Not shown (Canvas lists them outside any term): {md('; '.join(hidden[:4]))}"
                        + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "") + ".")
         if ss().get("ics_link"):
-            st.caption("Calendar link: connected (kept in this session's memory only).")
+            err = ss().get("ics_error")
+            if err:
+                st.warning(f"Calendar link could not be read: {md(err)}")
+            else:
+                st.caption("Calendar link: connected (kept in this session's memory only).")
+        else:
+            with st.expander("Add your calendar (optional)"):
+                st.text_input("Calendar link (optional .ics)", type="password", key="ics_url_add", help=ICS_HELP)
+                if st.button("Add calendar"):
+                    link = str(ss().get("ics_url_add") or "").strip()
+                    if link:
+                        ss().ics_link, ss().ics_cache, ss().ics_error = link, None, ""
+                        calendar_changed()
+                        st.rerun()
+                    st.warning("Paste the calendar link first.")
         if st.button("Disconnect (forget token)"):
             ss().canvas = None
             ss().canvas_profile = None
+            ss().canvas_courses = []
             reset_student_state(own_too=True)
             ss().ics_url = ""
             ss().ics_link = ""
+            ss().ics_cache, ss().ics_error = None, ""
             st.rerun()
 
 
@@ -896,14 +1022,14 @@ BUCKET_COLOR = {"overdue": "red", "today": "orange", "this_week": "blue", "start
 
 
 def make_quick_plan() -> None:
-    with st.spinner("Reading your courses from Canvas (about 20 seconds the first time)…"
+    with st.spinner("Reading your courses from Canvas…"
                     if ss().source_mode == "canvas" else "Ranking…"):
         _make_quick_plan()
 
 
 def _make_quick_plan() -> None:
     ws = new_workspace()
-    ws.load_everything()
+    ws.load_everything(syllabi=False)     # the Quick plan never reads syllabi: don't wait for them
     apply_checkins(ws)
     ws.rank()
     ss().plan = build_plan(ws, "scorer_only")
@@ -914,12 +1040,7 @@ def tab_priorities() -> None:
     if not canvas_ready():
         return
     src = current_source()
-    try:
-        prof = src.profile()
-    except SourceError as e:
-        st.error(md(e))
-        return
-    prof = prof if isinstance(prof, dict) else {}
+    prof = safe_profile(src) or (ss().get("canvas_profile") if ss().source_mode == "canvas" else None) or {}
     tzname = current_tz(src)
     now = current_now(tzname)
     who = (str(prof.get("name") or "").split() or [""])[0]
@@ -927,7 +1048,7 @@ def tab_priorities() -> None:
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
     if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
         # On a phone the sidebar starts closed: say where your own courses are.
-        st.caption("**See your own courses:** open the sidebar (**›** at the top left) → *Your data* → **My Canvas**, "
+        st.caption("**See your own courses:** open the sidebar (**»** at the top left) → *Your data* → **My Canvas**, "
                    "paste a Canvas token, Connect. Your week appears by itself.")
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
@@ -945,29 +1066,46 @@ def tab_priorities() -> None:
                           help="The same scoring rule, by code only, on the Canvas data (it does not read syllabi). "
                                "No AI, no key needed.")
 
-    # Right after Connect: the week from Canvas at once (code only), then the AI plan reads the
-    # syllabi and replaces it. Its progress shows here, above the quick plan.
-    auto = ss().source_mode == "canvas" and bool(ss().pop("auto_plan", False)) and not (run_ai or run_quick)
+    # Right after Connect: the week from Canvas at once (code only); then the AI plan reads the
+    # syllabi and replaces it. The AI run starts at the end of main(), after every tab is drawn
+    # (so the Calendar tab works meanwhile); its progress shows here, above the quick plan.
+    live = ss().source_mode == "canvas"
+    done = (ss().get("agent_box") or {}).pop("done", None)
+    if done is not None:                                    # an AI run finished, then a click stopped the page
+        ss().plan, ss().plan_ws = done
+        ss().pop("auto_ai_pending", None)
+    if run_ai or run_quick:
+        ss().pop("auto_ai_pending", None)                  # the student took over
+    auto = live and bool(ss().pop("auto_plan", False)) and not (run_ai or run_quick)
+    resume = (live and bool(ss().get("auto_ai_pending")) and not (run_ai or run_quick)
+              and ss().plan is not None and ss().plan.mode == "scorer_only")   # a click stopped it: go on
     progress = st.container()
-    if (run_quick or auto) and allow_free_compute():
+    if run_quick and allow_free_compute():
+        forget = getattr(src, "forget_live", None)
+        if callable(forget):
+            forget()                                       # a click means "read Canvas again"
+            ss().deadlines_cache = None
         try:
             make_quick_plan()
         except SourceError as e:
             st.error(md(e))
-    if auto and ss().plan is not None:
-        quick = ss().plan
+    elif auto and allow_free_compute():
+        try:
+            make_quick_plan()
+        except SourceError as e:
+            st.error(md(e))
+    if (auto and ss().plan is not None) or resume:
         if cfg is None:
+            ss().pop("auto_ai_pending", None)
             st.caption("The AI step isn't available right now, so syllabus-only deadlines are missing from this plan.")
-        else:
+        elif int(ss().get("auto_ai_tries") or 0) < AUTO_AI_TRIES:
             with progress:
                 st.caption("Here is your week from Canvas. The AI plan is now reading your syllabi and "
                            "announcements for deadlines Canvas doesn't list (about a minute).")
-            show_plan(quick)
-            with progress:
-                do_agent_run(cfg)
-            if ss().plan is not quick:
-                st.rerun()      # show the AI plan in place of the quick one
-            return
+            ss().auto_ai_pending = True
+            _RUN.auto_slot = progress
+        else:
+            ss().pop("auto_ai_pending", None)
     if run_ai:
         if cached is not None and key and allow_free_compute():
             if not replay_run(key, cached):
@@ -984,12 +1122,16 @@ def tab_priorities() -> None:
         checkin_box()
 
     plan: Plan | None = ss().plan
+    if live and ss().canvas is not None and not ss().get("canvas_courses", ["?"]):
+        st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
     if plan is None:
         st.info("Press **AI plan** to let the agent read every course (assignments, syllabi, announcements, "
                 "calendar) and rank what to do. **Quick plan** ranks the Canvas data by code only, free (it does not "
                 "read syllabi).")
         return
     show_plan(plan)
+    if PUBLIC_LEAN:
+        keep_it_footer()
 
 
 def checkin_box() -> None:
@@ -1056,7 +1198,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             if full.startswith("run:session:"):
                 st.error(f"You've run the agent {RUNS_PER_SESSION} times this hour. Use the quick plan, or try again later.")
             elif full.startswith("run:client:"):
-                st.error("You've used the shared key a lot this hour. "
+                st.error("Many AI plans came from your network this hour. "
                          + ("Use the Quick plan, or try again later." if PUBLIC_LEAN
                             else "Use your own key, the quick plan, or try again later."))
             elif full.startswith("run:owner:"):
@@ -1079,6 +1221,8 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                 return "the app's shared budget ran out during this run"
             return None
 
+        box = ss().setdefault("agent_box", {})
+        box.clear()
         with st.status("The agent is reading your courses…", expanded=True) as status:
             def on_event(ev: dict) -> None:
                 # Book spend FIRST, before any st.* call: a click or a closed tab makes the next
@@ -1098,6 +1242,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             limits = RunLimits(max_cost_usd=RUN_CAP)
             recorder = replay.RecordingProvider(cfg)
             plan = run_agent(ws, cfg, limits, on_event=on_event, budget_check=budget_check, provider=recorder)
+            box["done"] = (plan, ws)       # a plain dict: no Streamlit call, so no click can stop this line
             u = plan.usage
             status.update(label=f"Done: {u.get('llm_calls', 0)} model calls, {u.get('tool_calls', 0)} tool calls, "
                                 f"${u.get('cost_usd', 0):.3f}, {u.get('seconds', 0)}s", state="complete", expanded=False)
@@ -1116,6 +1261,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
         except Exception:
             pass
         ss().plan, ss().plan_ws = plan, ws
+        box.clear()
     finally:
         if shared:
             LEDGER.release_shared(run_id)
@@ -1214,7 +1360,9 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
         read_aloud(summary.spoken(week), key)
     if getattr(week, "incomplete", False):
         st.warning(summary.INCOMPLETE + " Press Quick plan to try again.")
-    sections = [(week.urgent, "Nothing found." if getattr(week, "incomplete", False) else "Nothing is due in the next 7 days."),
+    nothing = ("Nothing is due in the next 7 days." if plan is not None and plan.mode == "agent"
+               else "Nothing due on Canvas in the next 7 days (syllabus-only deadlines come with the AI plan).")
+    sections = [(week.urgent, "Nothing found." if getattr(week, "incomplete", False) else nothing),
                 (week.important, "Nothing big further out.")]
     for n, (lines, empty) in enumerate(sections):
         if n == 1:
@@ -1301,12 +1449,13 @@ def exports(plan: Plan, more: list) -> None:
         items = [e.ranked.item for e in plan.entries] + [r.item for r in more] + [r.item for r in plan.later] + own_items()
         ics_text = export_ics(items, tzname=plan.tzname)
         d1.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
-                           help="Import into Outlook / Google / Apple Calendar.")
+                           help="Import into Outlook / Google / Apple Calendar.", on_click="ignore")
     except Exception:
         pass
     ss()["ics_text_" + str(getattr(plan, "plan_id", ""))] = ics_text
     try:
-        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown")
+        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown",
+                           on_click="ignore")
     except Exception:
         d2.caption("The plan could not be exported.")
 
@@ -1475,7 +1624,7 @@ def deadlines_ws() -> Workspace | None:
             ws.load_everything()
             apply_checkins(ws)
             ws.rank()
-            ss().deadlines_cache = ws
+            ss().deadlines_cache = ws      # incomplete too: the tab says so, and Refresh tries again
         except SourceError as e:
             st.error(md(e))
             return None
@@ -1494,6 +1643,10 @@ def tab_calendar() -> None:
         return
     if st.button("Refresh"):
         ss().deadlines_cache = None
+        ss().ics_cache = None
+        forget = getattr(ss().canvas, "forget_live", None) if ss().source_mode == "canvas" else None
+        if callable(forget):
+            forget()
     ws = deadlines_ws()
     if ws is None:
         return
@@ -1508,9 +1661,12 @@ def tab_calendar() -> None:
     week = getattr(plan, "week", None) if plan is not None else None
     if week is None:
         week = summary.summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()},
-                                 calendar=ws.calendar)
+                                 calendar=ws.calendar, incomplete=ws.incomplete)
+    if ws.incomplete:
+        st.warning(summary.INCOMPLETE + " Press Refresh to try again.")
     with st.container(border=True):
-        render_week(None, week, details=False, key="cal")
+        render_week(plan if plan is not None and week is getattr(plan, "week", None) else None, week,
+                    details=False, key="cal")
     own = own_items()
 
     # The table rows (and the .ics file: exactly what the table shows, minus duplicates).
@@ -1536,7 +1692,7 @@ def tab_calendar() -> None:
         from chief.sources.ics import export_ics
         export = [it for it in shown if not is_duplicate(it)] + own
         st.download_button("📅 All deadlines (.ics)", export_ics(export, tzname=ws.tzname),
-                           file_name="deadlines.ics", mime="text/calendar",
+                           file_name="deadlines.ics", mime="text/calendar", on_click="ignore",
                            help=("Every open deadline. " if PUBLIC_LEAN else "Every deadline, plus your own. ")
                                 + "Import into Outlook / Google / Apple Calendar.")
     except Exception:
@@ -2058,7 +2214,23 @@ def guarded(body, reset_key: str) -> None:
             st.rerun()
 
 
+def run_auto_ai(slot) -> None:
+    """The AI plan after Connect, run last so every tab is already on screen."""
+    cfg = llm_config()
+    if cfg is None or ss().source_mode != "canvas" or ss().plan is None:
+        ss().pop("auto_ai_pending", None)
+        return
+    quick = ss().plan
+    ss().auto_ai_tries = int(ss().get("auto_ai_tries") or 0) + 1
+    with slot:
+        do_agent_run(cfg)        # a click that reruns the page stops it here; the flag restarts it once
+    ss().pop("auto_ai_pending", None)
+    if ss().plan is not quick:
+        st.rerun()               # show the AI plan in place of the quick one
+
+
 def main() -> None:
+    _RUN.auto_slot = None
     st.markdown(_CSS, unsafe_allow_html=True)
     init_state()
     try:
@@ -2070,6 +2242,9 @@ def main() -> None:
     for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
         with tab:
             guarded(body, f"reset_demo_{i}")
+    slot, _RUN.auto_slot = getattr(_RUN, "auto_slot", None), None
+    if slot is not None:
+        run_auto_ai(slot)
 
 
 main()

@@ -335,12 +335,17 @@ def _series_cost(comp: Any, window_start: datetime, window_end: datetime) -> flo
     start = _to_utc(comp.get("DTSTART"), _UTC)
     if start is None:
         return math.inf  # no readable start: unusable, and the library would raise on it
+    # Explicit extra dates (RDATE) are expanded one by one: count them, with or without a rule.
+    rdates = comp.get("RDATE")
+    n_rdates = 0
+    for rd in (rdates if isinstance(rdates, list) else [rdates] if rdates is not None else []):
+        n_rdates += len(getattr(rd, "dts", None) or [rd])
     rules = comp.get("RRULE")
     if rules is None:
-        return 0.0
+        return _COST_PER_OCCURRENCE * n_rdates
     if not isinstance(rules, list):
         rules = [rules]
-    cost = 0.0
+    cost = _COST_PER_OCCURRENCE * n_rdates
     for rule in rules:
         try:
             freq = str((rule.get("FREQ") or [""])[0]).upper()

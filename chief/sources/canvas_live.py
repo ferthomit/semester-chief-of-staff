@@ -38,7 +38,7 @@ import httpx
 from pypdf import PdfReader
 
 from chief import netguard
-from chief.sources.base import SourceError
+from chief.sources.base import SourceError, TokenRejected
 
 DEFAULT_ALLOWED_HOSTS = ["canvas.mit.edu"]
 DEFAULT_TIME_ZONE = "America/New_York"
@@ -270,19 +270,44 @@ def _docx_text(data: bytes) -> str:
     if len(raw) > DOCX_MAX_XML_BYTES:
         return ""
     xml = raw.decode("utf-8", "replace")
-    xml = re.sub(r"<w:(instrText|delText)\b[^>]*>.*?</w:\1>", "", xml, flags=re.S)
-
-    def table(m: "re.Match[str]") -> str:
-        t = re.sub(r"</w:p>", " ", m.group(0))
-        t = re.sub(r"</w:tc>", " | ", t)
-        return re.sub(r"</w:tr>", "\n", t)
-
-    xml = re.sub(r"<w:tbl>.*?</w:tbl>", table, xml, flags=re.S)
-    xml = re.sub(r"</w:p>|<w:br\b[^>]*/>|<w:cr\b[^>]*/>", "\n", xml)
-    xml = re.sub(r"<w:tab\b[^>]*/>", " ", xml)
-    text = html.unescape(re.sub(r"<[^>]*>", "", xml))
+    # Every pattern below is linear: [^<]* / [^<>]* cannot run past the next tag, so hostile
+    # input ("<w:tbl>" x 300k, "<" x 1M) cannot make the regex engine hold the server.
+    xml = re.sub(r"<w:(instrText|delText)\b[^<>]*>[^<]*</w:\1>", "", xml)
+    # Runs a reader never sees (w:vanish) are taken out and returned as hidden HTML below,
+    # so the injection scan treats them as hidden text instead of showing them.
+    hidden: list[str] = []
+    runs = xml.split("</w:r>")
+    for i, chunk in enumerate(runs[:-1]):
+        at = max(chunk.rfind("<w:r>"), chunk.rfind("<w:r "))
+        if at >= 0 and re.search(r'<w:vanish(?:\s+w:val="(?:1|true|on)")?\s*/>', chunk[at:]):
+            hidden.append(re.sub(r"<[^<>]*>", "", chunk[at:]))
+            runs[i] = chunk[:at]
+    xml = "</w:r>".join(runs)
+    out: list[str] = []
+    depth = 0                                  # inside a table: cells joined with " | "
+    # One capture group: the delimiters (<w:tbl ...> and </w:tbl>) are the odd items.
+    # (<w:tblPr>, <w:tblGrid> and <w:tblStyle> are table properties, not tables.)
+    for i, part in enumerate(re.split(r"(<w:tbl(?:\s[^<>]*)?>|</w:tbl>)", xml)):
+        if i % 2:
+            if part == "</w:tbl>":
+                depth = max(0, depth - 1)
+                out.append("\n")
+            else:
+                depth += 1
+            continue
+        if depth:
+            part = part.replace("</w:p>", " ").replace("</w:tc>", " | ").replace("</w:tr>", "\n")
+        out.append(part)
+    xml = "".join(out)
+    xml = re.sub(r"</w:p>|<w:br\b[^<>]*/>|<w:cr\b[^<>]*/>", "\n", xml)
+    xml = re.sub(r"<w:tab\b[^<>]*/>", " ", xml)
+    text = html.unescape(re.sub(r"<[^<>]*>", "", xml))
     lines = (re.sub(r"[ \t]+", " ", line).strip(" |") for line in text.splitlines())
-    return "\n".join(line for line in lines if line)[:PDF_MAX_CHARS].strip()
+    visible = "\n".join(line for line in lines if line)[:PDF_MAX_CHARS].strip()
+    secret = " ".join(" ".join(html.unescape(h).split()) for h in hidden).strip()[:2000]
+    if secret:
+        visible += f'\n<span style="display:none">{html.escape(secret)}</span>'
+    return visible
 
 
 def _syllabus_file_kind(f: dict[str, Any]) -> Optional[str]:
@@ -409,14 +434,21 @@ class CanvasSource:
                 headers["Accept-Encoding"] = "identity"  # keeps the size cap honest
             started = time.monotonic()
             failure = ""
+            transient = False
             try:
                 request = self._client.build_request("GET", url, params=params, headers=headers)
                 resp = self._client.send(request, stream=stream, follow_redirects=False)
+            except (httpx.TimeoutException, httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as exc:
+                failure, transient = type(exc).__name__, True
             except (httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
                 failure = type(exc).__name__
             finally:
                 # Bearer auth needs no cookies; never carry any between requests or hosts.
                 self._client.cookies.clear()
+            if failure and transient and attempt == 1:
+                self._log(url, None, started)
+                self.sleep(self.retry_delay)      # a network blip: one retry, like a 5xx
+                continue
             if failure:
                 self._log(url, None, started)
                 # The message names the host and error type only: no path, no query.
@@ -483,7 +515,7 @@ class CanvasSource:
         if code == 401:
             if missing_ok and self._is_permission_denial(resp):
                 return False
-            raise SourceError(MSG_TOKEN)
+            raise TokenRejected(MSG_TOKEN)
         if code in (403, 404):
             if missing_ok:
                 return False
@@ -571,6 +603,13 @@ class CanvasSource:
         if not self._is_canvas_url(nxt) or not path.startswith("/api/v1/"):
             return None
         return nxt
+
+    def forget_live(self) -> None:
+        """Drop cached assignments, announcements and calendar events, so the next plan reads
+        them again (about one request per course). Courses, the profile and syllabi (with
+        their downloaded files) stay cached."""
+        for key in [k for k in self._cache if k and k[0] in ("assignments", "announcements", "calendar_events")]:
+            self._cache.pop(key, None)
 
     def _cached(self, key: tuple[Any, ...], compute: Callable[[], Any]) -> Any:
         """Compute once per CACHE_TTL_S; hand out copies so callers cannot alter the cache."""
@@ -693,9 +732,10 @@ class CanvasSource:
                              params=[("search_term", "syllabus"), ("per_page", "20")], send_token=True)
         if self._check_status(resp, what=what, missing_ok=True):
             files = self._json(resp, what=what)
-            candidates: Iterator[dict[str, Any]] = iter(
-                f for f in (files if isinstance(files, list) else [])
-                if isinstance(f, dict) and _SYLLABUS_NAME.search(str(f.get("display_name") or f.get("filename") or "")))
+            listed = [f for f in (files if isinstance(files, list) else [])
+                      if isinstance(f, dict) and _SYLLABUS_NAME.search(str(f.get("display_name") or f.get("filename") or ""))]
+            # Nothing named "syllabus" in Files: it may still be a module item titled "Syllabus".
+            candidates: Iterator[dict[str, Any]] = iter(listed) if listed else self._syllabus_module_files(cid)
         else:
             candidates = self._syllabus_module_files(cid)
         tries = 0
@@ -750,6 +790,8 @@ class CanvasSource:
         for fid in titled + in_module:
             if fid in seen:
                 continue
+            if len(seen) >= SYLLABUS_FILE_TRIES + 2:   # a big "Syllabus" module: a few lookups, not all
+                return
             seen.add(fid)
             info = self._api_object(f"/courses/{cid}/files/{fid}", None,
                                     what=f"a file of course {cid}", missing_ok=True)

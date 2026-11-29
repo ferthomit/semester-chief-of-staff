@@ -48,7 +48,7 @@ def guess_kind(title: str, submission_types: Iterable[str] = (), is_quiz: bool =
                group: str = "") -> str:
     if is_quiz:
         return "quiz"
-    title = title or ""
+    title = (title or "").replace("_", " ")    # "Case_Prep_Optional": \b needs word breaks
     major_group = bool(group) and bool(_MAJOR_GROUP.search(group))
     major_points = points is None or points == 0 or points >= MAJOR_MIN_POINTS
     for kind, rx in _KIND_RULES:
@@ -198,7 +198,15 @@ def announcement(raw: dict[str, Any], courses: dict[int, Course]) -> Optional[An
     )
 
 
-EXAM_EVENT_RE = re.compile(r"\b(exam|midterm|final|quiz|presentation|test)\b", re.I)
+EXAM_EVENT_RE = re.compile(r"\b(exam|midterm|final|quiz|presentations?|test)\b", re.I)
+# Class sessions whose titles mention an exam word but are not an exam: the session phrase is
+# removed before the exam-word check ("Final class", "No class"), and an exam word that is
+# itself qualified ("Midterm 1 debrief", "Final exam prep") blocks it. "Quiz in recitation"
+# or "Midterm (no notes)" stay exams.
+SESSION_PHRASE_RE = re.compile(r"\bfinal\s+(class|session|lecture)\b|\bno class\b", re.I)
+NOT_EXAM_EVENT_RE = re.compile(r"\breview\b|\boffice hours?\b"
+                               r"|\b(?:exam|midterm|final|quiz|test)s?(?:\s*#?\d+)?\s+(?:prep|debrief|recap|wrap-?up)\b",
+                               re.I)
 
 
 def calendar_event(raw: dict[str, Any], courses: dict[int, Course]) -> Optional[CalendarEvent]:
@@ -237,7 +245,8 @@ def event_item(ev: CalendarEvent, courses: dict[int, Course], tzname: Optional[s
     (instructors often post the exam only as a calendar event). Review sessions don't.
     An all-day event only gives a day: due 23:59 local that day, time unknown (so it
     does not show '12:00 AM' or drop out of the plan on the morning of the exam)."""
-    if ev.course_id is None or not EXAM_EVENT_RE.search(ev.title) or re.search(r"\breview\b|\boffice hours?\b", ev.title, re.I):
+    title = SESSION_PHRASE_RE.sub(" ", (ev.title or "").replace("_", " "))
+    if ev.course_id is None or not EXAM_EVENT_RE.search(title) or NOT_EXAM_EVENT_RE.search(title):
         return None
     course = courses.get(ev.course_id)
     due, time_known = ev.start_utc, True

@@ -74,7 +74,7 @@ def is_noise(it: Item) -> bool:
         return True
     if it.points:
         return False
-    return it.kind == "reading" or bool(_NOISE.search(it.title or ""))
+    return it.kind == "reading" or bool(_NOISE.search((it.title or "").replace("_", " ")))
 
 
 def is_major(it: Item) -> bool:
@@ -130,12 +130,18 @@ HORIZON_DAYS = 21
 def _line(r: Ranked, tz: str, labels: dict[int, str]) -> Line:
     it = r.item
     course = labels.get(it.course_id) or it.course_name or "Course"
-    if r.bucket == "overdue":
+    if it.due_utc is None:
+        when, spoken = "no date in Canvas yet", "with no date in Canvas yet"
+    elif r.bucket == "overdue":
         when = f"was due {short_when(it.due_utc, tz, it.time_known)} ({'missing' if it.status == 'missing' else 'overdue'})"
         spoken = f"was due {spoken_when(it.due_utc, tz, it.time_known)}, and is missing"
     else:
         when = short_when(it.due_utc, tz, it.time_known)
         spoken = f"due {spoken_when(it.due_utc, tz, it.time_known)}"
+        if (r.bucket == "start_now" and r.start_by_utc is not None   # big work: when to start, not only the due date
+                and (to_local(it.due_utc, tz).date() - to_local(r.start_by_utc, tz).date()).days >= 2):
+            when += f", start by {short_when(r.start_by_utc, tz, False)}"
+            spoken += f", start by {spoken_when(r.start_by_utc, tz, False)}"
     tags = _tags(r)
     said = "".join(f", {_SPOKEN_TAG.get(t, t)}" for t in tags)
     return Line(item_id=it.id, text=f"{course}: {_title(it.title)} – {when}",
@@ -173,14 +179,30 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
         return r.item.due_utc is not None and to_local(r.item.due_utc, tz).date() <= end.date()
 
     # Past deadlines Canvas marks missing are set apart (rarely real; often a data error), never first.
+    # (Thom, Nov 29: a missed past deadline, group work above all, is most likely a data error:
+    # one small "check it" line, never presented as missed.)
     past_r = [r for r in ranked if r.bucket == "overdue" and not is_noise(r.item)]
     # Urgent: due within 7 days (through the end of the title day), in the scorer's order.
     urgent_all = [r for r in ranked if not is_noise(r.item) and r.bucket != "overdue"
                   and (r.bucket in URGENT_BUCKETS or (r.bucket in IMPORTANT_BUCKETS and due_by_end(r)))]
     urgent_ids = {r.item.id for r in urgent_all}
     # Important: big work further out, soonest first.
-    important_all = [r for r in ranked if r.bucket in IMPORTANT_BUCKETS and r.item.id not in urgent_ids
-                     and is_major(r.item) and not is_noise(r.item)]
+    def undated_major(r: Ranked) -> bool:  # a graded final with no Canvas date yet must not vanish...
+        it = r.item
+        if not (r.bucket == "no_date" and it.kind in ("exam", "project") and (it.points or 0) >= 50):
+            return False
+        from .normalize import _exam_keywords, similar_titles
+        for o in ranked:                    # ...unless the same work is already listed with a date
+            oi = o.item
+            if oi.due_utc is None or oi.course_id != it.course_id or oi.id == it.id:
+                continue
+            if similar_titles(oi.title, it.title) or (it.kind == oi.kind == "exam"
+                                                      and _exam_keywords(oi.title) & _exam_keywords(it.title)):
+                return False
+        return True
+
+    important_all = [r for r in ranked if (r.bucket in IMPORTANT_BUCKETS or undated_major(r))
+                     and r.item.id not in urgent_ids and is_major(r.item) and not is_noise(r.item)]
     important_all.sort(key=lambda r: r.item.due_utc or now + timedelta(days=3650))
     urgent_r, important_r = urgent_all[:MAX_LINES], important_all[:MAX_LINES]
     listed = urgent_ids | {r.item.id for r in important_r}

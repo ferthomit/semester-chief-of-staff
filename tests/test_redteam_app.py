@@ -364,7 +364,7 @@ def test_per_client_limit_survives_page_reload(monkeypatch, isolated_env):
         button(at, "✨ AI plan").click().run()
         outcomes.append([e.value for e in at.error])
     assert outcomes[0] == [] and outcomes[1] == []
-    assert any("used the shared key a lot" in e for e in outcomes[2])
+    assert any("Many AI plans came from your network" in e for e in outcomes[2])
     raw = (isolated_env / "ledger.json").read_text()
     assert "203.0.113.7" not in raw                                  # hashed, never stored in clear
 

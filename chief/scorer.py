@@ -67,7 +67,10 @@ def weight(item: Item) -> float:
         w += min(item.points / 100.0, 1.0) * 0.5
     elif item.points == 0 or item.kind in ("reading", "case_prep"):
         w *= 0.8   # ungraded
-    if re.search(r"\b(optional|ungraded|not graded|bonus|extra credit)\b", item.title, re.I):
+    said = item.title or ""
+    if item.source == "syllabus" and item.kind not in ("exam", "project"):
+        said += " " + (item.evidence or "").split(" [date:")[0]   # "Optional problem set (bonus credit)"
+    if re.search(r"\b(optional|ungraded|not graded|bonus|extra credit)\b", said.replace("_", " "), re.I):
         w *= 0.5
     return w
 

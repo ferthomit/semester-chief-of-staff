@@ -1,0 +1,7 @@
+# What the background sync needs on a student's own computer (docs/YOUR_CLAUDE.md).
+# The web app's requirements.txt is not needed for it.
+httpx>=0.29,<1
+pypdf>=7.2,<8
+icalendar>=7.3,<8
+recurring-ical-events>=3.8,<4
+keyring>=25,<26

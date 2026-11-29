@@ -55,6 +55,10 @@ class SourceError(Exception):
     (it never contains a token or a full URL with credentials)."""
 
 
+class TokenRejected(SourceError):
+    """The source refused the credentials: nothing else will load, so stop at once."""
+
+
 @runtime_checkable
 class Source(Protocol):
     kind: str  # "demo" or "canvas"

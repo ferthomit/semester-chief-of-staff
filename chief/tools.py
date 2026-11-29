@@ -22,7 +22,7 @@ from typing import Any, Callable, Optional
 from . import claims, guard, normalize, scorer
 from .dates import fmt_local, local_day, parse_date_in_text
 from .models import Announcement, CalendarEvent, Course, Item, Ranked
-from .sources.base import Source, SourceError
+from .sources.base import Source, SourceError, TokenRejected
 
 
 @dataclass
@@ -33,6 +33,7 @@ class PlanNote:
 
 
 MAX_COURSES = 60                 # courses loaded into a Workspace
+GATHER_MAX_SECONDS = 90.0        # the full gather stops loading more courses after this
 MAX_ASSIGNMENTS_PER_COURSE = 400  # assignments loaded per course
 LIST_COURSES_MAX = 40            # courses shown to the model by list_courses
 MAX_SYLLABUS_ITEMS = 15          # syllabus deadlines the model may register per run
@@ -111,16 +112,58 @@ class Workspace:
             self.fetched_courses.add(course_id)
         return [i for i in self.items.values() if i.course_id == course_id and i.source == "canvas_assignment"]
 
-    def load_everything(self) -> None:
-        """Deterministic full gather (used by the no-AI plan, the Deadlines tab and evals)."""
-        for cid in list(self.load_courses()):
-            self.load_assignments(cid)
+    def load_everything(self, syllabi: bool = True) -> None:
+        """Deterministic full gather (used by the no-AI plan, the Deadlines tab and evals).
+
+        One course, the announcements or the calendar failing does not lose the rest: the
+        plan is built from what loaded and says it may be incomplete. A refused token, or no
+        course loading at all, still raises. `syllabi=False` (the Quick plan, which does not
+        read them) skips the syllabus pages and files."""
+        courses = self.load_courses()
+        loaded, first_error = 0, None
+
+        def note(msg: str) -> None:
+            self.incomplete = True
+            if msg not in self.warnings:
+                self.warnings.append(msg)
+
+        unreachable = 0                     # network failures: one is a blip, two means Canvas is down
+        t0 = time.monotonic()
+        for cid in list(courses):
+            if unreachable >= 2 or time.monotonic() - t0 > GATHER_MAX_SECONDS:
+                note(f"Assignments of {courses[cid].name} were not loaded (Canvas is not answering).")
+                continue
             try:
-                self.load_syllabus(cid)
-            except SourceError:
-                pass
-        self.load_announcements(days_back=21)
-        self.load_calendar(days_ahead=21)
+                self.load_assignments(cid)
+                loaded += 1
+            except TokenRejected:
+                raise
+            except SourceError as e:
+                first_error = first_error or e
+                note(f"Assignments of {courses[cid].name} could not be loaded ({e}).")
+                unreachable += str(e).startswith("Could not reach")
+        if courses and loaded == 0 and first_error is not None:
+            raise first_error
+        if unreachable >= 2:
+            return                          # no point waiting on announcements, calendar and syllabi
+        for name, step in (("announcements", lambda: self.load_announcements(days_back=21)),
+                           ("calendar", lambda: self.load_calendar(days_ahead=21))):
+            try:
+                step()
+            except TokenRejected:
+                raise
+            except SourceError as e:
+                note(f"The {name} could not be loaded ({e}).")
+        if syllabi:   # last: the slowest step (files to download), and the least needed by code
+            for cid in list(courses):
+                try:
+                    self.load_syllabus(cid)
+                except TokenRejected:
+                    raise
+                except SourceError as e:
+                    if "request limit" in str(e).lower():
+                        note("Not every syllabus could be read (Canvas request limit for this plan).")
+                        break
 
     def load_syllabus(self, course_id: int) -> str:
         """Syllabus as plain text (cached); scans it for injected instructions."""

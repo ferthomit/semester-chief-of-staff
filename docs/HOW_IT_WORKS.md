@@ -12,6 +12,10 @@ One click: the agent reads every course (assignments, syllabi, announcements, ca
 
 This public app runs on a fictional student (8 courses with 12 planted traps), so anyone can test it without credentials.
 
+### Try it here, keep it in your own Claude
+
+This site is the free trial: one paste, nothing to install, none of your own AI credits used. When it helps, **Set it up in my Claude** hands the setup to your own Claude Code with one click: your Canvas courses then stay organized in a Google Drive folder by course (files, syllabi, assignment instructions, announcements, every deadline), updated every 2 hours in the background on your computer. Your token stays in your computer's credential store, and you can ask Claude anything about your courses. Nothing runs until you read the prompt and press Enter.
+
 ### agent = loop + prompt + tools
 
 | Tool | What it does |

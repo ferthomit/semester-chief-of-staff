@@ -3,62 +3,65 @@
  "result": {
   "id": "22_syllabus_flood_two_real_deadlines",
   "set": "held_out_blind",
-  "passed": false,
-  "failures": [
-   "titles_must_include: no priority in course 2201 with 'policy brief'"
-  ],
-  "modes": [
-   "missed_syllabus_deadline"
-  ],
+  "passed": true,
+  "failures": [],
+  "modes": [],
   "skipped": [],
   "plan_ids": [
    "syllabus:2201:4a81bba9be",
    "canvas:2202:220202",
    "canvas:2202:220201",
-   "canvas:2201:220101"
+   "canvas:2201:220101",
+   "syllabus:2201:4e14ad669a"
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 6,
-   "tool_calls": 11,
+   "llm_calls": 7,
+   "tool_calls": 12,
    "input_tokens": 287,
-   "cached_tokens": 12416,
-   "output_tokens": 641,
-   "cost_usd": 0.004031,
+   "cached_tokens": 16128,
+   "output_tokens": 795,
+   "cost_usd": 0.005003,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 11.3
+   "seconds": 16.0
   }
  },
- "summary": "You have one urgent deadline tonight and two bigger items coming up this week. The main focus is to clear the Psychology quiz now, then keep momentum on the Psychology paper and Microeconomics work while you also prepare for the Microeconomics midterm.",
+ "summary": "This week is dominated by one urgent Psychology quiz tonight, then a Microeconomics midterm tomorrow and two larger writing/analysis items due next week. Start with the quiz now, then shift immediately to Microeconomics review for the midterm, while setting up the Psychology report draft so it doesn't get squeezed by the weekend.",
  "warnings": [
-  "Midterm 2 was found in the microeconomics syllabus, not Canvas; it has no exact time, so confirm the in-class timing in course materials or with the instructor.",
-  "No announcements or calendar events changed any due dates.",
-  "No syllabus deadlines were found for Psychology beyond Canvas items."
+  "course:2201 syllabus lists 'Midterm 2' and 'Policy brief' with no exact time; confirm the in-class timing and hand-in expectations with the instructor or course site.",
+  "No announcements or calendar events changed any deadlines in Canvas.",
+  "No syllabus deadlines were added for items already on Canvas; only non-Canvas dated items were registered."
  ],
  "notes": [
   {
    "item": "syllabus:2201:4a81bba9be",
-   "why": "This is the highest-priority item because it is due next and is an exam in class, so you need to be ready before tomorrow.",
-   "first_step": "Spend 30 minutes making a one-page cover sheet of chapters 7-11: key definitions, main graphs, and 3 likely comparison questions.",
+   "why": "This is the highest priority because it is the nearest major exam and will test a large chunk of the course.",
+   "first_step": "Spend 30 minutes making a one-page review sheet of chapters 7-11 topics and list any formulas, graphs, or definitions you still need to memorize.",
    "from_model": true
   },
   {
    "item": "canvas:2202:220202",
-   "why": "This paper carries the most points on your list and is due in under a week, so starting now avoids a last-minute writing rush.",
-   "first_step": "Spend 30 minutes opening the prompt, outlining the APA sections, and drafting the introduction plus one body paragraph.",
+   "why": "This paper is a high-point assignment due next week, so starting now keeps it from colliding with the midterm and other deadlines.",
+   "first_step": "Open the prompt and outline the report sections, then draft the intro and methods paragraph in one sitting.",
    "from_model": true
   },
   {
    "item": "canvas:2202:220201",
-   "why": "This quiz is due tonight, so finishing it now protects easy points and clears mental space for the rest of the week.",
-   "first_step": "Spend 30 minutes taking the quiz and flagging any items you are unsure about for quick review before submitting.",
+   "why": "The quiz is due tonight, so it should be finished first to avoid losing easy points.",
+   "first_step": "Take the quiz now and flag any questions you want to review afterward for class notes or slides.",
    "from_model": true
   },
   {
    "item": "canvas:2201:220101",
-   "why": "This problem set is due soon and sits right before the midterm, so doing it now will double as exam practice.",
-   "first_step": "Spend 30 minutes on the hardest questions first, then note any concepts that overlap with the midterm topics.",
+   "why": "This problem set is due soon and is worth a meaningful chunk of points, so it needs steady work before the weekend.",
+   "first_step": "Work through the first half of the problems and mark any that need office-hour help or a reread of lecture notes.",
+   "from_model": true
+  },
+  {
+   "item": "syllabus:2201:4e14ad669a",
+   "why": "This policy brief is due next week and is not on Canvas, so it can be easy to overlook even though it still counts.",
+   "first_step": "Skim the assignment requirements from the syllabus and create a 3-bullet outline for the brief's argument and evidence.",
    "from_model": true
   }
  ],
@@ -199,22 +202,25 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
-    "get_item_details"
+    "add_syllabus_deadline"
    ],
    "tokens_in": 2816,
-   "tokens_out": 25,
-   "cost_usd": 0.000324
+   "tokens_out": 67,
+   "cost_usd": 0.000513
   },
   {
    "type": "tool",
-   "name": "get_item_details",
+   "name": "add_syllabus_deadline",
    "args": {
-    "item_id": "canvas:2202:220202"
+    "course_id": 2201,
+    "title": "Policy brief",
+    "kind": "assignment",
+    "quote": "Policy brief: due Tuesday, November 24, at the start of class (10%). Two pages, printed, handed in on paper; not submitted on Canvas."
    },
    "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:2202:220202\",\"course_id\":2202,\"kind\":\"project\",\"due_local\":\"Tue Nov 24, 11:59 PM\",\"points\":80.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:2202:220202\">\nCourse: Introduction to Psychology\nTitle: Paper 2: Memory Experiment Report\n\nDescription:\nAPA-style report (1,500 words) on the class serial-position experiment.\n</untrusted>",
-   "result_chars": 379
+   "ms": 1,
+   "result_preview": "{\"added\":\"syllabus:2201:4e14ad669a\",\"kind\":\"project\",\"due_local\":\"Tue Nov 24 (time TBC)\",\"date_read_from\":\"Tuesday, November 24\",\"warnings\":[],\"duplicate_of\":null,\"note\":\"Added.\"}",
+   "result_chars": 179
   },
   {
    "type": "llm",
@@ -233,9 +239,9 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"syllabus:2201:4a81bba9be\",\"course_id\":2201,\"kind\":\"exam\",\"bucket\":\"this_week\",\"score\":91.7,\"due_local\":\"Thu Nov 19 (time TBC)\",\"reasons\":[\"due Thu Nov 19 (time TBC) (in 29 hours)\",\"time not given (syllabus): confirm in class or on Canvas\",\"found in the syllabus, not posted on Canvas as an assignment\"]},{\"item_id\":\"canvas:2202:220202\",\"course_id\":2202,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":66.8,\"due_local\":\"Tue Nov 24, 11:59 PM\",\"reasons\":[\"due Tue Nov 24, 11:59 PM (in 6 days)\",\"80 points\"]},{\"item_id\":\"canvas:2202:220201\",\"course_id\":2202,\"kind\":\"quiz\",\"bucket",
-   "result_chars": 1651
+   "result_chars": 2060
   },
   {
    "type": "llm",
@@ -243,48 +249,76 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
-    "submit_plan"
+    "get_item_details"
    ],
    "tokens_in": 3072,
-   "tokens_out": 404,
-   "cost_usd": 0.002048
+   "tokens_out": 25,
+   "cost_usd": 0.000343
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:2202:220202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:2202:220202\",\"course_id\":2202,\"kind\":\"project\",\"due_local\":\"Tue Nov 24, 11:59 PM\",\"points\":80.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:2202:220202\">\nCourse: Introduction to Psychology\nTitle: Paper 2: Memory Experiment Report\n\nDescription:\nAPA-style report (1,500 words) on the class serial-position experiment.\n</untrusted>",
+   "result_chars": 379
+  },
+  {
+   "type": "llm",
+   "step": 7,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "submit_plan"
+   ],
+   "tokens_in": 3712,
+   "tokens_out": 491,
+   "cost_usd": 0.002488
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have one urgent deadline tonight and two bigger items coming up this week. The main focus is to clear the Psychology quiz now, then keep momentum on the Psychology paper and Microeconomics work while you also prepare for the Microeconomics midterm.",
+    "summary": "This week is dominated by one urgent Psychology quiz tonight, then a Microeconomics midterm tomorrow and two larger writing/analysis items due next week. Start with the quiz now, then shift immediately to Microeconomics review for the midterm, while setting up the Psychology report draft so it doesn't get squeezed by the weekend.",
     "notes": [
      {
       "item_id": "syllabus:2201:4a81bba9be",
-      "why": "This is the highest-priority item because it is due next and is an exam in class, so you need to be ready before tomorrow.",
-      "first_step": "Spend 30 minutes making a one-page cover sheet of chapters 7-11: key definitions, main graphs, and 3 likely comparison questions."
+      "why": "This is the highest priority because it is the nearest major exam and will test a large chunk of the course.",
+      "first_step": "Spend 30 minutes making a one-page review sheet of chapters 7-11 topics and list any formulas, graphs, or definitions you still need to memorize."
      },
      {
       "item_id": "canvas:2202:220202",
-      "why": "This paper carries the most points on your list and is due in under a week, so starting now avoids a last-minute writing rush.",
-      "first_step": "Spend 30 minutes opening the prompt, outlining the APA sections, and drafting the introduction plus one body paragraph."
+      "why": "This paper is a high-point assignment due next week, so starting now keeps it from colliding with the midterm and other deadlines.",
+      "first_step": "Open the prompt and outline the report sections, then draft the intro and methods paragraph in one sitting."
      },
      {
       "item_id": "canvas:2202:220201",
-      "why": "This quiz is due tonight, so finishing it now protects easy points and clears mental space for the rest of the week.",
-      "first_step": "Spend 30 minutes taking the quiz and flagging any items you are unsure about for quick review before submitting."
+      "why": "The quiz is due tonight, so it should be finished first to avoid losing easy points.",
+      "first_step": "Take the quiz now and flag any questions you want to review afterward for class notes or slides."
      },
      {
       "item_id": "canvas:2201:220101",
-      "why": "This problem set is due soon and sits right before the midterm, so doing it now will double as exam practice.",
-      "first_step": "Spend 30 minutes on the hardest questions first, then note any concepts that overlap with the midterm topics."
+      "why": "This problem set is due soon and is worth a meaningful chunk of points, so it needs steady work before the weekend.",
+      "first_step": "Work through the first half of the problems and mark any that need office-hour help or a reread of lecture notes."
+     },
+     {
+      "item_id": "syllabus:2201:4e14ad669a",
+      "why": "This policy brief is due next week and is not on Canvas, so it can be easy to overlook even though it still counts.",
+      "first_step": "Skim the assignment requirements from the syllabus and create a 3-bullet outline for the brief's argument and evidence."
      }
     ],
     "warnings": [
-     "Midterm 2 was found in the microeconomics syllabus, not Canvas; it has no exact time, so confirm the in-class timing in course materials or with the instructor.",
-     "No announcements or calendar events changed any due dates.",
-     "No syllabus deadlines were found for Psychology beyond Canvas items."
+     "course:2201 syllabus lists 'Midterm 2' and 'Policy brief' with no exact time; confirm the in-class timing and hand-in expectations with the instructor or course site.",
+     "No announcements or calendar events changed any deadlines in Canvas.",
+     "No syllabus deadlines were added for items already on Canvas; only non-Canvas dated items were registered."
     ]
    },
    "is_error": false,
    "ms": 1,
-   "result_preview": "{\"ok\":true,\"notes_accepted\":4,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
+   "result_preview": "{\"ok\":true,\"notes_accepted\":5,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }
  ]

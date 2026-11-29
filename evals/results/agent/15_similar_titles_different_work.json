@@ -17,40 +17,40 @@
   "usage": {
    "llm_calls": 5,
    "tool_calls": 15,
-   "input_tokens": 2704,
-   "cached_tokens": 5632,
-   "output_tokens": 667,
-   "cost_usd": 0.005453,
+   "input_tokens": 0,
+   "cached_tokens": 8192,
+   "output_tokens": 603,
+   "cost_usd": 0.003328,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.3
+   "seconds": 11.1
   }
  },
- "summary": "You have four active items this week, with the two Molecular Biology Lab tasks due first, then the Writing peer review, then the Applied Machine Learning final project. Start by clearing the quiz and peer review today, then devote the biggest block to the lab report and begin the machine-learning final project now so it does not pile up at the end of the week.",
+ "summary": "You have four items due in the next few days, with the biggest workload in Applied Machine Learning and Molecular Biology Lab. Start the final project work now, then clear the two Tuesday deadlines so they don't collide with the larger Thursday/Friday items.",
  "warnings": [],
  "notes": [
   {
    "item": "canvas:1501:150102",
-   "why": "This is the highest-value item and the biggest piece of work due this week, so it needs an early start before the shorter deadlines consume your time.",
-   "first_step": "Spend 30 minutes outlining the 8-page report and listing the figures/results you already have, then check what code or experiments still need to be rerun.",
+   "why": "This is the highest-value item and due soon enough that it needs an early start, especially because it includes both a report and code repo.",
+   "first_step": "Spend 30 minutes outlining the report sections and listing the missing experiments/results you still need for the final writeup.",
    "from_model": true
   },
   {
    "item": "canvas:1502:150202",
-   "why": "This lab report is due before the machine-learning project and is worth substantial points, so it should move into drafting mode immediately.",
-   "first_step": "Use 30 minutes to sketch the report sections and write the results/discussion bullets for the PCR and gel findings from your lab notes.",
+   "why": "This lab report is the next major deadline after the quiz and should be drafted before the week gets crowded.",
+   "first_step": "Spend 30 minutes gathering your PCR/gel observations and sketching a results + discussion outline.",
    "from_model": true
   },
   {
    "item": "canvas:1503:150302",
-   "why": "The peer review is due soon and is easy to forget, but missing it would be an avoidable loss of points.",
-   "first_step": "Set aside 30 minutes to open the rubric, identify the two classmates you need to review, and draft the main comments you will give on structure and evidence.",
+   "why": "This peer review is due before the later lab work and is small enough to finish quickly if you reserve a short block now.",
+   "first_step": "Spend 30 minutes opening the rubric and drafting comments for the two classmates once they appear.",
    "from_model": true
   },
   {
    "item": "canvas:1502:150201",
-   "why": "This quiz is the earliest deadline, so it should be completed first to avoid a last-minute time crunch before your lab section.",
-   "first_step": "Spend 30 minutes reviewing the PCR protocol and answering the quiz questions in one sitting before moving on to longer work.",
+   "why": "The quiz is due very soon and is required before the lab section, so it should be finished first among the lab tasks.",
+   "first_step": "Spend 30 minutes reviewing the PCR protocol and answering the quiz while the procedure is fresh.",
    "from_model": true
   }
  ],
@@ -102,7 +102,7 @@
     "course_id": 1501
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"course_id\":1501,\"open_items\":[{\"item_id\":\"canvas:1501:150102\",\"title\":\"Final Project Part 2\",\"kind\":\"project\",\"due_local\":\"Fri Dec 11, 11:59 PM\",\"points\":100.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 365
   },
@@ -200,7 +200,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1501:150102\",\"course_id\":1501,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":82.9,\"due_local\":\"Fri Dec 11, 11:59 PM\",\"reasons\":[\"due Fri Dec 11, 11:59 PM (in 5 days)\",\"100 points\"]},{\"item_id\":\"canvas:1502:150202\",\"course_id\":1502,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":77.3,\"due_local\":\"Thu Dec 10, 11:59 PM\",\"reasons\":[\"due Thu Dec 10, 11:59 PM (in 4 days)\",\"50 points\"]},{\"item_id\":\"canvas:1503:150302\",\"course_id\":1503,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":46.7,\"due_local\":\"Tue Dec 8, 11:59 PM\",\"reasons\":[\"due Tue Dec 8, 11:59 PM (in 2 days)\",",
    "result_chars": 1503
   },
@@ -215,9 +215,9 @@
     "get_item_details",
     "get_item_details"
    ],
-   "tokens_in": 2704,
+   "tokens_in": 2048,
    "tokens_out": 107,
-   "cost_usd": 0.00251
+   "cost_usd": 0.000635
   },
   {
    "type": "tool",
@@ -271,41 +271,41 @@
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2048,
-   "tokens_out": 380,
-   "cost_usd": 0.001864
+   "tokens_in": 2560,
+   "tokens_out": 316,
+   "cost_usd": 0.001614
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have four active items this week, with the two Molecular Biology Lab tasks due first, then the Writing peer review, then the Applied Machine Learning final project. Start by clearing the quiz and peer review today, then devote the biggest block to the lab report and begin the machine-learning final project now so it does not pile up at the end of the week.",
+    "summary": "You have four items due in the next few days, with the biggest workload in Applied Machine Learning and Molecular Biology Lab. Start the final project work now, then clear the two Tuesday deadlines so they don't collide with the larger Thursday/Friday items.",
     "notes": [
      {
       "item_id": "canvas:1501:150102",
-      "why": "This is the highest-value item and the biggest piece of work due this week, so it needs an early start before the shorter deadlines consume your time.",
-      "first_step": "Spend 30 minutes outlining the 8-page report and listing the figures/results you already have, then check what code or experiments still need to be rerun."
+      "why": "This is the highest-value item and due soon enough that it needs an early start, especially because it includes both a report and code repo.",
+      "first_step": "Spend 30 minutes outlining the report sections and listing the missing experiments/results you still need for the final writeup."
      },
      {
       "item_id": "canvas:1502:150202",
-      "why": "This lab report is due before the machine-learning project and is worth substantial points, so it should move into drafting mode immediately.",
-      "first_step": "Use 30 minutes to sketch the report sections and write the results/discussion bullets for the PCR and gel findings from your lab notes."
+      "why": "This lab report is the next major deadline after the quiz and should be drafted before the week gets crowded.",
+      "first_step": "Spend 30 minutes gathering your PCR/gel observations and sketching a results + discussion outline."
      },
      {
       "item_id": "canvas:1503:150302",
-      "why": "The peer review is due soon and is easy to forget, but missing it would be an avoidable loss of points.",
-      "first_step": "Set aside 30 minutes to open the rubric, identify the two classmates you need to review, and draft the main comments you will give on structure and evidence."
+      "why": "This peer review is due before the later lab work and is small enough to finish quickly if you reserve a short block now.",
+      "first_step": "Spend 30 minutes opening the rubric and drafting comments for the two classmates once they appear."
      },
      {
       "item_id": "canvas:1502:150201",
-      "why": "This quiz is the earliest deadline, so it should be completed first to avoid a last-minute time crunch before your lab section.",
-      "first_step": "Spend 30 minutes reviewing the PCR protocol and answering the quiz questions in one sitting before moving on to longer work."
+      "why": "The quiz is due very soon and is required before the lab section, so it should be finished first among the lab tasks.",
+      "first_step": "Spend 30 minutes reviewing the PCR protocol and answering the quiz while the procedure is fresh."
      }
     ],
     "warnings": []
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"ok\":true,\"notes_accepted\":4,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }

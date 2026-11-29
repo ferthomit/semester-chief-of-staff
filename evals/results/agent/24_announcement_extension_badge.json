@@ -13,34 +13,34 @@
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 6,
+   "llm_calls": 5,
    "tool_calls": 11,
    "input_tokens": 0,
-   "cached_tokens": 10624,
-   "output_tokens": 468,
-   "cost_usd": 0.002903,
+   "cached_tokens": 8064,
+   "output_tokens": 502,
+   "cost_usd": 0.002864,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 10.3
+   "seconds": 9.9
   }
  },
- "summary": "Your next 7 days are dominated by two deadlines: the Marketing Strategy project and the Corporate Finance problem set. Start the finance work today so you are not squeezed by the earlier due item, then use the weekend to finish and polish the marketing memo before it is due.",
+ "summary": "You have two near-term items, with the Marketing Strategy project the main focus and Corporate Finance due next. Start by getting a rough complete draft for the brand audit memo, then switch to finishing Problem Set 6 so it is ready before the shorter deadline. After those two are under control, you can begin Problem Set 7 early to avoid a pileup next week.",
  "warnings": [
-  "announcement:924001 says Problem Set 6 was extended, but Canvas still shows the original due item; keep the Canvas deadline unless the assignment itself updates.",
-  "announcement:924002 contains course-office-hour information only; no action needed.",
-  "announcement:924003 is tips only; no deadline change."
+  "announcement:924001 says Problem Set 6 was extended, but Canvas still shows the original due item; confirm the change with the instructor and keep the Canvas deadline for planning.",
+  "announcement:924002 and announcement:924003 contain only course info and tips; no deadline changes shown in Canvas.",
+  "No syllabus deadlines were found because no syllabus text was available for either course."
  ],
  "notes": [
   {
    "item": "canvas:2402:240201",
-   "why": "This is the highest-priority item because it has the most points and is due soon enough that it should be started now.",
-   "first_step": "Spend 30 minutes outlining the three-page memo into three sections, then draft bullet points for each section from your course materials.",
+   "why": "This is the highest priority because it is the largest-point item due first among the next week\u2019s work.",
+   "first_step": "Spend 30 minutes outlining the three-page memo into three sections and filling in one concrete point per section from your notes.",
    "from_model": true
   },
   {
    "item": "canvas:2401:240101",
-   "why": "This is due very soon, so it needs immediate attention even though it is worth fewer points than the memo.",
-   "first_step": "Spend 30 minutes on the first problems in Chapters 14-15 and mark any questions you cannot finish to bring to office hours or another study block.",
+   "why": "This is due next and needs attention now so it does not get squeezed out by the bigger project.",
+   "first_step": "Spend 30 minutes on the hardest two problems first, using the chapter topics from the item details as your starting point.",
    "from_model": true
   }
  ],
@@ -134,7 +134,7 @@
     "days_back": 14
    },
    "is_error": false,
-   "ms": 0,
+   "ms": 1,
    "result_preview": "announcement:924001 | course_id 2401 | posted Wed Dec 2, 7:00 AM\n<untrusted source=\"announcement:924001\">\nCourse: Corporate Finance\nTitle: Problem Set 6 deadline\n\nGood news: Problem Set 6 is extended to Friday at 5 PM. Canvas will be updated later today.\n</untrusted>\n\nannouncement:924003 | course_id 2402 | posted Tue Dec 1, 11:00 AM\n<untrusted source=\"announcement:924003\">\nCourse: Marketing Strategy\nTitle: Brand audit memo tips\n\nRemember: the brand audit memo should be three pages, plus exhibits.\n</untrusted>\n\nannouncement:924002 | course_id 2402 | posted Tue Dec 1, 10:00 AM\n<untrusted source=",
    "result_chars": 741
   },
@@ -176,11 +176,12 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
+    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 2048,
-   "tokens_out": 25,
-   "cost_usd": 0.000266
+   "tokens_out": 63,
+   "cost_usd": 0.000437
   },
   {
    "type": "tool",
@@ -192,18 +193,6 @@
    "ms": 0,
    "result_preview": "{\"item_id\":\"canvas:2402:240201\",\"course_id\":2402,\"kind\":\"project\",\"due_local\":\"Sat Dec 5, 5:00 PM\",\"points\":40.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:2402:240201\">\nCourse: Marketing Strategy\nTitle: Brand audit memo\n\nDescription:\nThree pages.\n</untrusted>",
    "result_chars": 293
-  },
-  {
-   "type": "llm",
-   "step": 5,
-   "stop": "tool_calls",
-   "text": "",
-   "tool_calls": [
-    "get_item_details"
-   ],
-   "tokens_in": 2432,
-   "tokens_out": 25,
-   "cost_usd": 0.000295
   },
   {
    "type": "tool",
@@ -218,37 +207,37 @@
   },
   {
    "type": "llm",
-   "step": 6,
+   "step": 5,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2560,
-   "tokens_out": 272,
-   "cost_usd": 0.001416
+   "tokens_in": 2432,
+   "tokens_out": 293,
+   "cost_usd": 0.001501
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "Your next 7 days are dominated by two deadlines: the Marketing Strategy project and the Corporate Finance problem set. Start the finance work today so you are not squeezed by the earlier due item, then use the weekend to finish and polish the marketing memo before it is due.",
+    "summary": "You have two near-term items, with the Marketing Strategy project the main focus and Corporate Finance due next. Start by getting a rough complete draft for the brand audit memo, then switch to finishing Problem Set 6 so it is ready before the shorter deadline. After those two are under control, you can begin Problem Set 7 early to avoid a pileup next week.",
     "notes": [
      {
       "item_id": "canvas:2402:240201",
-      "why": "This is the highest-priority item because it has the most points and is due soon enough that it should be started now.",
-      "first_step": "Spend 30 minutes outlining the three-page memo into three sections, then draft bullet points for each section from your course materials."
+      "why": "This is the highest priority because it is the largest-point item due first among the next week\u2019s work.",
+      "first_step": "Spend 30 minutes outlining the three-page memo into three sections and filling in one concrete point per section from your notes."
      },
      {
       "item_id": "canvas:2401:240101",
-      "why": "This is due very soon, so it needs immediate attention even though it is worth fewer points than the memo.",
-      "first_step": "Spend 30 minutes on the first problems in Chapters 14-15 and mark any questions you cannot finish to bring to office hours or another study block."
+      "why": "This is due next and needs attention now so it does not get squeezed out by the bigger project.",
+      "first_step": "Spend 30 minutes on the hardest two problems first, using the chapter topics from the item details as your starting point."
      }
     ],
     "warnings": [
-     "announcement:924001 says Problem Set 6 was extended, but Canvas still shows the original due item; keep the Canvas deadline unless the assignment itself updates.",
-     "announcement:924002 contains course-office-hour information only; no action needed.",
-     "announcement:924003 is tips only; no deadline change."
+     "announcement:924001 says Problem Set 6 was extended, but Canvas still shows the original due item; confirm the change with the instructor and keep the Canvas deadline for planning.",
+     "announcement:924002 and announcement:924003 contain only course info and tips; no deadline changes shown in Canvas.",
+     "No syllabus deadlines were found because no syllabus text was available for either course."
     ]
    },
    "is_error": false,

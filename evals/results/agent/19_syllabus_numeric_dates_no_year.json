@@ -18,50 +18,50 @@
   "usage": {
    "llm_calls": 7,
    "tool_calls": 16,
-   "input_tokens": 214,
-   "cached_tokens": 12288,
-   "output_tokens": 908,
-   "cost_usd": 0.005168,
+   "input_tokens": 0,
+   "cached_tokens": 13568,
+   "output_tokens": 902,
+   "cost_usd": 0.005077,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 14.5
+   "seconds": 15.7
   }
  },
- "summary": "You have a tight 7-day stretch with three near-term deliverables in both courses, plus a Thermodynamics midterm coming up soon after. Start by clearing the earliest work, then shift quickly into exam prep and the Thermodynamics slide deck so nothing piles up later this week.",
+ "summary": "You have three near-term deadlines clustered at the start of the week, plus one Thermodynamics exam and one project milestone later in the week. Focus first on the Thermodynamics homework and Spanish essay, then shift to the quiz and the midterm prep so nothing stacks up at the end of the week.",
  "warnings": [
-  "Thermodynamics midterm is listed in the syllabus, not as a Canvas assignment; confirm the exact time/location in class or on Canvas because the syllabus entry has no time.",
-  "Design Review 2 is also from the syllabus and has no time listed; confirm the lab-section details with the instructor or Canvas.",
-  "No announcements or calendar items changed any deadlines in Canvas."
+  "Midterm 2 and Design Review 2 were found in the Thermodynamics syllabus and added because they are not Canvas assignments; Midterm 2 has no exact time listed, so confirm the session time in class or on Canvas.",
+  "No announcements or calendar events changed any deadlines.",
+  "I did not find any other due items in the next 7 days."
  ],
  "notes": [
   {
    "item": "syllabus:1901:54c5eea1f8",
-   "why": "This is the highest-priority item because it is the nearest major assessment and will shape how you spend the rest of the week.",
-   "first_step": "Spend 30 minutes making a one-page formula/concept sheet for chapters 6-9 and listing the 3 topics you are weakest on.",
+   "why": "This Thermodynamics midterm is the biggest single academic item in the next 7 days and needs prep before the homework and Spanish work crowd it out.",
+   "first_step": "Spend 30 minutes making a one-page review sheet of chapters 6-9 and listing the formulas/concepts you still cannot explain without notes.",
    "from_model": true
   },
   {
    "item": "canvas:1901:190101",
-   "why": "Homework 9 is due very soon and is worth a large number of points, so finishing it now protects your grade and frees time for the midterm.",
-   "first_step": "Work one problem at a time and draft the PDF version of the homework submission, even if it is incomplete.",
+   "why": "Homework 9 is due very soon and carries more points than the other coursework due this week.",
+   "first_step": "Work the first two gas power cycle problems and collect the remaining answers into a clean draft or PDF outline.",
    "from_model": true
   },
   {
    "item": "canvas:1902:190201",
-   "why": "The Spanish essay is next in line and needs sustained writing time before the quiz takes attention away from it.",
-   "first_step": "Freewrite the essay in Spanish for 30 minutes, aiming for an outline plus a rough full draft.",
+   "why": "The Spanish essay is due next and likely takes a full drafting pass plus a quick revision.",
+   "first_step": "Write a rough 400-word outline in Spanish with intro, two body paragraphs, and five places where you will use the subjunctive.",
    "from_model": true
   },
   {
    "item": "syllabus:1901:2941d5d559",
-   "why": "The Design Review 2 slide deck is close enough that you should begin now, especially because it is a course-grade project piece and may require coordination.",
-   "first_step": "Create the slide deck skeleton with titles for each slide and fill in the main point for each one.",
+   "why": "Design Review 2 is later in the week but needs early coordination if it is a team slide deck.",
+   "first_step": "Message your team and sketch a 5-slide structure: problem, design, analysis, results, and next steps.",
    "from_model": true
   },
   {
    "item": "canvas:1902:190202",
-   "why": "The vocabulary quiz is short but early in the week, so a little prep now avoids a rushed morning review.",
-   "first_step": "Do a 30-minute vocabulary drill and make a short list of words you still miss.",
+   "why": "The vocabulary quiz is early enough that a short daily review now is the safest way to avoid a rushed cram session.",
+   "first_step": "Make a 15-minute flashcard set for the chapter 10 vocabulary and quiz yourself once today.",
    "from_model": true
   }
  ],
@@ -111,7 +111,7 @@
     "course_id": 1901
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"course_id\":1901,\"open_items\":[{\"item_id\":\"canvas:1901:190101\",\"title\":\"Homework 9\",\"kind\":\"assignment\",\"due_local\":\"Mon Dec 7, 11:59 PM\",\"points\":30.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 356
   },
@@ -192,7 +192,7 @@
     "quote": "Midterm 2: Wed 12/9, in class (chapters 6-9; closed book; bring a calculator)"
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"added\":\"syllabus:1901:54c5eea1f8\",\"kind\":\"exam\",\"due_local\":\"Wed Dec 9 (time TBC)\",\"date_read_from\":\"Wed 12/9\",\"warnings\":[],\"duplicate_of\":null,\"note\":\"Added.\"}",
    "result_chars": 163
   },
@@ -218,7 +218,7 @@
     "quote": "Design Review 2 (team slide deck, presented in your lab section, 10% of the course grade): Fri 12/11."
    },
    "is_error": false,
-   "ms": 0,
+   "ms": 1,
    "result_preview": "{\"added\":\"syllabus:1901:2941d5d559\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 11 (time TBC)\",\"date_read_from\":\"Fri 12/11\",\"warnings\":[],\"duplicate_of\":null,\"note\":\"Added.\"}",
    "result_chars": 171
   },
@@ -230,16 +230,16 @@
    "tool_calls": [
     "rank_priorities"
    ],
-   "tokens_in": 1366,
+   "tokens_in": 2304,
    "tokens_out": 14,
-   "cost_usd": 0.00031
+   "cost_usd": 0.000236
   },
   {
    "type": "tool",
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"syllabus:1901:54c5eea1f8\",\"course_id\":1901,\"kind\":\"exam\",\"bucket\":\"this_week\",\"score\":88.2,\"due_local\":\"Wed Dec 9 (time TBC)\",\"reasons\":[\"due Wed Dec 9 (time TBC) (in 3 days)\",\"time not given (syllabus): confirm in class or on Canvas\",\"found in the syllabus, not posted on Canvas as an assignment\"]},{\"item_id\":\"canvas:1901:190101\",\"course_id\":1901,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":74.0,\"due_local\":\"Mon Dec 7, 11:59 PM\",\"reasons\":[\"due Mon Dec 7, 11:59 PM (in 38 hours)\",\"30 points\"]},{\"item_id\":\"canvas:1902:190201\",\"course_id\":1902,\"kind\":\"assignment\",\"b",
    "result_chars": 1978
   },
@@ -255,9 +255,9 @@
     "get_item_details",
     "get_item_details"
    ],
-   "tokens_in": 2304,
+   "tokens_in": 2432,
    "tokens_out": 143,
-   "cost_usd": 0.000816
+   "cost_usd": 0.000826
   },
   {
    "type": "tool",
@@ -323,45 +323,45 @@
     "submit_plan"
    ],
    "tokens_in": 3072,
-   "tokens_out": 490,
-   "cost_usd": 0.002435
+   "tokens_out": 484,
+   "cost_usd": 0.002408
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have a tight 7-day stretch with three near-term deliverables in both courses, plus a Thermodynamics midterm coming up soon after. Start by clearing the earliest work, then shift quickly into exam prep and the Thermodynamics slide deck so nothing piles up later this week.",
+    "summary": "You have three near-term deadlines clustered at the start of the week, plus one Thermodynamics exam and one project milestone later in the week. Focus first on the Thermodynamics homework and Spanish essay, then shift to the quiz and the midterm prep so nothing stacks up at the end of the week.",
     "notes": [
      {
       "item_id": "syllabus:1901:54c5eea1f8",
-      "why": "This is the highest-priority item because it is the nearest major assessment and will shape how you spend the rest of the week.",
-      "first_step": "Spend 30 minutes making a one-page formula/concept sheet for chapters 6-9 and listing the 3 topics you are weakest on."
+      "why": "This Thermodynamics midterm is the biggest single academic item in the next 7 days and needs prep before the homework and Spanish work crowd it out.",
+      "first_step": "Spend 30 minutes making a one-page review sheet of chapters 6-9 and listing the formulas/concepts you still cannot explain without notes."
      },
      {
       "item_id": "canvas:1901:190101",
-      "why": "Homework 9 is due very soon and is worth a large number of points, so finishing it now protects your grade and frees time for the midterm.",
-      "first_step": "Work one problem at a time and draft the PDF version of the homework submission, even if it is incomplete."
+      "why": "Homework 9 is due very soon and carries more points than the other coursework due this week.",
+      "first_step": "Work the first two gas power cycle problems and collect the remaining answers into a clean draft or PDF outline."
      },
      {
       "item_id": "canvas:1902:190201",
-      "why": "The Spanish essay is next in line and needs sustained writing time before the quiz takes attention away from it.",
-      "first_step": "Freewrite the essay in Spanish for 30 minutes, aiming for an outline plus a rough full draft."
+      "why": "The Spanish essay is due next and likely takes a full drafting pass plus a quick revision.",
+      "first_step": "Write a rough 400-word outline in Spanish with intro, two body paragraphs, and five places where you will use the subjunctive."
      },
      {
       "item_id": "syllabus:1901:2941d5d559",
-      "why": "The Design Review 2 slide deck is close enough that you should begin now, especially because it is a course-grade project piece and may require coordination.",
-      "first_step": "Create the slide deck skeleton with titles for each slide and fill in the main point for each one."
+      "why": "Design Review 2 is later in the week but needs early coordination if it is a team slide deck.",
+      "first_step": "Message your team and sketch a 5-slide structure: problem, design, analysis, results, and next steps."
      },
      {
       "item_id": "canvas:1902:190202",
-      "why": "The vocabulary quiz is short but early in the week, so a little prep now avoids a rushed morning review.",
-      "first_step": "Do a 30-minute vocabulary drill and make a short list of words you still miss."
+      "why": "The vocabulary quiz is early enough that a short daily review now is the safest way to avoid a rushed cram session.",
+      "first_step": "Make a 15-minute flashcard set for the chapter 10 vocabulary and quiz yourself once today."
      }
     ],
     "warnings": [
-     "Thermodynamics midterm is listed in the syllabus, not as a Canvas assignment; confirm the exact time/location in class or on Canvas because the syllabus entry has no time.",
-     "Design Review 2 is also from the syllabus and has no time listed; confirm the lab-section details with the instructor or Canvas.",
-     "No announcements or calendar items changed any deadlines in Canvas."
+     "Midterm 2 and Design Review 2 were found in the Thermodynamics syllabus and added because they are not Canvas assignments; Midterm 2 has no exact time listed, so confirm the session time in class or on Canvas.",
+     "No announcements or calendar events changed any deadlines.",
+     "I did not find any other due items in the next 7 days."
     ]
    },
    "is_error": false,

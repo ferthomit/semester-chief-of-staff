@@ -15,46 +15,45 @@
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 6,
-   "tool_calls": 11,
+   "llm_calls": 7,
+   "tool_calls": 12,
    "input_tokens": 0,
-   "cached_tokens": 10112,
-   "output_tokens": 614,
-   "cost_usd": 0.003522,
+   "cached_tokens": 13696,
+   "output_tokens": 633,
+   "cost_usd": 0.003876,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 11.4
+   "seconds": 14.1
   }
  },
- "summary": "You have one urgent finance problem set due first, then a finance midterm next week that is the big item to start now, plus two statistics tasks later in the week. Best use of the next 7 days is to finish the finance problem set quickly, then begin exam prep in parallel while keeping statistics moving with short daily blocks.",
+ "summary": "You have one urgent finance problem set due first, then an exam in Corporate Finance next week, plus two Statistics items due over the weekend. The best use of the next 7 days is to finish the finance problem set now, start Midterm 2 prep immediately, and keep Statistics moving so the quiz doesn\u2019t sneak up on you.",
  "warnings": [
-  "event:51402 comes from a syllabus entry with no exact time; the date is clear, but you should confirm timing on Canvas or in class.",
-  "No announcements changed any deadlines this week.",
-  "The finance course syllabus says deadlines are in Eastern Time, so double-check the local due time shown on Canvas when planning your work."
+  "Corporate Finance syllabus says exams are on the course calendar and that deadlines are Eastern Time; the Midterm 2 calendar event has no time, so confirm the exact timing in Canvas or class.",
+  "No announcements in the last 14 days contained actionable changes."
  ],
  "notes": [
   {
    "item": "canvas:1401:140101",
-   "why": "This is the closest deadline and the highest-point item due this week, so getting it done first reduces immediate risk.",
-   "first_step": "Spend 30 minutes outlining the capital structure and WACC setup, then work through the first half of the problems and mark any stuck parts.",
+   "why": "This is the nearest deadline and the highest-point item, so getting it done first protects your grade and frees time for exam prep.",
+   "first_step": "Spend 30 minutes outlining every part of the problem set, identify which WACC/capital structure formulas you need, and finish the easiest half of the problems first.",
    "from_model": true
   },
   {
    "item": "event:51402",
-   "why": "This exam is next week and needs sustained prep, so starting now matters even though it is not the nearest deadline.",
-   "first_step": "Do a 30-minute review pass on the midterm topics, make a one-page list of formulas and weak areas, and do 2\u20133 practice problems.",
+   "why": "The midterm is in the next week and needs more than a quick review, so you should start now rather than waiting until the weekend.",
+   "first_step": "Do a 30-minute setup pass: review the lecture topics, make a one-page formula sheet, and list the 3 weakest subtopics to revisit.",
    "from_model": true
   },
   {
    "item": "canvas:1402:140202",
-   "why": "This quiz comes before the homework and is due soon enough that it needs attention this weekend.",
-   "first_step": "Spend 30 minutes on regression diagnostics: review key tests, then answer the easiest quiz-style questions you can find in notes or past work.",
+   "why": "This homework is due before the exam week ends, so progress now prevents a pile-up after the finance deadline.",
+   "first_step": "Work 30 minutes on problems 1-2 and write down any regression steps or formulas you need to check before continuing.",
    "from_model": true
   },
   {
    "item": "canvas:1402:140201",
-   "why": "This homework is later in the week but still close enough that you should not leave it until the last minute.",
-   "first_step": "Spend 30 minutes identifying the problem types, set up the first question, and complete one full problem start to finish.",
+   "why": "The quiz closes early in the week, so you need a quick review before it disappears from view.",
+   "first_step": "Use 30 minutes to review regression diagnostics notes and do a short practice pass on the likely quiz concepts.",
    "from_model": true
   }
  ],
@@ -169,22 +168,20 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
-    "get_item_details"
+    "rank_priorities"
    ],
    "tokens_in": 1280,
-   "tokens_out": 25,
-   "cost_usd": 0.000208
+   "tokens_out": 14,
+   "cost_usd": 0.000159
   },
   {
    "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:1401:140101"
-   },
+   "name": "rank_priorities",
+   "args": {},
    "is_error": false,
    "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:1401:140101\",\"course_id\":1401,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 8:59 PM\",\"points\":30.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1401:140101\">\nCourse: Corporate Finance\nTitle: Problem Set 5\n\nDescription:\nCapital structure and WACC. Due 11:59 PM Eastern.\n</untrusted>",
-   "result_chars": 329
+   "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1401:140101\",\"course_id\":1401,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":74.8,\"due_local\":\"Fri Dec 4, 8:59 PM\",\"reasons\":[\"due Fri Dec 4, 8:59 PM (in 35 hours)\",\"30 points\"]},{\"item_id\":\"event:51402\",\"course_id\":1401,\"kind\":\"exam\",\"bucket\":\"start_now\",\"score\":50.2,\"due_local\":\"Thu Dec 10 (time TBC)\",\"reasons\":[\"due Thu Dec 10 (time TBC) (in 7 days)\",\"exam needs ~5 days: start by Sat Dec 5\",\"time not given (syllabus): confirm in class or on Canvas\"]},{\"item_id\":\"canvas:1402:140202\",\"course_id\":1402,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":32.1,\"du",
+   "result_chars": 1530
   },
   {
    "type": "llm",
@@ -202,6 +199,52 @@
    "type": "tool",
    "name": "get_item_details",
    "args": {
+    "item_id": "canvas:1401:140101"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1401:140101\",\"course_id\":1401,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 8:59 PM\",\"points\":30.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1401:140101\">\nCourse: Corporate Finance\nTitle: Problem Set 5\n\nDescription:\nCapital structure and WACC. Due 11:59 PM Eastern.\n</untrusted>",
+   "result_chars": 329
+  },
+  {
+   "type": "llm",
+   "step": 5,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2560,
+   "tokens_out": 25,
+   "cost_usd": 0.000304
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1402:140202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1402:140202\",\"course_id\":1402,\"kind\":\"assignment\",\"due_local\":\"Tue Dec 8, 8:59 PM\",\"points\":20.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1402:140202\">\nCourse: Business Statistics\nTitle: Homework 10\n\nDescription:\nMultiple regression, problems 1-6.\n</untrusted>",
+   "result_chars": 314
+  },
+  {
+   "type": "llm",
+   "step": 6,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
+    "get_item_details"
+   ],
+   "tokens_in": 2688,
+   "tokens_out": 25,
+   "cost_usd": 0.000314
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
     "item_id": "canvas:1402:140201"
    },
    "is_error": false,
@@ -211,68 +254,46 @@
   },
   {
    "type": "llm",
-   "step": 5,
-   "stop": "tool_calls",
-   "text": "",
-   "tool_calls": [
-    "rank_priorities"
-   ],
-   "tokens_in": 2176,
-   "tokens_out": 14,
-   "cost_usd": 0.000226
-  },
-  {
-   "type": "tool",
-   "name": "rank_priorities",
-   "args": {},
-   "is_error": false,
-   "ms": 1,
-   "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1401:140101\",\"course_id\":1401,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":74.8,\"due_local\":\"Fri Dec 4, 8:59 PM\",\"reasons\":[\"due Fri Dec 4, 8:59 PM (in 35 hours)\",\"30 points\"]},{\"item_id\":\"event:51402\",\"course_id\":1401,\"kind\":\"exam\",\"bucket\":\"start_now\",\"score\":50.2,\"due_local\":\"Thu Dec 10 (time TBC)\",\"reasons\":[\"due Thu Dec 10 (time TBC) (in 7 days)\",\"exam needs ~5 days: start by Sat Dec 5\",\"time not given (syllabus): confirm in class or on Canvas\"]},{\"item_id\":\"canvas:1402:140202\",\"course_id\":1402,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":32.1,\"du",
-   "result_chars": 1530
-  },
-  {
-   "type": "llm",
-   "step": 6,
+   "step": 7,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2304,
-   "tokens_out": 418,
-   "cost_usd": 0.002054
+   "tokens_in": 2816,
+   "tokens_out": 412,
+   "cost_usd": 0.002065
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have one urgent finance problem set due first, then a finance midterm next week that is the big item to start now, plus two statistics tasks later in the week. Best use of the next 7 days is to finish the finance problem set quickly, then begin exam prep in parallel while keeping statistics moving with short daily blocks.",
+    "summary": "You have one urgent finance problem set due first, then an exam in Corporate Finance next week, plus two Statistics items due over the weekend. The best use of the next 7 days is to finish the finance problem set now, start Midterm 2 prep immediately, and keep Statistics moving so the quiz doesn\u2019t sneak up on you.",
     "notes": [
      {
       "item_id": "canvas:1401:140101",
-      "why": "This is the closest deadline and the highest-point item due this week, so getting it done first reduces immediate risk.",
-      "first_step": "Spend 30 minutes outlining the capital structure and WACC setup, then work through the first half of the problems and mark any stuck parts."
+      "why": "This is the nearest deadline and the highest-point item, so getting it done first protects your grade and frees time for exam prep.",
+      "first_step": "Spend 30 minutes outlining every part of the problem set, identify which WACC/capital structure formulas you need, and finish the easiest half of the problems first."
      },
      {
       "item_id": "event:51402",
-      "why": "This exam is next week and needs sustained prep, so starting now matters even though it is not the nearest deadline.",
-      "first_step": "Do a 30-minute review pass on the midterm topics, make a one-page list of formulas and weak areas, and do 2\u20133 practice problems."
+      "why": "The midterm is in the next week and needs more than a quick review, so you should start now rather than waiting until the weekend.",
+      "first_step": "Do a 30-minute setup pass: review the lecture topics, make a one-page formula sheet, and list the 3 weakest subtopics to revisit."
      },
      {
       "item_id": "canvas:1402:140202",
-      "why": "This quiz comes before the homework and is due soon enough that it needs attention this weekend.",
-      "first_step": "Spend 30 minutes on regression diagnostics: review key tests, then answer the easiest quiz-style questions you can find in notes or past work."
+      "why": "This homework is due before the exam week ends, so progress now prevents a pile-up after the finance deadline.",
+      "first_step": "Work 30 minutes on problems 1-2 and write down any regression steps or formulas you need to check before continuing."
      },
      {
       "item_id": "canvas:1402:140201",
-      "why": "This homework is later in the week but still close enough that you should not leave it until the last minute.",
-      "first_step": "Spend 30 minutes identifying the problem types, set up the first question, and complete one full problem start to finish."
+      "why": "The quiz closes early in the week, so you need a quick review before it disappears from view.",
+      "first_step": "Use 30 minutes to review regression diagnostics notes and do a short practice pass on the likely quiz concepts."
      }
     ],
     "warnings": [
-     "event:51402 comes from a syllabus entry with no exact time; the date is clear, but you should confirm timing on Canvas or in class.",
-     "No announcements changed any deadlines this week.",
-     "The finance course syllabus says deadlines are in Eastern Time, so double-check the local due time shown on Canvas when planning your work."
+     "Corporate Finance syllabus says exams are on the course calendar and that deadlines are Eastern Time; the Midterm 2 calendar event has no time, so confirm the exact timing in Canvas or class.",
+     "No announcements in the last 14 days contained actionable changes."
     ]
    },
    "is_error": false,

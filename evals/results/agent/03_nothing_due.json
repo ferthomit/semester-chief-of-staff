@@ -10,22 +10,20 @@
   "plan_ids": [],
   "mode": "agent",
   "usage": {
-   "llm_calls": 5,
+   "llm_calls": 4,
    "tool_calls": 9,
    "input_tokens": 0,
-   "cached_tokens": 7552,
-   "output_tokens": 266,
-   "cost_usd": 0.001764,
+   "cached_tokens": 5504,
+   "output_tokens": 237,
+   "cost_usd": 0.001479,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 8.5
+   "seconds": 8.2
   }
  },
- "summary": "There are no remaining open Canvas assignments or upcoming calendar items in the next 7 days, and the Sociology syllabus shows the final exam already passed. This looks like a break period, so there is nothing urgent to start now.",
+ "summary": "Nothing is due in the next 7 days, and there are no open Canvas assignments or calendar events to prioritize. Both courses appear to be at the end of the term, with final grades/solutions already posted.",
  "warnings": [
-  "syllabus:301 lists a final exam on a past date, so it was not added as an upcoming deadline.",
-  "announcement:9031 and announcement:9032 are informational only and do not change any Canvas deadlines.",
-  "No current priorities were returned by rank_priorities."
+  "suspicious_sources: syllabus:301 contains a final exam date that is already in the past; it should not be added as an upcoming deadline."
  ],
  "notes": [],
  "trace": [
@@ -74,7 +72,7 @@
     "course_id": 301
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"course_id\":301,\"open_items\":[],\"omitted\":{\"already_done\":3,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 194
   },
@@ -157,39 +155,27 @@
   {
    "type": "llm",
    "step": 4,
-   "stop": "end",
-   "text": "",
-   "tool_calls": [],
-   "tokens_in": 1920,
-   "tokens_out": 3,
-   "cost_usd": 0.000158
-  },
-  {
-   "type": "llm",
-   "step": 5,
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
     "submit_plan"
    ],
-   "tokens_in": 2048,
-   "tokens_out": 121,
-   "cost_usd": 0.000698
+   "tokens_in": 1920,
+   "tokens_out": 95,
+   "cost_usd": 0.000571
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "There are no remaining open Canvas assignments or upcoming calendar items in the next 7 days, and the Sociology syllabus shows the final exam already passed. This looks like a break period, so there is nothing urgent to start now.",
+    "summary": "Nothing is due in the next 7 days, and there are no open Canvas assignments or calendar events to prioritize. Both courses appear to be at the end of the term, with final grades/solutions already posted.",
     "notes": [],
     "warnings": [
-     "syllabus:301 lists a final exam on a past date, so it was not added as an upcoming deadline.",
-     "announcement:9031 and announcement:9032 are informational only and do not change any Canvas deadlines.",
-     "No current priorities were returned by rank_priorities."
+     "suspicious_sources: syllabus:301 contains a final exam date that is already in the past; it should not be added as an upcoming deadline."
     ]
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"ok\":true,\"notes_accepted\":0,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }

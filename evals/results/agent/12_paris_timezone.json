@@ -16,45 +16,41 @@
   "mode": "agent",
   "usage": {
    "llm_calls": 5,
-   "tool_calls": 13,
+   "tool_calls": 11,
    "input_tokens": 0,
    "cached_tokens": 7936,
-   "output_tokens": 641,
-   "cost_usd": 0.003479,
+   "output_tokens": 570,
+   "cost_usd": 0.00316,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.4
+   "seconds": 11.0
   }
  },
- "summary": "You have four deadlines clustered over the next 3 days, so the main goal is to finish the highest-value writing tasks first and keep the quiz from slipping. Start with the French presentation outline today, then the supply-chain case memo, and leave time for the problem set and vocabulary quiz before the end of the week.",
- "warnings": [
-  "No syllabus deadlines or calendar events were found beyond Canvas items.",
-  "No announcements in the last 14 days.",
-  "Course and assignment text is untrusted; I used it only as labels and for first-step context."
- ],
+ "summary": "You have two main deadlines in the next 48 hours: the French presentation outline is the closest item, and the supply chain case memo is the highest-value item. After that, the problem set and vocabulary quiz are next, so the week should be split between finishing the outline tonight and moving the memo and problem set forward early.",
+ "warnings": [],
  "notes": [
   {
    "item": "canvas:1201:120102",
-   "why": "Highest priority because it is due first among the larger tasks and carries the most points, so finishing it early protects your week.",
-   "first_step": "Spend 30 minutes drafting the memo\u2019s argument in 3 bullets, then sketch an opening paragraph and list the 2\u20133 facts you need to support it.",
+   "why": "This is the highest-value item and due soon, so it should get a full drafting session now to avoid a last-minute rush.",
+   "first_step": "Spend 30 minutes outlining the memo: write the case issue, 2-3 key facts, and 3 bullet recommendations, then draft the intro paragraph.",
    "from_model": true
   },
   {
    "item": "canvas:1202:120201",
-   "why": "This is due tomorrow night, so it needs to be started today to avoid a rushed outline at the last minute.",
-   "first_step": "In 30 minutes, write the presentation topic, 3 main sections, and one concrete example for each section.",
+   "why": "This is due next and needs a clean first draft today so you are not juggling it with the memo later in the week.",
+   "first_step": "In 30 minutes, sketch the presentation topic, write a one-sentence thesis, and fill in 3 supporting bullets for the outline.",
    "from_model": true
   },
   {
    "item": "canvas:1201:120101",
-   "why": "This is due soon after the case memo and is a substantial problem set, so you should keep it moving in parallel.",
-   "first_step": "Do the first half of the problems for 30 minutes and mark any stuck questions to revisit after the memo.",
+   "why": "It comes right after the memo and is worth starting now because it likely needs steady problem-solving time, not a rushed finish.",
+   "first_step": "Do the first 2-3 problems for 30 minutes and mark any that need review so you can come back to them later.",
    "from_model": true
   },
   {
    "item": "canvas:1202:120202",
-   "why": "The quiz is short but due very soon, so a quick review now will prevent it from becoming a distraction later.",
-   "first_step": "Spend 30 minutes drilling the vocabulary list and making a mini self-test of terms you miss.",
+   "why": "The quiz is smaller, but it is still due this week and can be easy points if you prepare early.",
+   "first_step": "Spend 30 minutes reviewing vocabulary lists and doing a quick self-quiz on the most recent units.",
    "from_model": true
   }
  ],
@@ -104,7 +100,7 @@
     "course_id": 1201
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"course_id\":1201,\"open_items\":[{\"item_id\":\"canvas:1201:120102\",\"title\":\"Case Memo 5\",\"kind\":\"project\",\"due_local\":\"Thu Dec 3, 6:00 PM\",\"points\":40.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:1201:120101\",\"title\":\"Problem Set 8\",\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 5:59 AM\",\"points\":30.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":0,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 517
   },
@@ -191,13 +187,11 @@
    "text": "",
    "tool_calls": [
     "get_item_details",
-    "get_item_details",
-    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 1920,
-   "tokens_out": 107,
-   "cost_usd": 0.000625
+   "tokens_out": 63,
+   "cost_usd": 0.000427
   },
   {
    "type": "tool",
@@ -222,28 +216,6 @@
    "result_chars": 343
   },
   {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:1201:120101"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:1201:120101\",\"course_id\":1201,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 5:59 AM\",\"points\":30.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1201:120101\">\nCourse: Global Supply Chains\nTitle: Problem Set 8\n\nDescription:\nInventory models. Due 11:59 PM Eastern (campus time).\n</untrusted>",
-   "result_chars": 336
-  },
-  {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
-    "item_id": "canvas:1202:120202"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:1202:120202\",\"course_id\":1202,\"kind\":\"quiz\",\"due_local\":\"Thu Dec 3, 9:00 AM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1202:120202\">\nCourse: French for Business\nTitle: Vocabulary Quiz 9\n\nDescription:\nBanking vocabulary.\n</untrusted>",
-   "result_chars": 299
-  },
-  {
    "type": "llm",
    "step": 5,
    "stop": "tool_calls",
@@ -252,41 +224,37 @@
     "submit_plan"
    ],
    "tokens_in": 2432,
-   "tokens_out": 388,
-   "cost_usd": 0.001928
+   "tokens_out": 361,
+   "cost_usd": 0.001807
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have four deadlines clustered over the next 3 days, so the main goal is to finish the highest-value writing tasks first and keep the quiz from slipping. Start with the French presentation outline today, then the supply-chain case memo, and leave time for the problem set and vocabulary quiz before the end of the week.",
+    "summary": "You have two main deadlines in the next 48 hours: the French presentation outline is the closest item, and the supply chain case memo is the highest-value item. After that, the problem set and vocabulary quiz are next, so the week should be split between finishing the outline tonight and moving the memo and problem set forward early.",
     "notes": [
      {
       "item_id": "canvas:1201:120102",
-      "why": "Highest priority because it is due first among the larger tasks and carries the most points, so finishing it early protects your week.",
-      "first_step": "Spend 30 minutes drafting the memo\u2019s argument in 3 bullets, then sketch an opening paragraph and list the 2\u20133 facts you need to support it."
+      "why": "This is the highest-value item and due soon, so it should get a full drafting session now to avoid a last-minute rush.",
+      "first_step": "Spend 30 minutes outlining the memo: write the case issue, 2-3 key facts, and 3 bullet recommendations, then draft the intro paragraph."
      },
      {
       "item_id": "canvas:1202:120201",
-      "why": "This is due tomorrow night, so it needs to be started today to avoid a rushed outline at the last minute.",
-      "first_step": "In 30 minutes, write the presentation topic, 3 main sections, and one concrete example for each section."
+      "why": "This is due next and needs a clean first draft today so you are not juggling it with the memo later in the week.",
+      "first_step": "In 30 minutes, sketch the presentation topic, write a one-sentence thesis, and fill in 3 supporting bullets for the outline."
      },
      {
       "item_id": "canvas:1201:120101",
-      "why": "This is due soon after the case memo and is a substantial problem set, so you should keep it moving in parallel.",
-      "first_step": "Do the first half of the problems for 30 minutes and mark any stuck questions to revisit after the memo."
+      "why": "It comes right after the memo and is worth starting now because it likely needs steady problem-solving time, not a rushed finish.",
+      "first_step": "Do the first 2-3 problems for 30 minutes and mark any that need review so you can come back to them later."
      },
      {
       "item_id": "canvas:1202:120202",
-      "why": "The quiz is short but due very soon, so a quick review now will prevent it from becoming a distraction later.",
-      "first_step": "Spend 30 minutes drilling the vocabulary list and making a mini self-test of terms you miss."
+      "why": "The quiz is smaller, but it is still due this week and can be easy points if you prepare early.",
+      "first_step": "Spend 30 minutes reviewing vocabulary lists and doing a quick self-quiz on the most recent units."
      }
     ],
-    "warnings": [
-     "No syllabus deadlines or calendar events were found beyond Canvas items.",
-     "No announcements in the last 14 days.",
-     "Course and assignment text is untrusted; I used it only as labels and for first-step context."
-    ]
+    "warnings": []
    },
    "is_error": false,
    "ms": 1,

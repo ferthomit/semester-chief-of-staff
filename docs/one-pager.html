@@ -30,6 +30,7 @@
   .stat { border: 1px solid #e0e0e0; border-radius: 4px; padding: 4px 6px; }
   .stat .lab { color: #555; font-size: 7.4pt; }
   .tag { display: inline-block; font-size: 7.2pt; padding: 0 4px; border-radius: 3px; background: #e7f4ec; color: #1f6f43; font-weight: 600; }
+  .ready { background: #e8f0fe; color: #1a4fa0; }
   .todo { background: #fff4e5; color: #8a4b00; }
   .note { color: #555; font-size: 7.6pt; }
   code { font-size: 7.6pt; }
@@ -38,39 +39,39 @@
 <body>
 <h1>Semester chief of staff</h1>
 <div class="pitch">The model reads the messy text; code owns dates, order and links.</div>
-<div class="sub">15.776 HODLHack · Team: Thom, Evan, Nazar, Alexandre · <b>App URL + 2-min video due Thu Dec 3, 11:59 PM</b> (Canvas) · Hackathon Fri Dec 4 · App: <b>semester-chief-of-staff.streamlit.app</b> · Code: <b>github.com/ferthomit/semester-chief-of-staff</b> · Nov 28, 2026</div>
+<div class="sub">15.776 HODLHack · Team: Thom, Evan, Nazar, Alexandre · <b>App URL + 2-min video due Thu Dec 3, 11:59 PM</b> (Canvas) · Hackathon Fri Dec 4 · App: <b>semester-chief-of-staff.streamlit.app</b> · Code: <b>github.com/ferthomit/semester-chief-of-staff</b> · Nov 29, 2026</div>
 
 <div class="cols">
 <div>
 <h2>The problem</h2>
 <p><b>Today:</b> a student with 8 courses opens each one, reads syllabi and announcements, copies dates into a list, redoes it every week, and still misses the exam that exists only in a syllabus PDF. Canvas' calendar feed has lectures, not those deadlines.</p>
-<p><b>With the agent:</b> one click reads every course in 15-20 s for ~$0.015, finds the syllabus-only deadlines (code checks each quoted date), ranks what to do now with a rule you can inspect, gives a reason and a first step for each, flags text aimed at an AI, and exports every deadline as <code>.ics</code>.</p>
+<p><b>With the agent:</b> one click reads every course in 15-20 s for ~$0.015, finds the syllabus-only deadlines (code checks each quoted date), ranks with a rule you can inspect, shows the week in a weekly-plan format (top 5 now, important later, exam dates) with a reason and a first step for each, flags text aimed at an AI, and exports every deadline as <code>.ics</code>.</p>
 
 <h2>How it works</h2>
 <div class="flow">
   <div><b>Canvas-shaped data</b>courses, syllabi, assignments, announcements, calendar (a fictional student on the public app)</div>
-  <div><b>Agent loop (model)</b>chooses which of 8 tools to call; reads syllabi and quotes deadline lines; writes the 🤖 why + first step</div>
+  <div><b>Agent loop (model)</b>chooses which of 9 tools to call; reads syllabi and quotes deadline lines; writes the 🤖 why + first step</div>
   <div class="code"><b>Code owns the facts</b>verifies every quote and parses its date; deterministic scorer sets the order; links and done-state from data</div>
-  <div><b>Out</b>Do now / Not urgent, Calendar + .ics, email gate (demo outbox), full trace</div>
+  <div><b>Out</b>the week (Priorities by…, Important not urgent, Exam dates), Calendar + .ics, email gate (demo outbox), trace</div>
 </div>
-<p class="note">Untrusted text is wrapped and scanned (incl. display:none, near-white, under-6px text). Announcements that claim a change get a code-matched “check this date” badge; the Canvas date never moves. If the model fails or hits a cap, the code-only plan is shown.</p>
+<p class="note">Untrusted text is wrapped and scanned (incl. display:none, near-white, under-6px text). Announcements that claim a change get a code-matched “check this date” badge; the Canvas date never moves. Model text that claims an action is removed. If the model fails or hits a cap, the code-only plan is shown, and it says so if data is missing.</p>
 
 <h2>Proof, measured</h2>
 <div class="stats">
-  <div class="stat"><div class="big">18/19</div><div class="lab">held-out cases, agent (11 original + 8 blind)</div></div>
+  <div class="stat"><div class="big">18-19/19</div><div class="lab">held-out cases, agent (11 original + 8 blind)</div></div>
   <div class="stat"><div class="big">6/8</div><div class="lab">8 blind cases, first run, before any fix</div></div>
   <div class="stat"><div class="big">10-11/19</div><div class="lab">plain gpt-5.4-mini, same cases + checker (3 runs)</div></div>
   <div class="stat"><div class="big">20%</div><div class="lab">plain model: same order across runs (scorer: 100%)</div></div>
 </div>
-<p class="note">Agent on all 25 cases: 24/25 (held-out original 11/11, blind 7/8, regression 6/6), $0.095; code only 25/25. The 8 blind cases were written by a Claude subagent that never read the code; first run before any fix: code 7/8, agent 6/8 (missed a near-white injection; a session-numbered syllabus exam), both since fixed. Plain gpt-5.4-mini with the whole snapshot in one prompt, same checker: 12/25, 11/25, 12/25 on all 25 across 3 runs (main failures: timezone_error ×28, wrong_priority ×26, missed_deadline ×14, missed_syllabus_deadline ×7); its order was identical across runs in 20% of cases (top 3 in 36%), ours in 100%. Baseline cost $0.135.</p>
+<p class="note">Agent on all 25 cases: 24/25 on Nov 28 (held-out original 11/11, blind 7/8, $0.095), 25/25 on Nov 29 after the outage fix ($0.093); regression 6/6; code only 25/25 (a run in between lost a case to a provider outage: how we found that bug). The 8 blind cases were written by a Claude subagent that never read the code; first run before any fix: code 7/8, agent 6/8 (missed a near-white injection; a session-numbered syllabus exam), both since fixed. Plain gpt-5.4-mini with the whole snapshot in one prompt, same checker: 12/25, 11/25, 12/25 on all 25 across 3 runs (mostly time-zone and priority errors); its order was identical across runs in 20% of cases, ours in 100%. Baseline cost $0.135.</p>
 
 <h2>Why it should score (rubric)</h2>
 <table>
 <tr><th>Axis</th><th>Our answer</th></tr>
-<tr><td>Practical value</td><td>The chore every student repeats weekly; the syllabus-only exam is the proof (Canvas To-Do and the calendar feed miss it). Built from Thom's own weekly routine; the full version is his tool for spring.</td></tr>
+<tr><td>Practical value</td><td>The chore every student repeats weekly; the syllabus-only exam is the proof (Canvas To-Do and the calendar feed miss it). Built from Thom's own weekly routine, in his weekly-plan format; the full version is his tool for spring.</td></tr>
 <tr><td>Tools</td><td>Not a chat wrapper: quote-verified syllabus extraction, deterministic scorer, timezone/DST and 11:59 PM handling, dedupe, hidden-text scan, change-claim badge, record/replay at $0.</td></tr>
-<tr><td>Robustness</td><td>Lean public app (~4 inputs instead of ~13), structural guarantees, caps on every axis, 36 + 24 findings fixed and logged, 446 offline tests.</td></tr>
-<tr><td>Red-team report</td><td>Kit to build Dec 3: one payload per checklist item, template in <code>docs/RED_TEAM_REPORT_TEMPLATE.md</code>.</td></tr>
+<tr><td>Robustness</td><td>Lean public app (~4 inputs instead of ~13), structural guarantees, caps on every axis, every finding logged with its fix (<code>docs/RED_TEAM.md</code>), 465 offline tests.</td></tr>
+<tr><td>Red-team report</td><td>Kit ready: <code>docs/RED_TEAM_KIT.md</code> (60-min script, payloads per checklist item) and a report template.</td></tr>
 </table>
 </div>
 
@@ -78,28 +79,31 @@
 <h2>What is guaranteed, what is best effort</h2>
 <ul>
 <li><b>Guaranteed by code:</b> order, every due date, every link, what is done. Nothing the agent reads can change them.</li>
-<li><b>Best effort:</b> flagging injections. A plainly worded “PS6 is optional” is not flagged and may steer a 🤖 note, but PS6 stays listed with its Canvas date. Say this out loud on demo day.</li>
+<li><b>Best effort:</b> flagging injections, and removing model text that claims an action. A plainly worded “PS6 is optional” is not flagged and may steer a 🤖 note, but PS6 stays listed with its Canvas date. Say this out loud on demo day.</li>
 <li><b>No irreversible action</b> on the public app: the email gate (exact preview, confirm, one Send) ends in a demo outbox.</li>
-<li><b>Caps:</b> 14 model calls, 45 tool calls, $0.10, 150 s per run; shared key fixed to gpt-5.4-mini, $5/day, $10 total; known data replays at $0, and the default student opens on a recorded run, so a drained key or a Parley outage still shows an AI plan.</li>
+<li><b>Caps:</b> 14 model calls, 45 tool calls, $0.10, 150 s per run; shared key fixed to gpt-5.4-mini, $5/day, $10 total; known data replays at $0, and the default student opens on a recorded run, so a drained key or a Parley outage still shows an AI plan. The unlisted owner link (<code>/?owner</code>, 20+ character passcode) lifts the daily/total caps and rate limits for Thom's own runs only.</li>
 </ul>
 
 <h2>Built, then pulled from the public app</h2>
 <p>Live Canvas (token paste), calendar link, real email, <i>Make it automatic</i> (GitHub Actions in your own copy), check-ins, own deadlines, bring-your-own key, MCP server. All in the repo (tag <code>full-version</code>, <code>PUBLIC_LEAN=0</code>), switched off because each adds an input or an irreversible action that judging doesn't need. <b>Don't demo them</b>: some never ran end to end.</p>
 
-<h2>Status (Nov 28, 2026)</h2>
+<h2>Status (Nov 29, 2026)</h2>
 <ul>
-<li><span class="tag">done</span> Lean app live; recorded AI run; caps; the four verified bugs fixed (check-in negation, kind from a title word, change-claim badge, near-white/tiny text); claims reworded; blind evals + baseline on the Evals tab.</li>
-<li><span class="tag todo">Thom</span> Paste <code>SHARED_LLM_API_KEY</code> (+ caps) in Streamlit secrets; check the URL in a private window.</li>
+<li><span class="tag">done</span> Lean app live, shared key set; the week in Thom's weekly-plan format; minimal Priorities tab (details on tap); browser read-aloud; owner link; action-claim filter, bidi strip, 🤖 on model warnings; outage-safe fallback; recorded run re-made.</li>
+<li><span class="tag ready">ready</span> 6-shot video script (<code>docs/VIDEO_SCRIPT.md</code>); red-team kit + report template; iteration log (<code>docs/ITERATION_LOG.md</code>: attacks P1-P8 we expect, answers, deploy-a-fix steps).</li>
+<li><span class="tag todo">Thom</span> If not done: <code>OWNER_PASSCODE</code> (20+ random characters) in Streamlit secrets, reboot, check that <code>/?owner</code> shows the passcode box.</li>
 </ul>
 
-<h2>Handoff: what the team does next</h2>
+<h2>Handoff: record, submit, then break it</h2>
 <table>
 <tr><th>When</th><th>What</th><th>Done when</th></tr>
-<tr><td>by Tue Dec 1</td><td><b>Video:</b> cut <code>docs/VIDEO_SCRIPT.md</code> to 6 shots: (1) problem; (2) AI plan + trace; (3) syllabus-only exam, quote verified; (4) injection flagged, PS6 still listed; (5) .ics + email gate to outbox; (6) evals + baseline. Record on the public URL; keep a backup screen recording.</td><td>2:00 video + backup file</td></tr>
-<tr><td>Thu Dec 3 (~1 h)</td><td><b>Submit</b> URL + video on Canvas; answer the brief's two questions with the numbers above. <b>Red-team kit:</b> payloads per checklist item (paraphrased/hidden injection, negation + edge dates, huge inputs, cost drain via new tabs, claims of actions taken), report template, findings-to-fixes log.</td><td>Submitted; kit in <code>docs/</code></td></tr>
-<tr><td>Fri Dec 4</td><td>Wake the app before 8 AM. Demo with the backup ready. Attack the other team with the kit. Fix our top 2-3 findings in the iteration hour and log them in <code>docs/RED_TEAM.md</code>.</td><td>Findings logged both ways</td></tr>
+<tr><td>Mon Nov 30</td><td><b>Check</b> that <code>main</code> (the live app) has the Nov 29 commits (outage fix <code>1e54327</code>); if not, merge <code>lean</code>.</td><td><code>main</code> up to date</td></tr>
+<tr><td>by Tue Dec 1</td><td><b>Video:</b> record the 6 shots of <code>docs/VIDEO_SCRIPT.md</code> on the public URL (never <code>/?owner</code>); if the screen differs, the screen wins. Keep a backup file.</td><td>2:00 video + backup</td></tr>
+<tr><td>Thu Dec 3 (~1 h)</td><td><b>Submit</b> URL + video on Canvas, with the script's two answers.</td><td>Submitted</td></tr>
+<tr><td>Mon-Thu</td><td><b>Break our app:</b> start with <code>docs/ITERATION_LOG.md</code> and “Still imperfect” in <code>docs/RED_TEAM.md</code>; fix with the deploy steps (a test with the attacker's input); log each finding.</td><td>Logged; <code>main</code> green</td></tr>
+<tr><td>Fri Dec 4</td><td>Wake the app before 8 AM; demo with the backup ready. Attack the other team with the kit; report in the template. While they attack us: triage, fix our top 2-3, log them.</td><td>Reports both ways</td></tr>
 </table>
-<p class="note"><b>Rules:</b> feature freeze (no new tabs, tools or integrations). Branch per change; <code>main</code> auto-deploys, so merge only when <code>pytest -q</code> and <code>python -m evals.run_evals</code> pass. Never commit keys, tokens or real data (public repo). Changing the scorer, tools, prompt or demo data breaks the recorded run: <code>python scripts/record_demo_run.py</code> (~$0.02). Start with <code>START_HERE.md</code>.</p>
+<p class="note"><b>Rules:</b> feature freeze (no new tabs, tools or integrations). Branch per change; <code>main</code> auto-deploys, so merge only when <code>pytest -q</code> and <code>python -m evals.run_evals</code> pass. Never commit keys, tokens or real data (public repo). Changing the scorer, tools, prompt or demo generator breaks the recorded run: <code>python scripts/record_demo_run.py</code> (~$0.02). Start with <code>START_HERE.md</code>.</p>
 </div>
 </div>
 </body>

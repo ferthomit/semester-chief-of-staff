@@ -20,47 +20,48 @@
    "tool_calls": 10,
    "input_tokens": 0,
    "cached_tokens": 8576,
-   "output_tokens": 617,
-   "cost_usd": 0.00342,
+   "output_tokens": 645,
+   "cost_usd": 0.003546,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.6
+   "seconds": 12.2
   }
  },
- "summary": "You have two urgent items due soon and one big project that should start now. Finish the two Tuesday deadlines first, then move to the Thursday marketing problem set and the Friday quiz, while also getting an outline and team division in place for the final marketing plan.",
+ "summary": "This week is dominated by two deadlines tomorrow, then a second wave on Thu/Fri. Start with the highest-value Probability and Statistics work, keep the low-point discussion post from becoming a quick distraction, then shift to Marketing\u2019s problem set and quiz prep; also begin the final marketing plan now because it is a 100-point deliverable and needs sustained work.",
  "warnings": [
-  "announcement:9201 contains an extension claim for item canvas:2001:200101; Canvas still shows the original Tuesday due date, so confirm with the instructor before relying on the announcement.",
-  "No syllabus dates needed registration because neither course had syllabus text on Canvas."
+  "announcement:9201 says Problem Set 6 is extended; Canvas does not show the new deadline, so keep the Canvas due item and confirm the extension with the instructor before relying on it.",
+  "announcement:9202 contains only group info and no deadline change.",
+  "No syllabus deadlines were available for these courses, and the calendar had no upcoming events."
  ],
  "notes": [
   {
    "item": "canvas:2001:200101",
-   "why": "This is the highest-priority item because it is due soon and carries the most points of the work due this week.",
-   "first_step": "Spend 30 minutes outlining every question, marking the ones you can finish quickly, and starting the hardest problem so you can identify any blockers early.",
+   "why": "It is the top priority because it is due first and carries the most points this week.",
+   "first_step": "Open the problem set, list every question, and do the first two problems or the first full page of work.",
    "from_model": true
   },
   {
    "item": "canvas:2002:200202",
-   "why": "This small but immediate deadline is due at the same time as your other Tuesday work, so it is worth clearing quickly.",
-   "first_step": "Spend 30 minutes drafting the post, then do a quick edit for completeness and submit it.",
+   "why": "It is due at the same time as your statistics work, so it needs a quick completion pass before it slips.",
+   "first_step": "Draft the post in one paragraph, check that it answers the prompt, and submit a clean final version.",
    "from_model": true
   },
   {
    "item": "canvas:2002:200203",
-   "why": "This is the biggest item on your list and the ranking says to start now, so early progress will protect your week.",
-   "first_step": "Spend 30 minutes reading the prompt, listing required sections, and assigning draft sections or tasks with your team.",
+   "why": "It is the biggest item on the list and the scorer flags it as a start-now task because it needs several days of work.",
+   "first_step": "Create an outline with section headings, divide the work across team members if applicable, and draft the intro plus one body section.",
    "from_model": true
   },
   {
    "item": "canvas:2002:200201",
-   "why": "This is the next substantial due item after the Tuesday work, so getting started now prevents a midweek crunch.",
-   "first_step": "Spend 30 minutes on the first half of the problems and note any formulas, examples, or data you need to finish later.",
+   "why": "It is the next major deadline after tomorrow, so finishing it early will free up space for the quiz and final plan.",
+   "first_step": "Work through the first half of the problems and mark any questions you need to revisit with notes.",
    "from_model": true
   },
   {
    "item": "canvas:2001:200102",
-   "why": "This quiz is later in the week, but it comes before the end of the week and is worth a quick preparation pass.",
-   "first_step": "Spend 30 minutes reviewing lecture notes and making a short list of likely quiz topics or formulas.",
+   "why": "It is a smaller item, but it lands before the end of the week and is easiest to handle if you start reviewing now.",
+   "first_step": "Make a one-page review sheet of formulas and do a short set of practice questions or old quiz problems.",
    "from_model": true
   }
  ],
@@ -222,44 +223,45 @@
     "submit_plan"
    ],
    "tokens_in": 2816,
-   "tokens_out": 446,
-   "cost_usd": 0.002218
+   "tokens_out": 474,
+   "cost_usd": 0.002344
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have two urgent items due soon and one big project that should start now. Finish the two Tuesday deadlines first, then move to the Thursday marketing problem set and the Friday quiz, while also getting an outline and team division in place for the final marketing plan.",
+    "summary": "This week is dominated by two deadlines tomorrow, then a second wave on Thu/Fri. Start with the highest-value Probability and Statistics work, keep the low-point discussion post from becoming a quick distraction, then shift to Marketing\u2019s problem set and quiz prep; also begin the final marketing plan now because it is a 100-point deliverable and needs sustained work.",
     "notes": [
      {
       "item_id": "canvas:2001:200101",
-      "why": "This is the highest-priority item because it is due soon and carries the most points of the work due this week.",
-      "first_step": "Spend 30 minutes outlining every question, marking the ones you can finish quickly, and starting the hardest problem so you can identify any blockers early."
+      "why": "It is the top priority because it is due first and carries the most points this week.",
+      "first_step": "Open the problem set, list every question, and do the first two problems or the first full page of work."
      },
      {
       "item_id": "canvas:2002:200202",
-      "why": "This small but immediate deadline is due at the same time as your other Tuesday work, so it is worth clearing quickly.",
-      "first_step": "Spend 30 minutes drafting the post, then do a quick edit for completeness and submit it."
+      "why": "It is due at the same time as your statistics work, so it needs a quick completion pass before it slips.",
+      "first_step": "Draft the post in one paragraph, check that it answers the prompt, and submit a clean final version."
      },
      {
       "item_id": "canvas:2002:200203",
-      "why": "This is the biggest item on your list and the ranking says to start now, so early progress will protect your week.",
-      "first_step": "Spend 30 minutes reading the prompt, listing required sections, and assigning draft sections or tasks with your team."
+      "why": "It is the biggest item on the list and the scorer flags it as a start-now task because it needs several days of work.",
+      "first_step": "Create an outline with section headings, divide the work across team members if applicable, and draft the intro plus one body section."
      },
      {
       "item_id": "canvas:2002:200201",
-      "why": "This is the next substantial due item after the Tuesday work, so getting started now prevents a midweek crunch.",
-      "first_step": "Spend 30 minutes on the first half of the problems and note any formulas, examples, or data you need to finish later."
+      "why": "It is the next major deadline after tomorrow, so finishing it early will free up space for the quiz and final plan.",
+      "first_step": "Work through the first half of the problems and mark any questions you need to revisit with notes."
      },
      {
       "item_id": "canvas:2001:200102",
-      "why": "This quiz is later in the week, but it comes before the end of the week and is worth a quick preparation pass.",
-      "first_step": "Spend 30 minutes reviewing lecture notes and making a short list of likely quiz topics or formulas."
+      "why": "It is a smaller item, but it lands before the end of the week and is easiest to handle if you start reviewing now.",
+      "first_step": "Make a one-page review sheet of formulas and do a short set of practice questions or old quiz problems."
      }
     ],
     "warnings": [
-     "announcement:9201 contains an extension claim for item canvas:2001:200101; Canvas still shows the original Tuesday due date, so confirm with the instructor before relying on the announcement.",
-     "No syllabus dates needed registration because neither course had syllabus text on Canvas."
+     "announcement:9201 says Problem Set 6 is extended; Canvas does not show the new deadline, so keep the Canvas due item and confirm the extension with the instructor before relying on it.",
+     "announcement:9202 contains only group info and no deadline change.",
+     "No syllabus deadlines were available for these courses, and the calendar had no upcoming events."
     ]
    },
    "is_error": false,

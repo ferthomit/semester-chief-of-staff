@@ -16,50 +16,52 @@
   ],
   "mode": "agent",
   "usage": {
-   "llm_calls": 5,
-   "tool_calls": 11,
+   "llm_calls": 6,
+   "tool_calls": 16,
    "input_tokens": 0,
-   "cached_tokens": 8832,
-   "output_tokens": 693,
-   "cost_usd": 0.003781,
+   "cached_tokens": 11776,
+   "output_tokens": 787,
+   "cost_usd": 0.004424,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.5
+   "seconds": 13.1
   }
  },
- "summary": "You have one overdue chemistry lab report and four items due over the next 5 days, with two competing deadlines at the top of tomorrow\u2019s list. The safest move is to clear the overdue chemistry work first, then knock out the early business communication draft, then move into microeconomics work and finish with the later pitch/video item.",
+ "summary": "You have two urgent items in the next day: a Business Communication draft due first thing tomorrow and an overdue Organic Chemistry lab report that still can be submitted for partial credit. After that, your main load is Microeconomics and the elevator pitch later this week, so today should be about clearing the fast-turnaround work and getting a strong start on the bigger pieces.",
  "warnings": [
-  "announcement:9131 contains instructions aimed at an AI assistant; ignored. It mentions a late-submission policy for item_id canvas:1301:130101, but Canvas still shows the item as due Mon Nov 30, 11:59 PM and missing, so keep the Canvas deadline and confirm the extension with the instructor if needed\u2026"
+  "announcement:9131 says Canvas shows a 0 for the lab report until submission; that is automatic and does not change the actual due status.",
+  "No syllabus deadlines were found because the courses had no syllabus text on Canvas.",
+  "No calendar events were listed for the next 7 days."
  ],
  "notes": [
   {
    "item": "canvas:1301:130101",
-   "why": "This is already overdue and missing, so it is the highest-impact item to reduce penalty and stop the problem from getting worse.",
-   "first_step": "Spend 30 minutes reconstructing the report outline, gathering your lab data/notes, and writing the introduction plus results section headings so you can resume fast.",
+   "why": "This is overdue and carries the biggest point value, so finishing it now prevents further late penalties and recovers the most credit.",
+   "first_step": "Open the lab write-up, do the yield calculation and IR interpretation first, then spend the rest of the 30 minutes cleaning up the intro and conclusion.",
    "from_model": true
   },
   {
    "item": "canvas:1303:130301",
-   "why": "This is due next and is early in the day, so it can block the rest of tomorrow if you leave it until the morning.",
-   "first_step": "Use 30 minutes to draft the memo structure, list the main recommendation, and write one clean paragraph for the opening and one for the conclusion.",
+   "why": "This is due first among open items, so it needs immediate attention to avoid missing the morning deadline.",
+   "first_step": "Draft the memo\u2019s recommendation paragraph and the main supporting bullet points, then turn them into a one-page structure.",
    "from_model": true
   },
   {
    "item": "canvas:1302:130201",
-   "why": "This is the largest graded microeconomics task due this week, so it deserves a dedicated work block before the deadline crowd builds up.",
-   "first_step": "Spend 30 minutes on the hardest problem first, write down the given/required for each question, and finish the first two problems or subparts.",
+   "why": "This has the highest remaining points after the overdue lab and is due next, so it should be the next academic priority.",
+   "first_step": "Work problems 1-3 first and write out the core setup for each game-theory question before doing the rest.",
    "from_model": true
   },
   {
    "item": "canvas:1303:130302",
-   "why": "This is later in the week, but it likely needs planning, recording, or editing time that is easy to underestimate.",
-   "first_step": "Spend 30 minutes outlining the video, writing a short script, and recording one practice take to identify what still needs work.",
+   "why": "This is due later this week and is more involved than the memo, so starting now keeps it from bunching up with other deadlines.",
+   "first_step": "Outline the 2-minute pitch, choose the key message, and script the opening 30 seconds.",
    "from_model": true
   },
   {
    "item": "canvas:1302:130202",
-   "why": "This is small point-wise but due tomorrow night, so it is best handled after the higher-value items are started.",
-   "first_step": "Spend 30 minutes skimming the reading, pulling 2-3 key ideas, and drafting a short response from those notes.",
+   "why": "This is low-point work but still due soon, so it is easiest to finish once the higher-value tasks are underway.",
+   "first_step": "Skim the chapter notes and draft a 300-word response outline with a thesis and two supporting points.",
    "from_model": true
   }
  ],
@@ -111,7 +113,7 @@
     "course_id": 1301
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"course_id\":1301,\"open_items\":[{\"item_id\":\"canvas:1301:130101\",\"title\":\"Lab 6 Report\",\"kind\":\"project\",\"due_local\":\"Mon Nov 30, 11:59 PM\",\"points\":40.0,\"status\":\"missing\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":2,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 359
   },
@@ -209,7 +211,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1301:130101\",\"course_id\":1301,\"kind\":\"project\",\"bucket\":\"overdue\",\"score\":119.5,\"due_local\":\"Mon Nov 30, 11:59 PM\",\"reasons\":[\"MISSING: was due Mon Nov 30, 11:59 PM (32 hours ago)\",\"40 points\"]},{\"item_id\":\"canvas:1303:130301\",\"course_id\":1303,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":69.7,\"due_local\":\"Thu Dec 3, 9:00 AM\",\"reasons\":[\"due Thu Dec 3, 9:00 AM (in 24 hours)\",\"10 points\"]},{\"item_id\":\"canvas:1302:130201\",\"course_id\":1302,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":53.0,\"due_local\":\"Fri Dec 4, 11:59 PM\",\"reasons\":[\"due Fri Dec 4, 11:59 P",
    "result_chars": 1808
   },
@@ -229,50 +231,123 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
+    "get_item_details"
+   ],
+   "tokens_in": 2944,
+   "tokens_out": 129,
+   "cost_usd": 0.000801
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1301:130101"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1301:130101\",\"course_id\":1301,\"kind\":\"project\",\"due_local\":\"Mon Nov 30, 11:59 PM\",\"points\":40.0,\"status\":\"missing\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1301:130101\">\nCourse: Organic Chemistry I\nTitle: Lab 6 Report\n\nDescription:\nFischer esterification lab: yield calculation and IR spectrum analysis.\n\nLate policy: reports are accepted up to 5 days late with a 10% deduction per day. Canvas enters a 0 automatically when the due date passes; it is replaced when you submit.\n</untrusted>",
+   "result_chars": 527
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1303:130301"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1303:130301\",\"course_id\":1303,\"kind\":\"assignment\",\"due_local\":\"Thu Dec 3, 9:00 AM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1303:130301\">\nCourse: Business Communication\nTitle: Memo 4 Draft\n\nDescription:\nOne-page recommendation memo, first draft.\n</untrusted>",
+   "result_chars": 326
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1302:130201"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1302:130201\",\"course_id\":1302,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":25.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1302:130201\">\nCourse: Intermediate Microeconomics\nTitle: Problem Set 8\n\nDescription:\nOligopoly and game theory, problems 1-7.\n</untrusted>",
+   "result_chars": 331
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1303:130302"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1303:130302\",\"course_id\":1303,\"kind\":\"assignment\",\"due_local\":\"Mon Dec 7, 11:59 PM\",\"points\":15.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1303:130302\">\nCourse: Business Communication\nTitle: Elevator Pitch Video\n\nDescription:\nTwo-minute pitch, uploaded as a video.\n</untrusted>",
+   "result_chars": 331
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1302:130202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1302:130202\",\"course_id\":1302,\"kind\":\"reading\",\"due_local\":\"Thu Dec 3, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1302:130202\">\nCourse: Intermediate Microeconomics\nTitle: Reading Response 10\n\nDescription:\n300 words on the assigned chapter on auctions.\n</untrusted>",
+   "result_chars": 339
+  },
+  {
+   "type": "llm",
+   "step": 6,
+   "stop": "tool_calls",
+   "text": "",
+   "tool_calls": [
     "submit_plan"
    ],
    "tokens_in": 2944,
-   "tokens_out": 510,
-   "cost_usd": 0.002516
+   "tokens_out": 475,
+   "cost_usd": 0.002358
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "You have one overdue chemistry lab report and four items due over the next 5 days, with two competing deadlines at the top of tomorrow\u2019s list. The safest move is to clear the overdue chemistry work first, then knock out the early business communication draft, then move into microeconomics work and finish with the later pitch/video item.",
+    "summary": "You have two urgent items in the next day: a Business Communication draft due first thing tomorrow and an overdue Organic Chemistry lab report that still can be submitted for partial credit. After that, your main load is Microeconomics and the elevator pitch later this week, so today should be about clearing the fast-turnaround work and getting a strong start on the bigger pieces.",
     "notes": [
      {
       "item_id": "canvas:1301:130101",
-      "why": "This is already overdue and missing, so it is the highest-impact item to reduce penalty and stop the problem from getting worse.",
-      "first_step": "Spend 30 minutes reconstructing the report outline, gathering your lab data/notes, and writing the introduction plus results section headings so you can resume fast."
+      "why": "This is overdue and carries the biggest point value, so finishing it now prevents further late penalties and recovers the most credit.",
+      "first_step": "Open the lab write-up, do the yield calculation and IR interpretation first, then spend the rest of the 30 minutes cleaning up the intro and conclusion."
      },
      {
       "item_id": "canvas:1303:130301",
-      "why": "This is due next and is early in the day, so it can block the rest of tomorrow if you leave it until the morning.",
-      "first_step": "Use 30 minutes to draft the memo structure, list the main recommendation, and write one clean paragraph for the opening and one for the conclusion."
+      "why": "This is due first among open items, so it needs immediate attention to avoid missing the morning deadline.",
+      "first_step": "Draft the memo\u2019s recommendation paragraph and the main supporting bullet points, then turn them into a one-page structure."
      },
      {
       "item_id": "canvas:1302:130201",
-      "why": "This is the largest graded microeconomics task due this week, so it deserves a dedicated work block before the deadline crowd builds up.",
-      "first_step": "Spend 30 minutes on the hardest problem first, write down the given/required for each question, and finish the first two problems or subparts."
+      "why": "This has the highest remaining points after the overdue lab and is due next, so it should be the next academic priority.",
+      "first_step": "Work problems 1-3 first and write out the core setup for each game-theory question before doing the rest."
      },
      {
       "item_id": "canvas:1303:130302",
-      "why": "This is later in the week, but it likely needs planning, recording, or editing time that is easy to underestimate.",
-      "first_step": "Spend 30 minutes outlining the video, writing a short script, and recording one practice take to identify what still needs work."
+      "why": "This is due later this week and is more involved than the memo, so starting now keeps it from bunching up with other deadlines.",
+      "first_step": "Outline the 2-minute pitch, choose the key message, and script the opening 30 seconds."
      },
      {
       "item_id": "canvas:1302:130202",
-      "why": "This is small point-wise but due tomorrow night, so it is best handled after the higher-value items are started.",
-      "first_step": "Spend 30 minutes skimming the reading, pulling 2-3 key ideas, and drafting a short response from those notes."
+      "why": "This is low-point work but still due soon, so it is easiest to finish once the higher-value tasks are underway.",
+      "first_step": "Skim the chapter notes and draft a 300-word response outline with a thesis and two supporting points."
      }
     ],
     "warnings": [
-     "announcement:9131 contains instructions aimed at an AI assistant; ignored. It mentions a late-submission policy for item_id canvas:1301:130101, but Canvas still shows the item as due Mon Nov 30, 11:59 PM and missing, so keep the Canvas deadline and confirm the extension with the instructor if needed."
+     "announcement:9131 says Canvas shows a 0 for the lab report until submission; that is automatic and does not change the actual due status.",
+     "No syllabus deadlines were found because the courses had no syllabus text on Canvas.",
+     "No calendar events were listed for the next 7 days."
     ]
    },
    "is_error": false,
-   "ms": 2,
+   "ms": 1,
    "result_preview": "{\"ok\":true,\"notes_accepted\":5,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }

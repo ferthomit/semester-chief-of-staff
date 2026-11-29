@@ -1,37 +1,50 @@
 # Team: start here
 
-HODLHack deliverables: **app URL + 2-minute video on Canvas by Thu Dec 3, 11:59 PM**. Event Fri Dec 4, 8 AM-4 PM. **Feature freeze since Sat Nov 28:** no new tabs, tools or integrations; only fixes, docs, the video and the red-team kit.
+**Due Thu Dec 3, 11:59 PM, on Canvas: the app URL + a 2-minute video.** Hackathon Fri Dec 4, 8 AM-4 PM: another team red-teams our app, and we red-team theirs. **Feature freeze since Sat Nov 28:** no new tabs, tools or integrations. Only fixes, tests, docs, the video and red-teaming.
 
-Read in this order: [docs/one-pager.pdf](docs/one-pager.pdf) (the whole project on one page) → this file → [README.md](README.md) → [docs/CONTEXT.md](docs/CONTEXT.md) (why it's built this way).
+Thom handed the project over on Nov 29. It is ready to submit. **Your job:** record the video and submit it, then try to break the app and fix what you find.
 
-## Status (Nov 28, evening)
+Read in this order: [docs/one-pager.pdf](docs/one-pager.pdf) (the project on one page) → this file → [README.md](README.md) → [docs/CONTEXT.md](docs/CONTEXT.md) (why it is built this way).
 
-**Live:** https://semester-chief-of-staff.streamlit.app, the **lean** public app (decided Nov 28 after a side review: 4 planners, 4 red-teamers, 3 judges). It runs on a fictional student and has about 4 inputs: AI plan, Quick plan, the pretend date, the demo-data editor. The default student opens on a **recorded AI run** replayed at $0; data someone already ran replays too. The full app (live Canvas, check-ins, *Make it automatic*, owner mode, real email, your own key, MCP) is in the repo behind `PUBLIC_LEAN=0` (tag `full-version`), and is **not** shown on the public URL.
+## What is done (Nov 29)
 
-- **The pitch:** the model reads the messy text; code owns dates, order and links. The proof: the exam that exists only in a syllabus, found by the agent, its date checked by code.
-- **Fixed on Nov 28** (the side review's verified bugs): "problem set 6 is not done" no longer checks it in as done; a 5-pt "Exam prep reading" no longer gets exam lead time; announcements that claim a change get a **check this date** badge (Canvas date unchanged); near-white and under-6px text counts as hidden; syllabus deadlines listed by session number take that session's date; the Calendar `.ics` no longer duplicates syllabus deadlines; a push can no longer leave old modules loaded on Streamlit Cloud.
-- **Claims, reworded everywhere:** injection flagging is best effort; the guarantee is structural (order, dates, links, done-state from code). Canvas tokens are full-access (the app only makes GET calls).
-- **Evals** (Under the hood → Evals; [docs/EVAL_LOG.md](docs/EVAL_LOG.md)): held-out = 01-07, 09-12 (11 original) + 16-23 (8 written blind on Nov 28 by a Claude subagent that never read `chief/`); regression = 08, 13-15, 24-25. **First blind run, before any fix: code 7/8, agent 6/8.** After the fixes: code 25/25; agent 24/25 (held-out 18/19: original 11/11, blind 7/8; regression 6/6), $0.095. **Plain-model baseline** (same cases and checker, plain gpt-5.4-mini, whole snapshot in one prompt, 3 runs): 12/25, 11/25, 12/25 on all 25, held-out 10-11/19; order identical across runs in 20% of cases vs 100% for the scorer ($0.135).
-- **Tests:** 446 offline tests (`pytest -q`, no network, no paid calls).
+- **Live:** https://semester-chief-of-staff.streamlit.app, the **lean** public app, on a fictional student (Jordan Lee: 8 courses, 12 planted traps). About 4 inputs: AI plan, Quick plan, the pretend date, the demo-data editor. The default student opens on a **recorded AI run**, replayed at $0; data someone already ran replays too. `main` auto-deploys. The full app (live Canvas, check-ins, *Make it automatic*, real email, your own key) runs locally with `PUBLIC_LEAN=0`, and the MCP server is a separate local script (tag `full-version`). None of it is on the public URL.
+- **The pitch:** the model reads the messy text; code owns dates, order and links. The proof: the midterm that exists only in a syllabus, found by the agent, its quote and date checked by code.
+- **New on Nov 29:**
+  - **The week in Thom's weekly-plan format**, computed by code with the scorer's rule ([chief/summary.py](chief/summary.py)): *Priorities by <day>* (top 5 overdue or due in the next 7 days), *Important, not urgent* (exams, projects and 50+ pt work further out, including "start now"), *Exam dates* (other exams in the next 60 days). Optional, ungraded and bonus work, readings with no points, class sessions and other events are left out. The email, `plan.md` and the HTML start with it.
+  - **Minimal Priorities tab:** one caption, then the week. Tap a line for its reason and first step (🤖 when the AI wrote them) and *Why this rank*. Warnings, everything else and the AI's overview are collapsed. The Calendar tab opens with the same week. **🔊 Read aloud** uses the browser's own voice: no key, no cost.
+  - **Owner link** `/?owner`, for Thom's own demo runs (needs `OWNER_PASSCODE`, below).
+  - **Hardening:** 🤖 notes, summary or warnings that claim something was already sent, submitted or paid are removed and replaced by a code warning (best effort). Model-written warnings carry 🤖. Bidi control characters are stripped from titles and text. A model-provider outage can no longer turn into "Nothing is due". The demo's HTML-title trap is gone (it looked like a glitch). The recorded run was re-made ($0.0145).
+- **Evals** (Under the hood → Evals; [docs/EVAL_LOG.md](docs/EVAL_LOG.md)). Held-out = 01-07 and 09-12, plus 16-23, written blind on Nov 28 by a Claude subagent that never read `chief/`. Regression = 08, 13-15, 24-25. **First blind run, before any fix: code 7/8, agent 6/8.** Since then: code 25/25. Agent: 24/25 on Nov 28 (held-out 18/19: original 11/11, blind 7/8; $0.095) and 25/25 on Nov 29 after the outage fix (held-out 19/19; $0.093); regression 6/6 both times. A Nov 29 run in between lost one case because the model provider never answered: that is how the outage bug was found. **Plain-model baseline** (plain gpt-5.4-mini, same cases and checker, 3 runs): held-out 10-11/19, and the same order across runs in 20% of cases vs 100% for our scorer ($0.135). Quote only what the Evals tab shows.
+- **Tests:** 465 offline tests (`pytest -q`, about 20 s, no network, no paid calls).
+- **Ready for you:** [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) (6 shots, 2:00), [docs/RED_TEAM_KIT.md](docs/RED_TEAM_KIT.md) (60-minute script and payloads for the team we attack), [docs/RED_TEAM_REPORT_TEMPLATE.md](docs/RED_TEAM_REPORT_TEMPLATE.md), [docs/ITERATION_LOG.md](docs/ITERATION_LOG.md) (the attacks we expect, P1-P8, with prepared answers and the deploy-a-fix steps).
 
-### Secrets (Streamlit Cloud → the app → Settings → Secrets; only Thom's account)
+## Secrets (Streamlit Cloud → the app → Settings → Secrets; Thom's account only)
 
 | Secret | What it does |
 |---|---|
-| `SHARED_LLM_API_KEY` | The Parley key visitors' AI plan runs on (fixed to gpt-5.4-mini on the lean app). Without it: the recorded run and Quick plan still work; new data can't get an AI plan. |
-| `RUN_CAP_USD`, `SHARED_DAILY_CAP_USD`, `SHARED_TOTAL_CAP_USD` | Optional caps for visitors (defaults 0.10 / 5 / 10 USD). |
-| `OWNER_PASSCODE` | 20+ random characters. On the unlisted owner link **https://semester-chief-of-staff.streamlit.app/?owner**, Thom unlocks his session: his own runs skip the daily/total caps and the rate limits (per-run limits stay) and are not counted against visitors' caps. Nothing else is unlocked. |
+| `SHARED_LLM_API_KEY` | **Set.** The Parley key visitors' AI plan runs on, fixed to gpt-5.4-mini. Without it, the recorded run and Quick plan still work; new data gets no AI plan. |
+| `RUN_CAP_USD`, `SHARED_DAILY_CAP_USD`, `SHARED_TOTAL_CAP_USD` | Optional caps (defaults 0.10 / 5 / 10 USD): per run (owner runs too), per UTC day, in total. |
+| `OWNER_PASSCODE` | **Not set yet (Nov 29).** 20+ random characters. On the unlisted link https://semester-chief-of-staff.streamlit.app/?owner, the right passcode unlocks that browser session: its AI runs on the shared key skip the daily/total caps and the AI-run rate limits, and are not counted against visitors' caps. Per-run limits stay ($0.10, 14 model calls, 45 tool calls, 150 s), and so do the free-recompute limits (Quick plan, replays, the Calendar tab). Nothing else unlocks: no email, no other key. 5 tries per session per hour. |
 
-If Thom's Parley credit runs low, swap `SHARED_LLM_API_KEY` for a teammate's Parley key (one has $30 unused) and reboot. Everything else (owner key, SMTP, Canvas, provider/model) is ignored while `PUBLIC_LEAN` is on. Never put any secret in the repository. After changing secrets, **reboot** the app (⋮ → Reboot app).
+**Thom, if not done (2 steps):**
 
-## What the team does next
+1. Add `OWNER_PASSCODE` and Save. Make one with `python3 -c "import secrets; print(secrets.token_urlsafe(24))"`. Keep it in a password manager, never in the repo.
+2. ⋮ → **Reboot app**. Open `/?owner` in a private window: the sidebar shows **Owner** with a passcode box. "Owner mode is not set up on this server" means the secret is missing or shorter than 20 characters.
 
-| When | Who | What | Done when |
-|---|---|---|---|
-| by Tue Dec 1 | ? | **Video:** cut [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) to the 6 shots at its top (problem; AI plan + trace; syllabus-only exam with the quote verified; injection flagged and PS6 still listed; .ics + email gate to the outbox; evals + baseline). Record on the public URL. **Keep a backup recording.** | 2:00 video + backup file |
-| Thu Dec 3 (~1 h) | ? | **Submit** the URL + video on Canvas, with the two answers in the script (use the eval and baseline numbers, never more than the Evals tab shows). | Submitted |
-| Thu Dec 3 | ? | **Red-team kit** for the team we attack: one prepared payload per checklist item (paraphrased and hidden injections; negation and edge dates; huge inputs; cost drain via new tabs/headers; making the agent claim it took an action; privacy/error echo), [docs/RED_TEAM_REPORT_TEMPLATE.md](docs/RED_TEAM_REPORT_TEMPLATE.md), and a findings-to-fixes log for our own iteration hour. | Kit in `docs/` |
-| Fri Dec 4 | all | Wake the app before 8 AM (open the URL once). Demo with the backup ready. Attack the other team with the kit. Fix our top 2-3 findings in the iteration hour; log them in [docs/RED_TEAM.md](docs/RED_TEAM.md). | Findings logged both ways |
+Without it, everything still works; our own live runs just share the visitors' caps.
+
+If the Parley credit runs low, Thom swaps `SHARED_LLM_API_KEY` for a teammate's Parley key (one has $30 unused). The lean app ignores the owner key, SMTP, Canvas and provider/model secrets. After changing secrets, **reboot** (⋮ → Reboot app). A reboot also resets the spend and rate counters and ends an owner session. Never put a secret in the repository.
+
+## What the team does
+
+| When | What | Done when |
+|---|---|---|
+| Mon Nov 30, first | **Check that the live app runs the Nov 29 work.** `git log origin/main --oneline` must show `1e54327` (the outage fix) and the Nov 29 docs and eval results. If not, merge `lean` into `main` (a fast-forward), wait a minute or two for the redeploy, and open the URL: *Under the hood → Evals* should show the Nov 29 agent run (25/25). | `main` has the Nov 29 commits |
+| by Tue Dec 1 | **Video:** record [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md) (6 shots) on the public URL, never `/?owner`. If the screen differs from the script (code changed, run re-recorded), the screen wins: fix that line of the script. **Keep a backup file.** | 2:00 video + backup |
+| Thu Dec 3 (~1 h) | **Submit** the URL + video on Canvas, with the two answers at the top of the script. Never quote more than the Evals tab shows. | Submitted |
+| Mon-Thu | **Break our app** before the other team does. Start with [docs/ITERATION_LOG.md](docs/ITERATION_LOG.md) (P1-P8) and "Still imperfect" in [docs/RED_TEAM.md](docs/RED_TEAM.md). Fix what you find with the [deploy steps](docs/ITERATION_LOG.md#deploy-a-fix-in-the-hour), each fix with a test that uses the attacker's exact input. Log every finding in RED_TEAM.md. | Findings logged; `main` passes `pytest -q` and the free evals |
+| Fri Dec 4 | Wake the app before 8 AM (open the URL once). Demo with the backup video ready. **Attack the other team** with [docs/RED_TEAM_KIT.md](docs/RED_TEAM_KIT.md) and report in [docs/RED_TEAM_REPORT_TEMPLATE.md](docs/RED_TEAM_REPORT_TEMPLATE.md). **While they attack us:** triage with ITERATION_LOG.md, fix our top 2-3, log them there and in RED_TEAM.md. | Reports both ways |
 
 ## Set up (10 minutes)
 
@@ -43,20 +56,31 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 PUBLIC_LEAN=0 .venv/bin/streamlit run app.py        # the full app: paste your own Parley key in the sidebar
 ```
 
-For the lean app's AI plan locally, put `SHARED_LLM_API_KEY = "..."` (your own Parley key) in `.streamlit/secrets.toml` (git-ignored).
+For the lean app's AI plan locally, put `SHARED_LLM_API_KEY = "..."` (your own Parley key) in `.streamlit/secrets.toml` (git-ignored). For the owner box locally, add a 20+ character `OWNER_PASSCODE` there and open http://localhost:8501/?owner.
 
 ## Rules
 
-- **Branch per change**, PR into `main`, one reviewer. **`main` auto-deploys**: merge only when `pytest -q` and `python -m evals.run_evals` pass.
+- **Branch per change**, PR into `main`, one reviewer. **`main` auto-deploys**: merge only when `pytest -q` and `python -m evals.run_evals` pass. There is no CI: run both yourself (every eval case must pass: 25/25 today), as in the [deploy steps](docs/ITERATION_LOG.md#deploy-a-fix-in-the-hour).
+- **Freeze:** fixes, tests and docs only. No new inputs on the public app.
 - **The recorded run:** changing the scorer, the tools, the prompt or the demo generator breaks `recordings/demo_default.json` (`tests/test_lean.py` fails). Re-record: `PARLEY_API_KEY=... python scripts/record_demo_run.py` (~$0.02; it refuses runs with tool errors). `--check` is free.
 - **Evals:** if you change the scorer or prompt, run `python -m evals.run_evals --agent` (~$0.10) and add a row to `docs/EVAL_LOG.md`. Only held-out rows measure quality; a case written after seeing a failure is a regression case (`"set": "regression"`).
 - **Never commit real data, tokens, keys or emails.** The repo is public. Synthetic data only.
-- **Spend:** one agent run ≈ $0.015; full agent eval ≈ $0.10; baseline ≈ $0.13. Use your own Parley key; the key goes in the environment, never in a file in the repo.
-- **Don't demo** what was pulled from the public app (live Canvas, *Make it automatic*, real email, MCP): some of it never ran end to end.
+- **Spend:** one agent run ≈ $0.015; full agent eval ≈ $0.10; baseline ≈ $0.13. Use your own Parley key, in the environment, never in a file in the repo.
+- **Don't demo** what was pulled from the public app (live Canvas, *Make it automatic*, real email, MCP): some of it never ran end to end. Never show `/?owner` on screen.
 
 ## Say this out loud on demo day
 
 - Injection flagging is best effort: a plainly worded "PS6 is optional" is not flagged and may steer a 🤖 note, but PS6 stays listed with its Canvas date.
+- The action-claim filter is best effort too: "PS6 was already submitted" is removed, a paraphrase ("the TA confirmed it was submitted") is not. Done-state still comes only from Canvas, and the model has no tool that sends or submits.
 - The spend ledger resets when Streamlit restarts; Parley's monthly credit is the hard backstop.
-- Per-visitor limits rely on a header a visitor can forge; the global hourly limit, the dollar caps and the $0 replay are the backstop.
-- The blind cases were written by a Claude subagent: independent of our code, not of our model family.
+- Per-visitor limits key on the visitor's network address: a visitor can forge it, and on shared wifi a whole room counts as one visitor. The global hourly limit, the dollar caps and the $0 replay are the backstop.
+- The blind cases were written by a Claude subagent that never read our code: independent of the code, but not of Claude, which helped write it (the agent itself runs gpt-5.4-mini).
+
+## After Dec 4 (the full version)
+
+Kept off the public app on purpose, to keep it lean:
+
+- Read-aloud with an ElevenLabs voice we choose (today: the browser's own voice).
+- Speech input.
+- A style box (tone and length of the plan).
+- Live Canvas for spring: the full version (tag `full-version`, `PUBLIC_LEAN=0`) with token paste. Then ask MIT IS&T for a Canvas developer key (OAuth), and set up a sender account for the email.

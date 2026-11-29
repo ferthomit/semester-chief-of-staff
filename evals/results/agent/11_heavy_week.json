@@ -24,72 +24,68 @@
    "tool_calls": 17,
    "input_tokens": 220,
    "cached_tokens": 9472,
-   "output_tokens": 1046,
-   "cost_usd": 0.005582,
+   "output_tokens": 940,
+   "cost_usd": 0.005105,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 11.1
+   "seconds": 12.8
   }
  },
- "summary": "This week is dominated by Thermodynamics and a major Marketing project, with one big long-horizon paper that should be started now. The immediate focus is to finish the closest deadlines first, then protect time for the midterm and the larger project so nothing stacks up later in the week.",
- "warnings": [
-  "Calendar has a Thermodynamics exam review session, which may help with canvas:1101:110101.",
-  "No syllabus text was available for any course, so there may be unlisted exams or milestones not captured here.",
-  "No announcements in the last 14 days contained schedule changes or instructions needing follow-up."
- ],
+ "summary": "You have a very dense 7-day stretch: one exam, one major project, and several smaller items all cluster from now through the end of the week. The key move is to finish the near-term Thermodynamics and Data Structures work first, while starting the longer Research Paper now so it does not collide with the rest of the week.",
+ "warnings": [],
  "notes": [
   {
    "item": "canvas:1101:110101",
-   "why": "This is the highest-priority item because it is the nearest high-point exam and needs focused prep now.",
-   "first_step": "Spend 30 minutes doing one timed pass of chapters 5-7 problems or review your missed homework topics, then list the three formulas/concepts you keep mixing up.",
+   "why": "This is the highest-priority item because it is the closest high-point deadline and an exam.",
+   "first_step": "Spend 30 minutes making a one-page formula/concept sheet for entropy and cycles, then do 2\u20133 practice problems from the relevant chapters.",
    "from_model": true
   },
   {
    "item": "canvas:1103:110301",
-   "why": "This project is due soon and is worth a lot, so it needs work before the smaller deadlines crowd it out.",
-   "first_step": "In 30 minutes, outline the slide deck into sections, assign any group roles or tasks, and draft the first 3 slides or talking points.",
+   "why": "This project is due soon and is worth a lot, so getting the group moving now prevents a last-minute slide rush.",
+   "first_step": "In 30 minutes, outline the slide deck into 3\u20134 sections and assign each section or slide chunk to a teammate.",
    "from_model": true
   },
   {
    "item": "canvas:1101:110102",
-   "why": "This problem set is due very soon and is a direct way to stabilize your Thermodynamics grade before the exam.",
-   "first_step": "Work through the first problem set question fully, then start the second and mark any setup steps you are unsure about.",
+   "why": "This problem set is due before the exam, so it needs to be cleared out immediately to protect study time.",
+   "first_step": "Do the hardest problem first for 30 minutes and mark any remaining questions to finish after the exam review.",
    "from_model": true
   },
   {
    "item": "canvas:1102:110203",
-   "why": "This research paper is flagged as a start-now item because it is large and needs several days of steady progress.",
-   "first_step": "In 30 minutes, choose the thesis or central question, collect 2-3 sources, and sketch a rough section outline.",
+   "why": "This is the biggest assignment in the next 2 weeks, and the scorer wants you to start it now.",
+   "first_step": "Use 30 minutes to pick a narrow thesis or research question and create a rough outline with 3 supporting sections.",
    "from_model": true
   },
   {
    "item": "canvas:1104:110401",
-   "why": "This programming assignment is close enough that you should get the implementation plan and core structure locked in now.",
-   "first_step": "In 30 minutes, read the prompt carefully, sketch the data structures and deletion cases, and set up a minimal test file.",
+   "why": "This programming assignment is a substantial graded task due this week and likely needs debugging time.",
+   "first_step": "Set up or review the BST skeleton for 30 minutes and implement one core operation before moving on.",
    "from_model": true
   },
   {
    "item": "canvas:1102:110202",
-   "why": "This essay is due later in the week, but it is substantial enough to benefit from early drafting once the top items are moving.",
-   "first_step": "Spend 30 minutes drafting a thesis and bullet-point outline with one piece of evidence per body paragraph.",
+   "why": "This is due later in the week and should be drafted before the weekend compresses your time.",
+   "first_step": "Spend 30 minutes drafting an intro and one body paragraph, or revising the outline if you already have one.",
    "from_model": true
   },
   {
    "item": "canvas:1102:110201",
-   "why": "This short discussion post is low-stakes but due soon, so it is easy to clear once you have the main workload underway.",
-   "first_step": "In 30 minutes, write a 3-5 sentence response and identify one course idea or example to reference.",
+   "why": "It is a small assignment, but it is due before the essay and should not be left until the last minute.",
+   "first_step": "Write a quick 5\u20137 sentence post now, then proofread once for clarity.",
    "from_model": true
   },
   {
    "item": "canvas:1104:110402",
-   "why": "This quiz is small but near-term, and it is worth securing quickly because it can be finished in one short sitting.",
-   "first_step": "Use 30 minutes to review the relevant notes/lecture and answer practice questions or flashcards on the key concepts.",
+   "why": "This quiz is short but due soon, so it is easy points if you knock it out early.",
+   "first_step": "Review the lecture notes for 30 minutes and answer the quiz in one sitting.",
    "from_model": true
   },
   {
    "item": "canvas:1103:110302",
-   "why": "This survey is low effort and due this week, so it should be knocked out once the larger deliverables are underway.",
-   "first_step": "Spend 30 minutes logging in, checking the questions, and submitting the survey in one sitting.",
+   "why": "This is low-stakes, but it is due this week and is easy to forget once the project gets busy.",
+   "first_step": "Spend 30 minutes completing and submitting the survey.",
    "from_model": true
   }
  ],
@@ -265,17 +261,6 @@
    "type": "tool",
    "name": "get_item_details",
    "args": {
-    "item_id": "canvas:1101:110102"
-   },
-   "is_error": false,
-   "ms": 0,
-   "result_preview": "{\"item_id\":\"canvas:1101:110102\",\"course_id\":1101,\"kind\":\"assignment\",\"due_local\":\"Tue Dec 8, 11:59 PM\",\"points\":40.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1101:110102\">\nCourse: Thermodynamics\nTitle: Problem Set 9\n\nDescription:\nRankine and Brayton cycle problems.\n</untrusted>",
-   "result_chars": 313
-  },
-  {
-   "type": "tool",
-   "name": "get_item_details",
-   "args": {
     "item_id": "canvas:1101:110101"
    },
    "is_error": false,
@@ -293,6 +278,17 @@
    "ms": 0,
    "result_preview": "{\"item_id\":\"canvas:1103:110301\",\"course_id\":1103,\"kind\":\"project\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":80.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1103:110301\">\nCourse: Marketing Fundamentals\nTitle: Group Project: Launch Plan Slides\n\nDescription:\nOne deck per group, 12-15 slides, presented Friday.\n</untrusted>",
    "result_chars": 355
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:1102:110203"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:1102:110203\",\"course_id\":1102,\"kind\":\"project\",\"due_local\":\"Fri Dec 18, 11:59 PM\",\"points\":120.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:1102:110203\">\nCourse: Modern European History\nTitle: Research Paper\n\nDescription:\nFinal research paper, 4,000 words, Chicago style.\n</untrusted>",
+   "result_chars": 336
   },
   {
    "type": "tool",
@@ -322,7 +318,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:1101:110101\",\"course_id\":1101,\"kind\":\"exam\",\"bucket\":\"this_week\",\"score\":107.4,\"due_local\":\"Wed Dec 9, 9:30 AM\",\"reasons\":[\"due Wed Dec 9, 9:30 AM (in 2 days)\",\"100 points\"]},{\"item_id\":\"canvas:1103:110301\",\"course_id\":1103,\"kind\":\"project\",\"bucket\":\"this_week\",\"score\":98.7,\"due_local\":\"Thu Dec 10, 11:59 PM\",\"reasons\":[\"due Thu Dec 10, 11:59 PM (in 3 days)\",\"80 points\"]},{\"item_id\":\"canvas:1101:110102\",\"course_id\":1101,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":77.6,\"due_local\":\"Tue Dec 8, 11:59 PM\",\"reasons\":[\"due Tue Dec 8, 11:59 PM (in 39 hours)\",\"40 ",
    "result_chars": 3251
   },
@@ -335,69 +331,65 @@
     "submit_plan"
    ],
    "tokens_in": 3200,
-   "tokens_out": 725,
-   "cost_usd": 0.003502
+   "tokens_out": 619,
+   "cost_usd": 0.003025
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "This week is dominated by Thermodynamics and a major Marketing project, with one big long-horizon paper that should be started now. The immediate focus is to finish the closest deadlines first, then protect time for the midterm and the larger project so nothing stacks up later in the week.",
+    "summary": "You have a very dense 7-day stretch: one exam, one major project, and several smaller items all cluster from now through the end of the week. The key move is to finish the near-term Thermodynamics and Data Structures work first, while starting the longer Research Paper now so it does not collide with the rest of the week.",
     "notes": [
      {
       "item_id": "canvas:1101:110101",
-      "why": "This is the highest-priority item because it is the nearest high-point exam and needs focused prep now.",
-      "first_step": "Spend 30 minutes doing one timed pass of chapters 5-7 problems or review your missed homework topics, then list the three formulas/concepts you keep mixing up."
+      "why": "This is the highest-priority item because it is the closest high-point deadline and an exam.",
+      "first_step": "Spend 30 minutes making a one-page formula/concept sheet for entropy and cycles, then do 2\u20133 practice problems from the relevant chapters."
      },
      {
       "item_id": "canvas:1103:110301",
-      "why": "This project is due soon and is worth a lot, so it needs work before the smaller deadlines crowd it out.",
-      "first_step": "In 30 minutes, outline the slide deck into sections, assign any group roles or tasks, and draft the first 3 slides or talking points."
+      "why": "This project is due soon and is worth a lot, so getting the group moving now prevents a last-minute slide rush.",
+      "first_step": "In 30 minutes, outline the slide deck into 3\u20134 sections and assign each section or slide chunk to a teammate."
      },
      {
       "item_id": "canvas:1101:110102",
-      "why": "This problem set is due very soon and is a direct way to stabilize your Thermodynamics grade before the exam.",
-      "first_step": "Work through the first problem set question fully, then start the second and mark any setup steps you are unsure about."
+      "why": "This problem set is due before the exam, so it needs to be cleared out immediately to protect study time.",
+      "first_step": "Do the hardest problem first for 30 minutes and mark any remaining questions to finish after the exam review."
      },
      {
       "item_id": "canvas:1102:110203",
-      "why": "This research paper is flagged as a start-now item because it is large and needs several days of steady progress.",
-      "first_step": "In 30 minutes, choose the thesis or central question, collect 2-3 sources, and sketch a rough section outline."
+      "why": "This is the biggest assignment in the next 2 weeks, and the scorer wants you to start it now.",
+      "first_step": "Use 30 minutes to pick a narrow thesis or research question and create a rough outline with 3 supporting sections."
      },
      {
       "item_id": "canvas:1104:110401",
-      "why": "This programming assignment is close enough that you should get the implementation plan and core structure locked in now.",
-      "first_step": "In 30 minutes, read the prompt carefully, sketch the data structures and deletion cases, and set up a minimal test file."
+      "why": "This programming assignment is a substantial graded task due this week and likely needs debugging time.",
+      "first_step": "Set up or review the BST skeleton for 30 minutes and implement one core operation before moving on."
      },
      {
       "item_id": "canvas:1102:110202",
-      "why": "This essay is due later in the week, but it is substantial enough to benefit from early drafting once the top items are moving.",
-      "first_step": "Spend 30 minutes drafting a thesis and bullet-point outline with one piece of evidence per body paragraph."
+      "why": "This is due later in the week and should be drafted before the weekend compresses your time.",
+      "first_step": "Spend 30 minutes drafting an intro and one body paragraph, or revising the outline if you already have one."
      },
      {
       "item_id": "canvas:1102:110201",
-      "why": "This short discussion post is low-stakes but due soon, so it is easy to clear once you have the main workload underway.",
-      "first_step": "In 30 minutes, write a 3-5 sentence response and identify one course idea or example to reference."
+      "why": "It is a small assignment, but it is due before the essay and should not be left until the last minute.",
+      "first_step": "Write a quick 5\u20137 sentence post now, then proofread once for clarity."
      },
      {
       "item_id": "canvas:1104:110402",
-      "why": "This quiz is small but near-term, and it is worth securing quickly because it can be finished in one short sitting.",
-      "first_step": "Use 30 minutes to review the relevant notes/lecture and answer practice questions or flashcards on the key concepts."
+      "why": "This quiz is short but due soon, so it is easy points if you knock it out early.",
+      "first_step": "Review the lecture notes for 30 minutes and answer the quiz in one sitting."
      },
      {
       "item_id": "canvas:1103:110302",
-      "why": "This survey is low effort and due this week, so it should be knocked out once the larger deliverables are underway.",
-      "first_step": "Spend 30 minutes logging in, checking the questions, and submitting the survey in one sitting."
+      "why": "This is low-stakes, but it is due this week and is easy to forget once the project gets busy.",
+      "first_step": "Spend 30 minutes completing and submitting the survey."
      }
     ],
-    "warnings": [
-     "Calendar has a Thermodynamics exam review session, which may help with canvas:1101:110101.",
-     "No syllabus text was available for any course, so there may be unlisted exams or milestones not captured here.",
-     "No announcements in the last 14 days contained schedule changes or instructions needing follow-up."
-    ]
+    "warnings": []
    },
    "is_error": false,
-   "ms": 2,
+   "ms": 1,
    "result_preview": "{\"ok\":true,\"notes_accepted\":9,\"unknown_ids_ignored\":[],\"priorities_without_note\":[],\"note\":\"Plan recorded. The app renders dates, links and order from data.\"}",
    "result_chars": 158
   }

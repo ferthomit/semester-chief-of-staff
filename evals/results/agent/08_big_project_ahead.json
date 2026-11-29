@@ -18,56 +18,53 @@
   "mode": "agent",
   "usage": {
    "llm_calls": 5,
-   "tool_calls": 12,
+   "tool_calls": 17,
    "input_tokens": 0,
    "cached_tokens": 8704,
-   "output_tokens": 682,
-   "cost_usd": 0.003722,
+   "output_tokens": 775,
+   "cost_usd": 0.004141,
    "model": "gpt-5.4-mini",
    "provider": "parley",
-   "seconds": 9.7
+   "seconds": 12.3
   }
  },
- "summary": "This week is dominated by two things: keep all small deadlines from stacking up, and start the capstone now so the final report/code does not become a last-minute crunch. Use the next 48 hours to clear the quiz/survey items, then protect a longer block for the project and the remaining written responses.",
- "warnings": [
-  "No syllabus deadlines were found in Canvas for these courses, so there may be nothing extra to register beyond the open assignments.",
-  "No announcements or calendar events in the last 14 days / next 7 days added anything that changes the plan."
- ],
+ "summary": "This week is dominated by a cluster of small deadlines plus one major project that should be started now. The highest-leverage move is to get the capstone underway today, then clear the due-soon items in Public Speaking, Data Science Practicum, and Art History over the next few days.",
+ "warnings": [],
  "notes": [
   {
    "item": "canvas:801:80101",
-   "why": "This is the biggest item by far and the scorer says it needs start-now attention because it is due soon and worth many points.",
-   "first_step": "Spend 30 minutes making a final-deliverable checklist from the report/code requirements, then list the remaining sections, files, and data cleanup tasks.",
+   "why": "This is the biggest item and the scorer says it needs an early start because it is a high-point project due in about 10 days.",
+   "first_step": "Open the project materials, make a quick outline of the report sections, and create a checklist for the code cleanup and write-up.",
    "from_model": true
   },
   {
    "item": "canvas:801:80102",
-   "why": "This is due very soon and should be finished before you switch attention to larger work.",
-   "first_step": "Open the prompt, draft the post in 10 minutes, then do a quick edit and submit.",
+   "why": "This low-point discussion is due first among the remaining small tasks and can be finished quickly to avoid an avoidable late mark.",
+   "first_step": "Pick one chart from your project, draft the post around it, and write the question for peers.",
    "from_model": true
   },
   {
    "item": "canvas:803:80302",
-   "why": "This has the nearest deadline, so it is the first quick win to remove before tomorrow.",
-   "first_step": "Complete the survey in one sitting and submit it immediately.",
+   "why": "This is due next and is extremely quick, so clearing it now removes an immediate deadline with almost no time cost.",
+   "first_step": "Open the survey and submit it in one sitting; it should take only a few minutes.",
    "from_model": true
   },
   {
    "item": "canvas:802:80201",
-   "why": "This is due this week and can be handled in a short focused block once the urgent quiz/survey are done.",
-   "first_step": "Read the reflection prompt, jot 3 bullet points from the visit, and turn them into a rough paragraph.",
+   "why": "This reflection is due later this week and needs a short writing block before the deadline rush hits.",
+   "first_step": "Choose one work from the gallery, jot 3\u20134 observations, and turn them into a 300-word draft.",
    "from_model": true
   },
   {
    "item": "canvas:802:80202",
-   "why": "This is a small but separate deadline later this week, so it is worth clearing before the weekend.",
-   "first_step": "Write a short reply outline with one main point and one example, then post it.",
+   "why": "This is a short follow-up task, but it stacks behind the reflection and can slip if you leave it to the last minute.",
+   "first_step": "Read one classmate's reflection and draft a concise reply in your own words.",
    "from_model": true
   },
   {
    "item": "canvas:803:80301",
-   "why": "This quiz is due later in the week and should be scheduled after the immediate items so it does not collide with the capstone start.",
-   "first_step": "Skim the week\u2019s material, make a 5-question self-check list, then take the quiz in one sitting.",
+   "why": "This quiz is worth more points than the other small tasks and is due at the end of the week, so it should be prepared for after the survey is done.",
+   "first_step": "Review the notes on persuasive structure and do a quick self-test of the main concepts before taking the quiz.",
    "from_model": true
   }
  ],
@@ -119,7 +116,7 @@
     "course_id": 801
    },
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"course_id\":801,\"open_items\":[{\"item_id\":\"canvas:801:80102\",\"title\":\"Discussion Post: Week 13\",\"kind\":\"assignment\",\"due_local\":\"Wed Dec 2, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"suspicious_text\":false},{\"item_id\":\"canvas:801:80101\",\"title\":\"Capstone Project: Final Report and Code\",\"kind\":\"project\",\"due_local\":\"Thu Dec 10, 11:59 PM\",\"points\":150.0,\"status\":\"open\",\"suspicious_text\":false}],\"omitted\":{\"already_done\":1,\"beyond_45_days_or_past\":0,\"over_60_rows\":0},\"note\":\"Descriptions are not included; call get_item_details(item_id) if you need one.\"}",
    "result_chars": 554
   },
@@ -217,7 +214,7 @@
    "name": "rank_priorities",
    "args": {},
    "is_error": false,
-   "ms": 1,
+   "ms": 0,
    "result_preview": "{\"priorities\":[{\"item_id\":\"canvas:801:80101\",\"course_id\":801,\"kind\":\"project\",\"bucket\":\"start_now\",\"score\":54.1,\"due_local\":\"Thu Dec 10, 11:59 PM\",\"reasons\":[\"due Thu Dec 10, 11:59 PM (in 10 days)\",\"150 points\",\"project needs ~5.5 days: start by Sat Dec 5\"]},{\"item_id\":\"canvas:801:80102\",\"course_id\":801,\"kind\":\"assignment\",\"bucket\":\"this_week\",\"score\":44.1,\"due_local\":\"Wed Dec 2, 11:59 PM\",\"reasons\":[\"due Wed Dec 2, 11:59 PM (in 2 days)\",\"5 points\"]},{\"item_id\":\"canvas:803:80302\",\"course_id\":803,\"kind\":\"quiz\",\"bucket\":\"this_week\",\"score\":38.2,\"due_local\":\"Tue Dec 1, 11:59 PM\",\"reasons\":[\"due T",
    "result_chars": 2111
   },
@@ -227,11 +224,16 @@
    "stop": "tool_calls",
    "text": "",
    "tool_calls": [
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
+    "get_item_details",
     "get_item_details"
    ],
    "tokens_in": 2176,
-   "tokens_out": 24,
-   "cost_usd": 0.000271
+   "tokens_out": 145,
+   "cost_usd": 0.000816
   },
   {
    "type": "tool",
@@ -245,6 +247,61 @@
    "result_chars": 473
   },
   {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:801:80102"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:801:80102\",\"course_id\":801,\"kind\":\"assignment\",\"due_local\":\"Wed Dec 2, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:801:80102\">\nCourse: Data Science Practicum\nTitle: Discussion Post: Week 13\n\nDescription:\nShare one chart from your project and one question for your peers.\n</untrusted>",
+   "result_chars": 357
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:803:80302"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:803:80302\",\"course_id\":803,\"kind\":\"quiz\",\"due_local\":\"Tue Dec 1, 11:59 PM\",\"points\":1.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:803:80302\">\nCourse: Public Speaking\nTitle: Mid-course Feedback Survey\n\nDescription:\nAnonymous, five minutes.\n</untrusted>",
+   "result_chars": 304
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:802:80201"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:802:80201\",\"course_id\":802,\"kind\":\"assignment\",\"due_local\":\"Thu Dec 3, 11:59 PM\",\"points\":5.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:802:80201\">\nCourse: Survey of Art History\nTitle: Gallery Visit Reflection\n\nDescription:\n300 words on one work you saw at the campus gallery.\n</untrusted>",
+   "result_chars": 342
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:802:80202"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:802:80202\",\"course_id\":802,\"kind\":\"assignment\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":2.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:802:80202\">\nCourse: Survey of Art History\nTitle: Discussion Reply\n\nDescription:\nReply to one classmate's reflection.\n</untrusted>",
+   "result_chars": 318
+  },
+  {
+   "type": "tool",
+   "name": "get_item_details",
+   "args": {
+    "item_id": "canvas:803:80301"
+   },
+   "is_error": false,
+   "ms": 0,
+   "result_preview": "{\"item_id\":\"canvas:803:80301\",\"course_id\":803,\"kind\":\"quiz\",\"due_local\":\"Fri Dec 4, 11:59 PM\",\"points\":10.0,\"status\":\"open\",\"source\":\"canvas_assignment\"}\n<untrusted source=\"assignment:803:80301\">\nCourse: Public Speaking\nTitle: Weekly Quiz 12\n\nDescription:\nTen questions on persuasive structure.\n</untrusted>",
+   "result_chars": 307
+  },
+  {
    "type": "llm",
    "step": 5,
    "stop": "tool_calls",
@@ -253,50 +310,47 @@
     "submit_plan"
    ],
    "tokens_in": 2944,
-   "tokens_out": 484,
-   "cost_usd": 0.002399
+   "tokens_out": 456,
+   "cost_usd": 0.002273
   },
   {
    "type": "tool",
    "name": "submit_plan",
    "args": {
-    "summary": "This week is dominated by two things: keep all small deadlines from stacking up, and start the capstone now so the final report/code does not become a last-minute crunch. Use the next 48 hours to clear the quiz/survey items, then protect a longer block for the project and the remaining written responses.",
+    "summary": "This week is dominated by a cluster of small deadlines plus one major project that should be started now. The highest-leverage move is to get the capstone underway today, then clear the due-soon items in Public Speaking, Data Science Practicum, and Art History over the next few days.",
     "notes": [
      {
       "item_id": "canvas:801:80101",
-      "why": "This is the biggest item by far and the scorer says it needs start-now attention because it is due soon and worth many points.",
-      "first_step": "Spend 30 minutes making a final-deliverable checklist from the report/code requirements, then list the remaining sections, files, and data cleanup tasks."
+      "why": "This is the biggest item and the scorer says it needs an early start because it is a high-point project due in about 10 days.",
+      "first_step": "Open the project materials, make a quick outline of the report sections, and create a checklist for the code cleanup and write-up."
      },
      {
       "item_id": "canvas:801:80102",
-      "why": "This is due very soon and should be finished before you switch attention to larger work.",
-      "first_step": "Open the prompt, draft the post in 10 minutes, then do a quick edit and submit."
+      "why": "This low-point discussion is due first among the remaining small tasks and can be finished quickly to avoid an avoidable late mark.",
+      "first_step": "Pick one chart from your project, draft the post around it, and write the question for peers."
      },
      {
       "item_id": "canvas:803:80302",
-      "why": "This has the nearest deadline, so it is the first quick win to remove before tomorrow.",
-      "first_step": "Complete the survey in one sitting and submit it immediately."
+      "why": "This is due next and is extremely quick, so clearing it now removes an immediate deadline with almost no time cost.",
+      "first_step": "Open the survey and submit it in one sitting; it should take only a few minutes."
      },
      {
       "item_id": "canvas:802:80201",
-      "why": "This is due this week and can be handled in a short focused block once the urgent quiz/survey are done.",
-      "first_step": "Read the reflection prompt, jot 3 bullet points from the visit, and turn them into a rough paragraph."
+      "why": "This reflection is due later this week and needs a short writing block before the deadline rush hits.",
+      "first_step": "Choose one work from the gallery, jot 3\u20134 observations, and turn them into a 300-word draft."
      },
      {
       "item_id": "canvas:802:80202",
-      "why": "This is a small but separate deadline later this week, so it is worth clearing before the weekend.",
-      "first_step": "Write a short reply outline with one main point and one example, then post it."
+      "why": "This is a short follow-up task, but it stacks behind the reflection and can slip if you leave it to the last minute.",
+      "first_step": "Read one classmate's reflection and draft a concise reply in your own words."
      },
      {
       "item_id": "canvas:803:80301",
-      "why": "This quiz is due later in the week and should be scheduled after the immediate items so it does not collide with the capstone start.",
-      "first_step": "Skim the week\u2019s material, make a 5-question self-check list, then take the quiz in one sitting."
+      "why": "This quiz is worth more points than the other small tasks and is due at the end of the week, so it should be prepared for after the survey is done.",
+      "first_step": "Review the notes on persuasive structure and do a quick self-test of the main concepts before taking the quiz."
      }
     ],
-    "warnings": [
-     "No syllabus deadlines were found in Canvas for these courses, so there may be nothing extra to register beyond the open assignments.",
-     "No announcements or calendar events in the last 14 days / next 7 days added anything that changes the plan."
-    ]
+    "warnings": []
    },
    "is_error": false,
    "ms": 1,

@@ -1034,12 +1034,13 @@ def claim_badge(plan: Plan, it) -> None:
         st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
 
 
-def read_aloud(text: str, key: str) -> None:
-    """A 🔊 button that reads `text` with the browser's own voice (Web Speech API): no key, no
-    cost, nothing sent to a server. The text is JSON-encoded (ASCII only, '</' broken up) so data
-    can never close the script tag."""
-    payload = json.dumps(str(text)[:4000], ensure_ascii=True).replace("</", "<\\/").replace("<!--", "<\\!--")
-    doc = (
+def read_aloud_doc(text: str) -> str:
+    """The read-aloud button's HTML. The text (titles come from data, so: untrusted) is JSON-encoded,
+    ASCII only, with every <, > and & as a \\u escape: no angle bracket reaches the page, so it can
+    never leave the JavaScript string or close the script tag."""
+    payload = (json.dumps(str(text)[:4000], ensure_ascii=True)
+               .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
+    return (
         """<button id="b" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
         border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer">🔊 Read aloud</button>
         <script>
@@ -1055,6 +1056,12 @@ def read_aloud(text: str, key: str) -> None:
           s.speak(u); b.textContent = "⏹ Stop";
         };
         </script>""")
+
+
+def read_aloud(text: str, key: str) -> None:
+    """A 🔊 button that reads `text` with the browser's own voice (Web Speech API): no key, no
+    cost, nothing sent to any server."""
+    doc = read_aloud_doc(text)
     if hasattr(st, "iframe"):                 # st.components.v1.html is deprecated in newer Streamlit
         st.iframe(doc, height=42)
     else:
@@ -1090,10 +1097,10 @@ def item_details(plan: Plan, r, entry) -> None:
                + ("" if entry is None or entry.from_model else " · note written by code"))
 
 
-def render_week(plan: Plan, week, details: bool, key: str) -> None:
+def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
     """The student's weekly-plan format. With `details`, each line opens its notes and reasons."""
-    idx = _ranked_index(plan)
-    entries = {e.ranked.item.id: e for e in plan.entries}
+    idx = _ranked_index(plan) if plan is not None else {}
+    entries = {e.ranked.item.id: e for e in plan.entries} if plan is not None else {}
     h, b = st.columns([4, 1.3], vertical_alignment="center")
     h.markdown(f"**{md(week.urgent_title)}**")
     with b:
@@ -1364,6 +1371,14 @@ def tab_calendar() -> None:
     if pws is not None:
         extra += [i for i in pws.items.values() if i.source == "syllabus"]
     extra = list({i.id: i for i in extra}.values())   # the plan's and its workspace's syllabus items overlap
+
+    # The week at a glance (same lines as the Priorities tab; with a plan, it includes the
+    # syllabus-only deadlines the AI found).
+    week = getattr(plan, "week", None) if plan is not None else None
+    if week is None:
+        week = summary.summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()})
+    with st.container(border=True):
+        render_week(None, week, details=False, key="cal")
     own = own_items()
 
     # The table rows (and the .ics file: exactly what the table shows, minus duplicates).

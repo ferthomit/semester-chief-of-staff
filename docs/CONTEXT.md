@@ -37,6 +37,7 @@ Two questions the hackathon asks us to answer:
 | **Claims restated**: injection flagging is best effort; the guarantee is structural (order, dates, links, done-state from code). Canvas tokens are full-access (the app only makes GET calls) | The earlier "every injection is flagged" and "read-only token" were false; red-teamers would have filed them |
 | **Announcement change-claims get a "check this date" badge by code**; the Canvas date and order never change | Real extensions happen, but announcements are untrusted: tell the student to check, don't believe the text |
 | **Kind of work needs evidence**: exam/project lead time only with 20+ points or an exam/project group | A 5-pt "Exam prep reading" outranked a 160-pt project |
+| **Owner link (Nov 29)**: `/?owner` + a 20+ character passcode lifts the daily/total caps and rate limits for Thom's own runs only | Thom's Parley credit is for this project; visitors stay capped. A passcode box only on an unlisted link, no global lockout, nothing else unlocked |
 | **Evals split**: held-out (01-07, 09-12; 16-23 written blind by a Claude subagent on Nov 28) vs regression (08, 13-15, 24-25); plain-model baseline, 3 runs | Never quote 15/15 as held-out; the baseline is the measured answer to "why not just ask Claude?" |
 
 ## v3 decisions (Nov 27)

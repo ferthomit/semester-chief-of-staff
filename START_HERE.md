@@ -19,9 +19,10 @@ Read in this order: [docs/one-pager.pdf](docs/one-pager.pdf) (the whole project 
 | Secret | What it does |
 |---|---|
 | `SHARED_LLM_API_KEY` | The Parley key visitors' AI plan runs on (fixed to gpt-5.4-mini on the lean app). Without it: the recorded run and Quick plan still work; new data can't get an AI plan. |
-| `RUN_CAP_USD`, `SHARED_DAILY_CAP_USD`, `SHARED_TOTAL_CAP_USD` | Optional caps (defaults 0.10 / 5 / 10 USD). |
+| `RUN_CAP_USD`, `SHARED_DAILY_CAP_USD`, `SHARED_TOTAL_CAP_USD` | Optional caps for visitors (defaults 0.10 / 5 / 10 USD). |
+| `OWNER_PASSCODE` | 20+ random characters. On the unlisted owner link **https://semester-chief-of-staff.streamlit.app/?owner**, Thom unlocks his session: his own runs skip the daily/total caps and the rate limits (per-run limits stay) and are not counted against visitors' caps. Nothing else is unlocked. |
 
-Everything else (owner, SMTP, Canvas, provider/model) is ignored while `PUBLIC_LEAN` is on. Never put any secret in the repository. After changing secrets, **reboot** the app (⋮ → Reboot app).
+If Thom's Parley credit runs low, swap `SHARED_LLM_API_KEY` for a teammate's Parley key (one has $30 unused) and reboot. Everything else (owner key, SMTP, Canvas, provider/model) is ignored while `PUBLIC_LEAN` is on. Never put any secret in the repository. After changing secrets, **reboot** the app (⋮ → Reboot app).
 
 ## What the team does next
 

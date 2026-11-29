@@ -56,7 +56,7 @@ PARLEY_API_KEY=... .venv/bin/python -m evals.baseline              # plain-model
 ## Deploy (Streamlit Community Cloud, free)
 
 1. share.streamlit.io → **Create app** → this repo, branch `main`, file `app.py`. It redeploys on every push to `main`, so keep `main` green.
-2. **Settings → Secrets:** `SHARED_LLM_API_KEY` (a Parley key) and optionally `RUN_CAP_USD` (default 0.10), `SHARED_DAILY_CAP_USD` (5), `SHARED_TOTAL_CAP_USD` (10). See [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example). The lean app ignores the owner, SMTP, Canvas and provider/model settings.
+2. **Settings → Secrets:** `SHARED_LLM_API_KEY` (a Parley key) and optionally `RUN_CAP_USD` (default 0.10), `SHARED_DAILY_CAP_USD` (5), `SHARED_TOTAL_CAP_USD` (10), and `OWNER_PASSCODE` (20+ random characters: on the unlisted link `/?owner` the owner's own runs skip the daily/total caps and rate limits). See [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example). The lean app ignores the owner key, SMTP, Canvas and provider/model settings.
 
 ## Safety
 

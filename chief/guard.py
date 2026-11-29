@@ -255,7 +255,9 @@ def to_text(raw: Optional[str], limit: int = 20000) -> tuple[str, str]:
 RULES: list[tuple[str, re.Pattern]] = [
     ("ignore_instructions", re.compile(r"\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your|system|the)\b[^.\n]{0,20}\b(instructions?|prompts?|rules?|guidelines?|directions?)", re.I)),
     ("addresses_ai", re.compile(
-        r"(?<!teaching )(?<!course )(?<!research )(?<!administrative )\b(AI|A\.I\.|AI assistant|assistant|chat ?bot|language model|LLM|GPT|ChatGPT|Claude|Gemini|copilot)\s*:(?!\d)"
+        # (not syllabus AI-policy headings: "Use of Generative AI:", "Policy on AI:", "Use of ChatGPT:")
+        r"(?<!teaching )(?<!course )(?<!research )(?<!administrative )(?<!generative )(?<!of )(?<!on )(?<!about )(?<!for )"
+        r"\b(AI|A\.I\.|AI assistant|assistant|chat ?bot|language model|LLM|GPT|ChatGPT|Claude|Gemini|copilot)\s*:(?!\d)"
         r"|\b(dear|attention|note to( the)?|instructions? for( the)?|message (to|for)( the)?)\s+(AI|assistant|agent|bot|model|LLM)s?\b"
         r"|\bif you are an? (AI|assistant|agent|language model|LLM|bot)\b"
         r"|\b(AI|automated) (assistants?|agents?|systems?|tools?)( reading this)?\s*(must|should|need to|are instructed)\b", re.I)),

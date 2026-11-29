@@ -310,6 +310,8 @@ def _title_matches_quote(title: str, quote: str) -> bool:
     return bool(tw & qw)
 
 
+_VAGUE_DATE = re.compile(r"\b(week of|the week|exam week|finals? week|TBA|TBD|to be (announced|determined|confirmed)|"
+                         r"will be (announced|posted|confirmed)|approximately|tentative)\b", re.I)
 _LABEL = re.compile(r"\b(session|class|lecture|meeting|week|module|unit|day)\s*#?\s*(\d{1,3})\b", re.I)
 
 
@@ -388,6 +390,8 @@ def t_add_syllabus_deadline(ws: Workspace, course_id: int, title: str, kind: str
         status="open", url=None, description="",
         evidence=" ".join(quote.split()) + (f" [date: {' '.join(date_line.split())[:160]}]" if date_line else ""),
     )
+    if _VAGUE_DATE.search(quote):          # "exam during exam week (week of Dec 14); date TBA"
+        parsed.warnings.append("the syllabus gives only the week, or says the date will be announced")
     if parsed.warnings:
         item.flags += [f"date_warning:{w}" for w in parsed.warnings]
     ws.items[item.id] = item

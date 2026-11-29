@@ -93,7 +93,7 @@ def plan_text(plan: Plan, footer: str = "") -> str:
             rules = ", ".join(sorted({f["rule"].replace("_", " ") for f in fs}))
             lines.append(f"- {defang(fs[0]['course'])}: {defang(ref)} contains text aimed at an AI ({rules}). Ignored.")
         for w in plan.warnings:
-            lines.append(f"- {defang(w)}")
+            lines.append(f"- {'AI note: ' if w in plan.model_warnings else ''}{defang(w)}")
         lines.append("")
     if footer:
         lines += ["--", footer]

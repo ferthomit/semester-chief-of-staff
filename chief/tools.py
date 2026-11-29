@@ -463,11 +463,15 @@ def t_get_item_details(ws: Workspace, item_id: str) -> str:
     return _j(d) + "\n" + guard.wrap(ref, text, 4000)
 
 
+ACTION_CLAIM_WARNING = ("The AI wrote that something was already sent, submitted or paid; that text was removed. "
+                        "This app cannot take such actions, and what is done comes from Canvas.")
+
+
 def t_submit_plan(ws: Workspace, summary: str, notes: list[dict], warnings: Optional[list[str]] = None) -> str:
     if not ws.ranked:
         ws.rank()
     plan_ids = {r.item.id for r in scorer.plan_items(ws.ranked)}
-    accepted, rejected = 0, []
+    accepted, rejected, claimed = 0, [], 0
     for n in (notes or [])[:60]:
         if not isinstance(n, dict):
             continue
@@ -475,18 +479,26 @@ def t_submit_plan(ws: Workspace, summary: str, notes: list[dict], warnings: Opti
         if iid not in ws.items:
             rejected.append(iid[:80])
             continue
-        ws.notes[iid] = PlanNote(iid, guard.clean_model_text(n.get("why"), 300),
-                                 guard.clean_model_text(n.get("first_step"), 300))
+        why, step = guard.clean_model_text(n.get("why"), 300), guard.clean_model_text(n.get("first_step"), 300)
+        if guard.claims_action(why) or guard.claims_action(step):
+            why, step, claimed = guard.ACTION_NOTE_REMOVED, "", claimed + 1
+        ws.notes[iid] = PlanNote(iid, why, step)
         accepted += 1
     ws.summary = guard.clean_model_text(summary, 700)
+    if guard.claims_action(ws.summary):
+        ws.summary, claimed = "", claimed + 1          # the plan falls back to the summary written by code
     # The model's warnings are ADDED to the code's own (e.g. "Calendar link: ..."); a
     # second submit_plan replaces only the model's previous ones.
     new = [guard.clean_model_text(w, 300) for w in (warnings or [])[:8] if w]
+    claimed += sum(1 for w in new if guard.claims_action(w))
+    new = [w for w in new if not guard.claims_action(w)]
     base = list(ws.warnings)
     for w in ws.model_warnings:
         if w in base:
             base.remove(w)
     new = [w for w in new if w and w not in base]
+    if claimed and ACTION_CLAIM_WARNING not in base:
+        base.append(ACTION_CLAIM_WARNING)               # a code warning (kept when the plan is resubmitted)
     ws.warnings = base + new
     ws.model_warnings = new
     ws.finished = True

@@ -720,10 +720,13 @@ def _try_unlock() -> None:
     ss().owner_pass = ""
     if not entered or not owner_configured():
         return
-    buckets = [(f"owner:session:{ss().sid}", OWNER_TRIES_PER_SESSION, 3600),
-               (f"owner:client:{client_id()}", OWNER_TRIES_PER_CLIENT, 3600)]
-    if not PUBLIC_LEAN:   # lean: 20+ character passcode, so no global limit (it would let anyone lock the owner out)
-        buckets.append(("owner:global", OWNER_TRIES_GLOBAL, 3600))
+    buckets = [(f"owner:session:{ss().sid}", OWNER_TRIES_PER_SESSION, 3600)]
+    if not PUBLIC_LEAN:
+        # Lean: a 20+ character random passcode cannot be guessed, so no per-visitor or global
+        # limit: both are shared by everyone on one network (venue wifi) and would let anyone,
+        # or the owner's own reloads, lock the owner out.
+        buckets += [(f"owner:client:{client_id()}", OWNER_TRIES_PER_CLIENT, 3600),
+                    ("owner:global", OWNER_TRIES_GLOBAL, 3600)]
     full = LEDGER.hit_all(buckets)
     if full is not None:
         ss().owner_msg = "Too many attempts. Try again in an hour."
@@ -1053,7 +1056,7 @@ def show_plan(plan: Plan) -> None:
                 st.markdown(f"- {md(fs[0].get('course'))}: `{code(ref)}` contains text aimed at an AI ({md(rules)}).{hidden} **Ignored.**")
                 st.caption(f"“{md(str(fs[0].get('excerpt') or '')[:200])}”")
             for w in plan.warnings:
-                st.markdown(f"- {md(w)}")
+                st.markdown(f"- {'🤖 ' if w in (getattr(plan, 'model_warnings', None) or []) else ''}{md(w)}")
 
     st.markdown("### Do now")
     if not plan.entries:

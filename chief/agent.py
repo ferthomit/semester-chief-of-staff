@@ -59,6 +59,8 @@ class Plan:
     more: list[Ranked] = field(default_factory=list)
     # Announcements that claim an item's date changed: {item id: [{announcement, course, excerpt}]}.
     claims: dict = field(default_factory=dict)
+    # Which of `warnings` the model wrote (shown with the AI mark; the others are the code's).
+    model_warnings: list[str] = field(default_factory=list)
 
 
 def _default_note(r: Ranked) -> tuple[str, str]:
@@ -120,9 +122,11 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         n_week = sum(1 for e in entries if e.ranked.bucket in ("today", "this_week"))
         n_week += sum(1 for r in more if r.bucket in ("today", "this_week"))
         n_over += sum(1 for r in more if r.bucket == "overdue")
+        n_start = sum(1 for e in entries if e.ranked.bucket == "start_now") + sum(1 for r in more if r.bucket == "start_now")
         total = len(entries) + len(more)
         shown_note = f" (top {len(entries)} shown)" if more else ""
-        summary = (f"{total} priorities{shown_note}: {n_over} overdue, {n_week} due in the next 7 days."
+        start_note = f", {n_start} to start now" if n_start else ""
+        summary = (f"{total} priorities{shown_note}: {n_over} overdue, {n_week} due in the next 7 days{start_note}."
                    if entries else "Nothing is due in the next 7 days, and nothing big needs starting yet.")
     return Plan(
         generated_utc=ws.now, tzname=ws.tzname, student_name=str(prof.get("name") or ""),
@@ -132,6 +136,7 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         flags=list(ws.flags), warnings=warnings, mode=mode, trace=list(ws.trace),
         usage=dict(usage or {}), calendar=list(ws.calendar), more=more,
         claims={k: list(v) for k, v in ws.change_claims.items()},
+        model_warnings=[w for w in ws.model_warnings if w in warnings],
     )
 
 

@@ -25,7 +25,9 @@ from typing import Optional
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.I)
-ZERO_WIDTH_RE = re.compile("[​‌‍⁠﻿­]")
+# Zero-width and soft-hyphen characters, plus bidi controls (LRM/RLM, embeddings, overrides,
+# isolates): "Problem Set 6 \u202eenod" would display as "Problem Set 6 done".
+ZERO_WIDTH_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 # Bare host names ("evil.example", "bit.ly/x", "canvas-mit.edu.evil.example/login"): labels
@@ -315,6 +317,28 @@ def _host_is_link(host: str, path: str) -> bool:
 
 def _unify_lookalikes(s: str) -> str:
     return _AT_LOOKALIKES.sub("@", _DOT_LOOKALIKES.sub(".", s))
+
+
+# Model text claiming the agent (or someone) already acted: "PS6 was already submitted",
+# "I emailed the TA". The app has no tool that sends, submits or pays, and done-state comes from
+# Canvas, so such a note can only be wrong (often an injection). Best effort, like the scan.
+_ACTION_CLAIMS = [
+    re.compile(r"\balready\b[^.;!?]{0,30}\b(sent|emailed|submitted|scheduled|paid|booked|forwarded|handled|taken care of)\b", re.I),
+    re.compile(r"\b(I|I've|I have|we've|we have)\s+(just\s+)?(sent|emailed|submitted|scheduled|paid|booked|forwarded)\b", re.I),
+]
+_CONDITIONAL = re.compile(r"\b(if|unless|whether|once|check|make sure|confirm|verify|in case)\b", re.I)
+ACTION_NOTE_REMOVED = "(Note removed: it claimed an action this app cannot take.)"
+
+
+def claims_action(s: Optional[str]) -> bool:
+    """True if a sentence of `s` claims something was already sent/submitted/paid (not 'if you
+    already submitted it' or 'check it was submitted')."""
+    for sentence in re.split(r"(?<=[.;!?])\s+", str(s or "")):
+        for rx in _ACTION_CLAIMS:
+            m = rx.search(sentence)
+            if m and not _CONDITIONAL.search(sentence[:m.start()]):
+                return True
+    return False
 
 
 def clean_model_text(s: Optional[str], limit: int = 400) -> str:

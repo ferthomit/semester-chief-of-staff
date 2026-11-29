@@ -41,10 +41,11 @@ def test_titles_lose_the_repeated_course():
     assert names.strip_course("Problem Set 6", "Corporate Finance", "15.425") == "Problem Set 6"
 
 
-def test_spoken_names_avoid_letters_a_voice_would_spell():
-    assert names.speakable("FinMkts", "Financial Markets") == "Financial Markets"
-    assert names.speakable("CorpFin", "Corporate Finance") == "Corp Fin"
-    assert names.speakable("AAOF", "Advanced Analytics of Finance") == "AAOF"
+def test_spoken_names_are_titles_or_acronyms_never_stubs():
+    assert names.speakable("FinMkts", "Financial Markets") == "Financial Markets"     # up to 3 words: said in full
+    assert names.speakable("LinAlg", "Linear Algebra") == "Linear Algebra"
+    assert names.speakable("AAOF", "Advanced Analytics of Finance") == "AAOF"           # longer: the acronym
+    assert names.speakable("", "", fallback="15.456") == "15.456"
 
 
 def _demo_week():
@@ -75,7 +76,9 @@ def test_checks_show_the_planted_traps_being_handled():
     ws, plan = _demo_week()
     found = {c.name: c for c in checks.report(ws, plan, hidden_courses=[])}
     assert found["Past deadlines Canvas marks missing"].found >= 1
-    assert found["Text aimed at an AI"].found >= 1 and found["Text hidden from human readers"].found >= 1
+    assert found["Texts aimed at an AI"].found >= 1 and found["Texts hidden from human readers"].found >= 1
+    refs = {str(f.get("ref")) for f in ws.flags}
+    assert found["Texts aimed at an AI"].found + found["Texts hidden from human readers"].found == len(refs)
     assert found["The same work listed twice"].found >= 1
     assert all(c.did for c in found.values())
 
@@ -87,3 +90,44 @@ def test_the_model_is_told_past_missing_items_are_stale():
     assert over and all("usually a data error" in r["caution"] for r in over)
     from chief.prompt import SYSTEM_PROMPT
     assert "never call them the top priority" in SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("code,name,label", [
+    ("HST.953_FA26", "HST.953 Clinical Data Learning", "HST.953 CDL"),
+    ("SCM.260", "SCM.260 Supply Chain Analytics", "SCM.260 SCA"),
+    ("6.1200J", "6.1200J/18.062J Mathematics for Computer Science", "6.1200J MCS"),
+    ("15.456_FA26", "Financial Engineering", "15.456 Fin Eng"),
+    ("15.456_FA26", "15.456_FA26", "15.456"),
+    ("8.02", "8.02 Physics II", "8.02 PhysII"),
+    ("", "Ethics", "Ethics"),
+    ("X", "Pricing (S1)", "Pricing"),
+])
+def test_review_label_cases(code, name, label):
+    assert names.label(code, name) == label
+
+
+def test_strip_course_needs_a_word_boundary():
+    assert names.strip_course("Financeday celebration", "Finance", "") == "Financeday celebration"
+
+
+def test_midnight_is_the_end_of_the_day_before():
+    now = datetime(2026, 12, 3, 20, tzinfo=timezone.utc)                 # Thu 3 PM Eastern
+    assert summary.natural_when(datetime(2026, 12, 4, 5, 0, tzinfo=timezone.utc), now, TZ) == "tonight at midnight"
+    assert summary.natural_when(datetime(2026, 12, 6, 5, 0, tzinfo=timezone.utc), now, TZ) == "Saturday night at midnight"
+
+
+def test_titles_keep_words_in_brackets_unless_they_are_codes():
+    assert summary._say_title("Case (HBS) write-up") == "Case (HBS) write-up"
+    assert summary._say_title("Lab [LAB-2] report") == "Lab report"
+    assert summary._say_title("(R01)") == "(R01)"
+
+
+def test_two_courses_that_sound_the_same_are_told_apart():
+    snap = {"profile": {"id": 1, "name": "T", "time_zone": TZ}, "announcements": [], "calendar_events": [],
+            "courses": [{"id": 1, "name": "15.S08 SSIM: FinTech", "course_code": "15.S08"},
+                        {"id": 2, "name": "15.S50 SSIM: Leading Agentic AI Transformation", "course_code": "15.S50"}],
+            "assignments": {"1": [], "2": []}}
+    ws = Workspace(source=DemoSource(snap), now=datetime(2026, 12, 3, 14, tzinfo=timezone.utc), tzname=TZ)
+    ws.load_courses()
+    said = {cid: v[0] for cid, v in ws.spoken_names().items()}
+    assert len(set(said.values())) == 2

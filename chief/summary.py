@@ -127,6 +127,11 @@ def natural_when(dt: Optional[datetime], now: datetime, tz: str, time_known: boo
         day = f"{_DAYS[d.weekday()]}, {_MONTHS[d.month - 1]} {d.day}"
     if not time_known:
         return day
+    if d.hour == 0 and d.minute == 0:                  # 12:00 AM Friday = the end of Thursday
+        prev = natural_when(dt - timedelta(minutes=1), now, tz, False)
+        if prev == "today":
+            return "tonight at midnight"
+        return f"{prev}, end of day" if "," in prev else f"{prev} night at midnight"
     if d.hour == 23 and d.minute >= 59:
         return "tonight" if gap == 0 else f"{day} night" if "," not in day else f"{day}, end of day"
     if d.hour == 12 and d.minute == 0:
@@ -138,9 +143,10 @@ def natural_when(dt: Optional[datetime], now: datetime, tz: str, time_known: boo
 
 def _say_title(title: str) -> str:
     """A title as a voice should read it: no '#', no underscores, no bracketed codes."""
-    t = re.sub(r"\[[^\]]*\]|\([A-Z0-9_.\- ]{2,}\)", " ", str(title or "")).replace("_", " ")
+    raw = str(title or "")
+    t = re.sub(r"\[[^\]]*\d[^\]]*\]|\((?=[^)]*\d)[A-Z0-9_.\- ]{2,}\)", " ", raw).replace("_", " ")
     t = re.sub(r"#\s*(\d)", r"\1", t)
-    return " ".join(t.split())
+    return " ".join(t.split()) or " ".join(raw.replace("_", " ").split())
 
 
 def _title(s: str, n: int = 70) -> str:
@@ -264,8 +270,10 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
         d = to_local(it.due_utc, tz)
         when = f"{d.strftime('%a')} {d.month}/{d.day}" + (f" ({clock(d)})" if it.time_known else "")
         label = labels.get(it.course_id) or it.course_name or ""
-        title = _title(it.title, 50)
-        name = title if label and label.lower() in title.lower() else f"{label} {title}".strip()
+        cs = ((spoken_names or {}).get(it.course_id) or ("", "", ""))
+        from .names import strip_course
+        title = _title(strip_course(it.title, cs[1], cs[2]), 50)
+        name = f"{label} {title}".strip()
         exams.append(f"{name} {when}")
         say = ((spoken_names or {}).get(it.course_id) or (it.course_name or label, ""))[0]
         exams_spoken.append(f"{say}: {_say_title(title)}, {natural_when(it.due_utc, now, tz, it.time_known)}")

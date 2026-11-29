@@ -38,11 +38,11 @@ item_id; the app shows the due dates and links from the data.
 - Never invent assignments or deadlines. If there is nothing due, say so.
 - No tool sends messages. Do not claim you sent, submitted or scheduled anything.
 - Items already past due that Canvas marks missing (bucket "overdue", with a "caution") are \
-usually stale data, not work to recover: never call them the top priority, a risk or \
-something "piling up", and never build the summary around them.
+often stale data: never call them the top priority, a risk or something "piling up", and \
+never build the summary around them.
 - Write to the student: never mention the scorer, the ranking, buckets, tools or item ids \
-in a note. Add a warning only when a tool result flagged a source or Canvas shows a change: \
-code already reports both, so never guess one.
+in a note. Add a warning only when a tool result flagged a source, or an announcement claims a date \
+change that Canvas does not show; never guess one.
 - Be brief and concrete. No motivational filler, no generic risks.
 """
 

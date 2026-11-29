@@ -969,11 +969,13 @@ def short_names_editor() -> None:
         return
     with st.expander("Courses and short names"):
         st.caption("Shown next to each course number. Change any you call something else (up to 8 characters).")
-        for c in rows:
-            num = names.course_number(c.get("course_code"), c.get("name")) or "Course"
-            st.text_input(num, value=(ss().get("short_names") or {}).get(c["id"])
-                          or names.short_name(c.get("course_code"), c.get("name")),
-                          max_chars=names.MAX_SHORT, key=f"short_{c['id']}", on_change=short_names_changed)
+        with st.form("short_names_form", border=False):
+            for c in rows:
+                num = names.course_number(c.get("course_code"), c.get("name")) or names.label(c.get("course_code"), c.get("name"))
+                st.text_input(num, value=(ss().get("short_names") or {}).get(c["id"])
+                              or names.short_name(c.get("course_code"), c.get("name")),
+                              max_chars=names.MAX_SHORT, key=f"short_{c['id']}")
+            st.form_submit_button("Save names", on_click=short_names_changed)
         hidden = list(getattr(ss().canvas, "hidden_courses", None) or [])
         if hidden:
             st.caption(f"Not shown (Canvas lists them outside any term): {md('; '.join(hidden[:4]))}"
@@ -1109,6 +1111,7 @@ def tab_priorities() -> None:
         if callable(forget):
             forget()                                       # a click means "read Canvas again"
             ss().deadlines_cache = None
+        ss().ics_cache = None
         try:
             make_quick_plan()
         except SourceError as e:
@@ -1350,6 +1353,7 @@ def read_aloud_doc(text: str) -> str:
         <script>
         const t = """ + payload + """;
         const b = document.getElementById("b");
+        if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; }
         b.onclick = () => {
           const s = window.speechSynthesis;
           if (!s) { b.textContent = "No voice in this browser"; return; }
@@ -1362,7 +1366,7 @@ def read_aloud_doc(text: str) -> str:
           const novelty = /(albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|kathy|grandpa|rocko|eddy|reed|sandy|shelley)/i;
           const male = /(andrew|brian|guy|christopher|eric|roger|steffan|davis|tony|jason|ryan|william|evan|tom|nathan|aaron|arthur|daniel|alex|oliver|thomas|google uk english male|\bmale\b)/i;
           const natural = /(natural|neural|premium|enhanced|online)/i;
-          const ok = vs.filter(v => !novelty.test(v.name));
+          const ok = vs.filter(v => !novelty.test(v.name)).sort((a, b) => (b.localService ? 1 : 0) - (a.localService ? 1 : 0));
           const pick = ok.find(v => natural.test(v.name) && male.test(v.name)) || ok.find(v => /google uk english male/i.test(v.name))
                     || ok.find(v => male.test(v.name) && /en[-_]US/i.test(v.lang)) || ok.find(v => male.test(v.name))
                     || ok.find(v => natural.test(v.name)) || ok.find(v => /en[-_]US/i.test(v.lang)) || null;
@@ -1418,8 +1422,10 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
     entries = {e.ranked.item.id: e for e in plan.entries} if plan is not None else {}
     h, b = st.columns([4, 1.3], vertical_alignment="center")
     h.markdown(f"**{md(week.urgent_title)}**")
-    with b:
-        read_aloud(summary.spoken(week), key)
+    with b:   # what it reads follows the calendar switch, like the screen
+        import dataclasses
+        said = week if ss().get("show_calendar", True) else dataclasses.replace(week, calendar=[])
+        read_aloud(summary.spoken(said), key)
     if getattr(week, "incomplete", False):
         st.warning(summary.INCOMPLETE + " Press Quick plan to try again.")
     nothing = ("Nothing is due in the next 7 days." if plan is not None and plan.mode == "agent"
@@ -1478,7 +1484,9 @@ def show_plan(plan: Plan) -> None:
     # On the public app only code-made warnings are shown: the model's own "warnings" were often
     # invented (e.g. "ignored AI-aimed text" where code found none); code reports injections and
     # changed dates itself.
-    shown_warnings = [w for w in plan.warnings if not (PUBLIC_LEAN and w in (getattr(plan, "model_warnings", None) or []))]
+    model_ws = getattr(plan, "model_warnings", None) or []
+    shown_warnings = [w for w in plan.warnings
+                      if not (PUBLIC_LEAN and w in model_ws and not claims.CHANGE.search(w))]
     if plan.flags or shown_warnings:
         n = len(group_flags(plan.flags)) + len(shown_warnings)
         with st.expander(f"⚠️ Warnings ({n})"):
@@ -1507,13 +1515,24 @@ def show_plan(plan: Plan) -> None:
             email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
 
 
+def ics_items(plan: Plan, more: list, pws, own: list) -> list:
+    """What the calendar file holds: the plan's lines, plus every open dated deadline the plan's
+    data has (not only the listed ones), plus the student's own."""
+    items = [e.ranked.item for e in plan.entries] + [r.item for r in more] + [r.item for r in plan.later] + own
+    if pws is not None:
+        seen = {i.id for i in items}
+        items += [i for i in pws.items.values() if i.id not in seen and not i.done and i.due_utc
+                  and i.due_utc >= pws.now - timedelta(days=14) and not is_duplicate(i)]
+    return items
+
+
 def exports(plan: Plan, more: list) -> None:
     """The calendar file and the plan as Markdown, right under the summary."""
     d1, d2, _ = st.columns([1.2, 1, 1.6])
     ics_text = ""
     try:
         from chief.sources.ics import export_ics
-        items = [e.ranked.item for e in plan.entries] + [r.item for r in more] + [r.item for r in plan.later] + own_items()
+        items = ics_items(plan, more, ss().get("plan_ws"), own_items())
         ics_text = export_ics(items, tzname=plan.tzname)
         d1.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
                            help="Import into Outlook / Google / Apple Calendar.", on_click="ignore")
@@ -1548,6 +1567,11 @@ def email_section(plan: Plan, ics_text: str = "") -> None:
         return
     footer = ("You received this because you pressed Send in Semester chief of staff. Nothing is scheduled; "
               "no further emails will come unless you press Send again.")
+    if PUBLIC_LEAN:   # the preview shows what the screen shows: no model-written warnings
+        import dataclasses
+        mw = set(getattr(plan, "model_warnings", None) or [])
+        plan = dataclasses.replace(plan, warnings=[w for w in plan.warnings if w not in mw or claims.CHANGE.search(w)],
+                                   model_warnings=[w for w in plan.model_warnings if claims.CHANGE.search(w)])
     subj = render.subject(plan)
     text = render.plan_text(plan, footer)
     pid = str(getattr(plan, "plan_id", "") or id(plan))
@@ -1672,7 +1696,7 @@ def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
         if today <= d <= last:
             tag = ("exam" if ev.id in ws.items else "personal" if ev.source == "ics"
                    else "class" if ev.course_id is not None else "event")
-            course = ws.courses[ev.course_id].name if ev.course_id in ws.courses else ""
+            course = labels.get(ev.course_id) or (ws.courses[ev.course_id].name if ev.course_id in ws.courses else "")
             rows.append((d, ev.start_utc, "all day" if ev.all_day else _clock(ev.start_utc, tz), tag, ev.title, course))
     for it in own:
         d = local_day(it.due_utc, tz)

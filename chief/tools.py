@@ -82,7 +82,16 @@ class Workspace:
         for c in self.courses.values():
             title = names.course_title(c.code, c.name)
             short = names.clean_short(self.short_names.get(c.id)) or names.short_name(c.code, c.name)
-            out[c.id] = (names.speakable(short, title), title, names.course_number(c.code, c.name))
+            num = names.course_number(c.code, c.name)
+            out[c.id] = (names.speakable(short, title, fallback=num or c.name or "a course"), title, num)
+        said: dict[str, list[int]] = {}
+        for cid, (say, _t, _n) in out.items():
+            said.setdefault(say.lower(), []).append(cid)
+        for ids in said.values():           # two courses that would sound the same: add the number
+            if len(ids) > 1:
+                for cid in ids:
+                    say, title, num = out[cid]
+                    out[cid] = (f"{say} {num.split('.')[-1] if num else cid}", title, num)
         return out
 
     def load_courses(self) -> dict[int, Course]:
@@ -496,8 +505,9 @@ def t_rank_priorities(ws: Workspace) -> str:
                "reasons": r.reasons}
         if r.bucket == "overdue":
             out["caution"] = ("Past due and marked missing in Canvas: usually a data error (group work a teammate "
-                              "submitted, or a late submission Canvas did not record). Not a priority and not a "
-                              "risk: in its note, only suggest checking its status in Canvas.")
+                              "submitted, or a late submission Canvas did not record), so never the headline. In its "
+                              "note: check its status in Canvas; if it really was not submitted, ask whether late work "
+                              "is still accepted.")
         return out
 
     not_loaded = [c.id for c in ws.load_courses().values() if c.id not in ws.fetched_courses]

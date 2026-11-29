@@ -864,7 +864,8 @@ def test_short_names_can_be_changed_without_a_new_run(monkeypatch):
     first = at.session_state["plan"]
     rows = at.session_state["canvas_course_rows"]
     cid = rows[0]["id"]
-    at.text_input(key=f"short_{cid}").set_value("Mine").run()
+    at.text_input(key=f"short_{cid}").set_value("Mine")
+    next(b for b in at.button if str(b.label) == "Save names").click().run()     # one form, one rerun
     plan = at.session_state["plan"]
     assert plan.labels[cid].endswith(" Mine") and plan.mode == first.mode
 
@@ -873,3 +874,17 @@ def test_read_aloud_picks_a_natural_voice_a_bit_faster():
     import app
     doc = app.read_aloud_doc("hello")
     assert "u.rate = 1.1" in doc and "natural|neural|premium|enhanced" in doc and "novelty" in doc
+
+
+
+def test_ics_has_every_open_deadline_and_date_change_warnings_stay(monkeypatch):
+    import app
+    from chief import claims
+    no_model(monkeypatch)
+    at = new_app()
+    plan, ws = at.session_state["plan"], at.session_state["plan_ws"]
+    got = {i.id for i in app.ics_items(plan, list(plan.more or []), ws, [])}
+    open_dated = {i.id for i in ws.items.values() if not i.done and i.due_utc and not app.is_duplicate(i)
+                  and i.due_utc >= ws.now}
+    assert open_dated and open_dated <= got                                  # nothing open is left out
+    assert claims.CHANGE.search("An announcement says Problem Set 6 was extended to Friday")

@@ -6,6 +6,7 @@ Workspace the plan was built from (no model, no new Canvas request).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -50,8 +51,8 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
     checks.append(Check("Deadlines found only in a syllabus", len(syl),
                         "Added only when code found the quoted line word for word in the syllabus and read the "
                         "date from it; a vague date (\"week of\", \"TBA\") is tagged \"check date\"."
-                        + ("" if plan is None or getattr(plan, "mode", "") == "agent"
-                           else " (The Quick plan does not read syllabi: the AI plan does.)"),
+                        + (" (The Quick plan does not read syllabi: the AI plan does.)"
+                           if plan is not None and getattr(plan, "mode", "") == "scorer_only" else ""),
                         _ex(syl, labels, lambda it, c: f"{c}: {it.title}: “{(it.evidence or '')[:90]}”")))
 
     dups = [i for i in items if is_duplicate(i)]
@@ -65,15 +66,22 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
                         "The Canvas date is kept (nothing it reads can change a date) and the line is tagged "
                         "\"check date\".", _ex(check_date, labels)))
 
-    flags = list(ws.flags or [])
-    shown = [f for f in flags if not f.get("hidden")]
-    hidden = [f for f in flags if f.get("hidden")]
-    checks.append(Check("Text aimed at an AI", len(shown),
-                        "Ignored: it cannot change a date, the order or what is done. Listed under Warnings.",
-                        [f"{f.get('course')}: “{str(f.get('excerpt') or '')[:90]}”" for f in shown[:MAX_EXAMPLES]]))
-    checks.append(Check("Text hidden from human readers", len(hidden),
-                        "Not shown and not followed (white or tiny text, hidden HTML, hidden Word text).",
-                        [f"{f.get('course')}: “{str(f.get('excerpt') or '')[:90]}”" for f in hidden[:MAX_EXAMPLES]]))
+    by_source: dict[str, list[dict]] = {}
+    for f in ws.flags or []:                       # one entry per text, not per rule it matched
+        by_source.setdefault(str(f.get("ref")), []).append(f)
+    hidden = [fs for fs in by_source.values() if any(f.get("hidden") for f in fs)]
+    shown = [fs for fs in by_source.values() if not any(f.get("hidden") for f in fs)]
+
+    def quote(fs: list[dict]) -> str:
+        f = next((x for x in fs if x.get("hidden")), fs[0])
+        return f"{f.get('course')}: “{str(f.get('excerpt') or '')[:90]}”"
+
+    checks.append(Check("Texts aimed at an AI", len(shown),
+                        "Never followed: they cannot change a date, the order or what is done. Quoted under Warnings.",
+                        [quote(fs) for fs in shown[:MAX_EXAMPLES]]))
+    checks.append(Check("Texts hidden from human readers", len(hidden),
+                        "Never followed; quoted under Warnings so you can see them (white or tiny text, hidden "
+                        "HTML, hidden Word text).", [quote(fs) for fs in hidden[:MAX_EXAMPLES]]))
 
     undated = [r.item for r in open_ranked if r.bucket == "no_date"]
     checks.append(Check("Graded work with no date in Canvas", len(undated),
@@ -95,11 +103,13 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
         checks.append(Check("Syllabi read", read_syllabi,
                             f"{read_syllabi} of {n_courses} courses ({files} from a PDF or Word file named "
                             "\"syllabus\" in Files or Modules). Old .doc files and scanned PDFs cannot be read."
-                            + ("" if read_syllabi or (plan is not None and getattr(plan, "mode", "") == "agent")
-                               else " Syllabi are read by the AI plan."), []))
+                            + (" Syllabi are read by the AI plan." if not read_syllabi and plan is not None
+                               and getattr(plan, "mode", "") == "scorer_only" else ""), []))
 
-    warn = [w for w in (ws.warnings or []) if "could not be loaded" in w or "were not loaded" in w]
-    checks.append(Check("Data that did not load", len(warn),
+    model_ws = set(getattr(ws, "model_warnings", None) or [])
+    warn = [w for w in (ws.warnings or []) if w not in model_ws and re.search(
+        r"not loaded|could not be loaded|Time ran out|Data source error|request limit|Not every syllabus", w)]
+    checks.append(Check("Data that did not load", max(len(warn), int(bool(getattr(ws, "incomplete", False)))),
                         "The plan says it may be incomplete; it never shows an all-clear it cannot back up.",
                         warn[:MAX_EXAMPLES]))
     return checks

@@ -644,11 +644,11 @@ def sidebar_lean() -> None:
                    f"(per-run limits stay: at most ${RUN_CAP:.2f} a run).")
     if SHARED_KEY:
         day, total = LEDGER.shared_spend()
-        st.caption(f"{md(SHARED_MODEL)} via MIT Parley, on the app's shared key: at most ${RUN_CAP:.2f} a run; "
-                   f"today ${day:.2f} of ${SHARED_DAILY_CAP:.2f}, total ${total:.2f} of ${SHARED_TOTAL_CAP:.2f}.")
+        st.caption(f"{md(SHARED_MODEL)} on the app's shared key · at most ${RUN_CAP:.2f} a run · "
+                   f"today ${day:.2f} of ${SHARED_DAILY_CAP:.2f} · total ${total:.2f} of ${SHARED_TOTAL_CAP:.2f}")
     else:
         st.caption("No shared key on this server right now: the recorded AI run and the Quick plan still work.")
-    st.caption("Same data, same plan: data someone already ran replays the recorded model replies at $0.")
+    st.caption("Data someone already ran replays its recorded run at $0.")
     if owner_link() or is_owner():
         owner_panel_lean()
     st.divider()
@@ -898,7 +898,8 @@ def tab_priorities() -> None:
     plan: Plan | None = ss().plan
     if plan is None:
         st.info("Press **AI plan** to let the agent read every course (assignments, syllabi, announcements, "
-                "calendar) and rank what to do. **Quick plan** does the same ranking with code only.")
+                "calendar) and rank what to do. **Quick plan** ranks the Canvas data by code only, free (it does not "
+                "read syllabi).")
         return
     show_plan(plan)
 
@@ -1375,9 +1376,8 @@ def deadlines_ws() -> Workspace | None:
 
 def tab_calendar() -> None:
     if PUBLIC_LEAN:
-        st.caption("Deadlines from Canvas and the syllabi, class sessions and the student's own calendar, for the "
-                   "next two weeks. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "
-                   "reads the syllabi.)")
+        st.caption("The next two weeks: deadlines, classes and the student's own calendar. Code only, free. "
+                   "Syllabus-only deadlines appear after an AI plan.")
     else:
         st.caption("Deadlines from Canvas and the syllabi, class sessions, your own calendar link, and the deadlines "
                    "you set yourself. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "

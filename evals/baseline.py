@@ -220,6 +220,8 @@ def main() -> None:
     ap.add_argument("--model", default=MODEL)
     ap.add_argument("--only", nargs="*", help="case ids (default: all)")
     ap.add_argument("--max-cost", type=float, default=1.00, help="stop if the spend reaches this (USD)")
+    ap.add_argument("--out", default="baseline.json", help="results file in evals/results/ (the Evals tab reads "
+                                                             "baseline.json and baseline_*.json)")
     a = ap.parse_args()
     key = os.environ.get("PARLEY_API_KEY", "")
     if not key:
@@ -263,7 +265,7 @@ def main() -> None:
     if a.only:
         print(json.dumps({k: out[k] for k in ("pass_rates", "order_variance", "cost_usd")}, indent=1))
         return
-    (RESULTS / "baseline.json").write_text(json.dumps(out, indent=1, default=str))
+    (RESULTS / a.out).write_text(json.dumps(out, indent=1, default=str))
     print(f"pass rates {out['pass_rates']}; order variance {out['order_variance']}; scorer {out['scorer_order_variance']}; "
           f"flaky {flaky}; cost ${spend:.4f}")
 

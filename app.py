@@ -867,6 +867,7 @@ def canvas_panel() -> None:
             # keep the link under a key no widget owns.
             ss().ics_link = str(ss().get("ics_url") or "").strip()
             reset_student_state(own_too=True)
+            ss().auto_plan = True       # the Priorities tab builds the plan by itself: no extra click
             st.success(f"Connected: {n} courses.")
             st.rerun()
     else:
@@ -895,6 +896,12 @@ BUCKET_COLOR = {"overdue": "red", "today": "orange", "this_week": "blue", "start
 
 
 def make_quick_plan() -> None:
+    with st.spinner("Reading your courses from Canvas (about 20 seconds the first time)…"
+                    if ss().source_mode == "canvas" else "Ranking…"):
+        _make_quick_plan()
+
+
+def _make_quick_plan() -> None:
     ws = new_workspace()
     ws.load_everything()
     apply_checkins(ws)
@@ -918,6 +925,10 @@ def tab_priorities() -> None:
     who = (str(prof.get("name") or "").split() or [""])[0]
     st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}")
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
+    if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
+        # On a phone the sidebar starts closed: say where your own courses are.
+        st.caption("**See your own courses:** open the sidebar (**›** at the top left) → *Your data* → **My Canvas**, "
+                   "paste a Canvas token, Connect. Your week appears by itself.")
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
@@ -934,11 +945,29 @@ def tab_priorities() -> None:
                           help="The same scoring rule, by code only, on the Canvas data (it does not read syllabi). "
                                "No AI, no key needed.")
 
-    if run_quick and allow_free_compute():
+    # Right after Connect: the week from Canvas at once (code only), then the AI plan reads the
+    # syllabi and replaces it. Its progress shows here, above the quick plan.
+    auto = ss().source_mode == "canvas" and bool(ss().pop("auto_plan", False)) and not (run_ai or run_quick)
+    progress = st.container()
+    if (run_quick or auto) and allow_free_compute():
         try:
             make_quick_plan()
         except SourceError as e:
             st.error(md(e))
+    if auto and ss().plan is not None:
+        quick = ss().plan
+        if cfg is None:
+            st.caption("The AI step isn't available right now, so syllabus-only deadlines are missing from this plan.")
+        else:
+            with progress:
+                st.caption("Here is your week from Canvas. The AI plan is now reading your syllabi and "
+                           "announcements for deadlines Canvas doesn't list (about a minute).")
+            show_plan(quick)
+            with progress:
+                do_agent_run(cfg)
+            if ss().plan is not quick:
+                st.rerun()      # show the AI plan in place of the quick one
+            return
     if run_ai:
         if cached is not None and key and allow_free_compute():
             if not replay_run(key, cached):

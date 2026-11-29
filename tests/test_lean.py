@@ -605,3 +605,37 @@ def test_how_it_works_page_follows_the_connector_switch():
     assert "My Canvas" in on and "My Canvas" not in off
     assert "fictional data only" in off and "fictional data only" not in on
     assert "<!--" not in on and "<!--" not in off
+
+
+def _connect(monkeypatch):
+    import chief.sources.canvas_live as cl
+    from tests.test_redteam_app import fake_canvas_class
+    monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
+    at = new_app()
+    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real").run()
+    at.session_state["_cache_before_connect"] = len(replay.CACHE)
+    button(at, "Connect").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_connect_builds_the_ai_plan_with_no_extra_click(monkeypatch):
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    scripted(monkeypatch)
+    at = _connect(monkeypatch)
+    plan = at.session_state["plan"]
+    assert plan is not None and plan.mode == "agent"           # Connect -> quick plan -> AI plan, no click
+    assert len(Scripted.made) == 1                              # exactly one AI run
+    assert len(replay.CACHE) == at.session_state["_cache_before_connect"]   # live data is never recorded
+    assert "auto_plan" not in at.session_state                  # a later rerun does not run it again
+    at.run()
+    assert len(Scripted.made) == 1
+
+
+def test_connect_without_a_model_still_shows_the_week(monkeypatch):
+    no_model(monkeypatch)
+    at = _connect(monkeypatch)
+    plan = at.session_state["plan"]
+    assert plan is not None and plan.mode == "scorer_only" and plan.week.urgent
+    assert "syllabus-only deadlines are missing" in texts(at)

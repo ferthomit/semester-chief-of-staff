@@ -7,7 +7,7 @@ Everything needed for submission is built and live. Deliverables: **app URL + 2-
 
 ## Rules (do not skip)
 - `main` auto-deploys to the public URL. Work on a branch; merge only when `python -m pytest -q` and `python -m evals.run_evals` both pass (all 25 cases).
-- Feature freeze since Nov 28: fixes, docs, video and red-team work only. No new tabs, tools, integrations or inputs on the public app. One exception, decided by Thom on Nov 29: the connectors (sidebar "Your data" → My Canvas with a token and an optional calendar .ics link, the "Show my calendar events" toggle, the Drive prompt). Kill switch: `PUBLIC_CONNECT=0` in Streamlit Secrets, then reboot.
+- Feature freeze since Nov 28: fixes, docs, video and red-team work only. No new tabs, tools, integrations or inputs on the public app. One exception, decided by Thom on Nov 29: the connectors (sidebar "Your data" → My Canvas with a token and an optional calendar .ics link, the "Show my calendar events" toggle, the Drive prompt). Kill switch: `PUBLIC_CONNECT=0` in Streamlit Secrets, then reboot. Friction rule from Thom: a visitor pastes ONE thing (the Canvas token) and sees their week; Connect builds the plan by itself (Quick plan, then the AI plan in place). Never add a step or an input to that path.
 - Never commit keys, tokens, emails or real student data (public repo). Paid runs take the key from the environment (`PARLEY_API_KEY=...`), never from a file in the repo.
 - Changing the scorer, tools, prompt or demo generator breaks the recorded default run (`tests/test_lean.py` fails): re-record with `python scripts/record_demo_run.py` (~$0.02; `--check` is free).
 - If the live site shows an error after a push: Streamlit Cloud → ⋮ → Reboot app.

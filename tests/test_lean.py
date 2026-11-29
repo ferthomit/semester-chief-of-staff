@@ -578,6 +578,9 @@ def test_connect_my_canvas_then_plan_on_my_data(monkeypatch):
     assert "Email this plan" not in " ".join(str(e.label) for e in at.expander)   # no email for live data here
     at.sidebar.toggle(key="show_calendar").set_value(False).run()
     assert "From your calendar" not in texts(at)
+    at.session_state["canvas"].hidden_courses = ["F-1 Immigration Orientation"]   # Default Term eCourse
+    at.run()
+    assert "Not shown (Canvas lists them outside any term): F-1 Immigration Orientation." in texts(at)
 
 
 def test_one_secret_switches_connecting_off(monkeypatch):
@@ -593,3 +596,12 @@ def test_drive_setup_prompt_never_asks_for_a_token_in_chat(monkeypatch):
     at = new_app()
     code = " ".join(c.value for c in at.sidebar.code)
     assert "chief.sync" in code and "never ask me to paste it in chat" in code and "MIT/Fall 2026" in code
+
+
+def test_how_it_works_page_follows_the_connector_switch():
+    import app
+    doc = (app.ROOT / "docs" / "HOW_IT_WORKS.md").read_text()
+    on, off = app.how_it_works_text(doc, True), app.how_it_works_text(doc, False)
+    assert "My Canvas" in on and "My Canvas" not in off
+    assert "fictional data only" in off and "fictional data only" not in on
+    assert "<!--" not in on and "<!--" not in off

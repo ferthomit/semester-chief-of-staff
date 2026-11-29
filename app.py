@@ -844,6 +844,9 @@ def canvas_panel() -> None:
                         "2. Under *Approved integrations*: **+ New access token**.\n"
                         "3. Purpose: `chief of staff`; set an expiry date (e.g. one week).\n"
                         "4. Copy the token here. Delete it in Canvas whenever you like.")
+        st.caption("Quick plan runs on this server only. AI plan sends your course text (assignments, "
+                   "syllabi, announcements; never the token) to the model. This site keeps nothing after "
+                   "you close the tab.")
         st.text_input("Calendar link (optional .ics)", type="password", key="ics_url",
                       help="Outlook: Settings → Calendar → Shared calendars → Publish → ICS link. "
                            "Google: Settings → your calendar → Secret address in iCal format.")
@@ -870,6 +873,10 @@ def canvas_panel() -> None:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
         st.success(f"Connected as {md(first)}.")
+        hidden = list(getattr(ss().canvas, "hidden_courses", None) or [])
+        if hidden:
+            st.caption(f"Not shown (Canvas lists them outside any term): {md('; '.join(hidden[:4]))}"
+                       + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "") + ".")
         if ss().get("ics_link"):
             st.caption("Calendar link: connected (kept in this session's memory only).")
         if st.button("Disconnect (forget token)"):
@@ -1984,9 +1991,17 @@ def tab_evals() -> None:
                    f"{100 * ov2.get('identical_order_share', 0):.0f}% of cases; ${b2.get('cost_usd', 0):.3f}.")
 
 
+def how_it_works_text(text: str, connect: bool) -> str:
+    """Keep the <!-- connect --> or the <!-- locked --> parts of the doc, whichever matches
+    PUBLIC_CONNECT, so the page never describes a connector that is switched off."""
+    keep = "connect" if connect else "locked"
+    return re.sub(r"<!-- (connect|locked) -->(.*?)<!-- /\1 -->",
+                  lambda m: m.group(2) if m.group(1) == keep else "", text, flags=re.S)
+
+
 def tab_about() -> None:
     p = ROOT / "docs" / ("HOW_IT_WORKS.md" if PUBLIC_LEAN else "HOW_IT_WORKS_FULL.md")
-    st.markdown(p.read_text() if p.exists() else f"See {REPO_URL}")
+    st.markdown(how_it_works_text(p.read_text(), PUBLIC_CONNECT) if p.exists() else f"See {REPO_URL}")
 
 
 def tab_hood() -> None:

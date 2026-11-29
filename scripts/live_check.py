@@ -161,14 +161,18 @@ def print_report(ws: Workspace, plan: Plan, top: int, seconds: float) -> None:
     canvas_items = [i for i in ws.items.values() if i.source == "canvas_assignment"]
 
     section(f"Courses found: {len(ws.courses)}")
-    print(f"{'id':>8}  {'items':>5} {'open':>4} {'miss':>4} {'done':>4} {'undated':>7}  {'syllabus':>13}  course")
+    print(f"{'id':>8}  {'items':>5} {'open':>4} {'miss':>4} {'done':>4} {'undated':>7}  {'syllabus':>20}  course")
     for cid, c in ws.courses.items():
         rows = [i for i in canvas_items if i.course_id == cid]
-        syl = len(ws.syllabus_text.get(cid, ""))
+        text = ws.syllabus_text.get(cid, "")
+        syl = f"{len(text):,} chars" + (" (file)" if "[From syllabus file:" in text else "") if text else "none"
         print(f"{cid:>8}  {len(rows):>5} {sum(not i.done for i in rows):>4} "
               f"{sum(i.status == 'missing' for i in rows):>4} {sum(i.done for i in rows):>4} "
               f"{sum(i.due_utc is None and not i.done for i in rows):>7}  "
-              f"{(f'{syl:,} chars' if syl else 'none'):>13}  {clean(c.code + ' ' + c.name if c.code else c.name, 60)}")
+              f"{syl:>20}  {clean(c.code + ' ' + c.name if c.code else c.name, 60)}")
+    hidden = getattr(ws.source, "hidden_courses", None) or []
+    if hidden:
+        print(f"Hidden (outside any term): {'; '.join(clean(h, 50) for h in hidden)}")
 
     section("Items by status")
     kept = [i for i in ws.items.values() if not is_duplicate(i)]
@@ -368,6 +372,11 @@ def main(argv: list[str] | None = None) -> int:
                   f"{'; the AI plan reuses cached answers' if a.agent else ''}); {errors} without a 200 answer")
             for status, n in sorted(Counter(str(r.get("status")) for r in log).items()):
                 print(f"  status {status}: {n}")
+            # Which endpoints did not answer 200 (ids replaced by :id; no query strings).
+            odd = Counter(f"{r.get('status')} {re.sub(r'/[0-9]+', '/:id', str(r.get('path') or '?'))}"
+                          for r in log if r.get("status") != 200)
+            for what, n in sorted(odd.items()):
+                print(f"    {what}  x{n}")
             src.close()
         if live and _TOKEN_ENTERED:
             print(DELETE_REMINDER)

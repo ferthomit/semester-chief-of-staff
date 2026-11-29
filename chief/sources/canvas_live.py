@@ -12,7 +12,7 @@ This runs on a PUBLIC server with tokens pasted by strangers, so the rules are s
   appears in logs, exception messages, `repr()`, or `request_log`.
 - Only GET requests. Redirects are never followed automatically: a redirect on an API
   call is an error. The one place redirects are followed by hand (downloading a
-  syllabus PDF) re-checks every hop and drops the token as soon as the chain leaves the
+  syllabus file) re-checks every hop and drops the token as soon as the chain leaves the
   Canvas host.
 - Hard caps on pages per listing, requests per plan (`reset_request_budget()` is called at
   the start of each plan), download size and PDF text.
@@ -28,6 +28,7 @@ import json
 import os
 import re
 import time
+import zipfile
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterator, Optional
 from urllib.parse import urljoin, urlsplit
@@ -45,18 +46,25 @@ DEFAULT_TIME_ZONE = "America/New_York"
 MAX_TOKEN_LEN = 300
 CONTEXT_CHUNK = 10                 # Canvas accepts at most 10 context_codes per request
 OLD_TERM_DAYS = 21                 # hide courses whose term ended more than this long ago
+DEFAULT_TERM_NAMES = {"", "default term"}  # Canvas's catch-all term (orientation, training...)
 RETRY_DELAY_S = 2.0                # pause before the single retry on 429 / 5xx
 MAX_REQUESTS_PER_PLAN = 300        # request budget, reset at the start of every plan
 CACHE_TTL_S = 30 * 60              # cached Canvas responses are re-fetched after this
 WINDOW_ROUND_S = 3600              # announcement / calendar cache key: window rounded to the hour
 REQUEST_LOG_MAX = 1000             # entries kept in request_log (for the Trace tab)
 
-SYLLABUS_MIN_VISIBLE_CHARS = 200   # below this, look for a syllabus PDF too
+SYLLABUS_MIN_VISIBLE_CHARS = 200   # below this, look for a syllabus file too
 SYLLABUS_SCAN_CHARS = 20_000       # only this much HTML is scanned to measure it (regex cost)
 PDF_MAX_BYTES = 8 * 1024 * 1024
 PDF_MAX_PAGES = 30
 PDF_MAX_CHARS = 60_000
 PDF_MAX_HOPS = 3                   # redirects followed when downloading the PDF
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+DOCX_MAX_XML_BYTES = 4 * 1024 * 1024  # uncompressed word/document.xml cap (zip bombs)
+SYLLABUS_FILE_TRIES = 2            # syllabus files downloaded at most, per course
+SYLLABUS_ITEM_FETCHES = 3          # module item lists fetched when Canvas leaves them out
+_SYLLABUS_NAME = re.compile(r"syllab", re.IGNORECASE)
+_GENERIC_TYPES = {"", "application/octet-stream", "binary/octet-stream"}
 
 USER_AGENT = "semester-chief-of-staff (read-only Canvas client)"
 
@@ -243,6 +251,52 @@ def _pdf_text(data: bytes) -> str:
         return ""
 
 
+def _docx_text(data: bytes) -> str:
+    """Visible text of a Word .docx (paragraphs on their own lines, table cells joined
+    with " | "), capped at PDF_MAX_CHARS. No XML parser is used (regex only, so no
+    entity tricks), and the uncompressed XML is capped while it is read (zip bombs).
+    Returns "" for anything that is not a readable .docx."""
+    if not data.startswith(b"PK"):
+        return ""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            info = z.getinfo("word/document.xml")
+            if info.file_size > DOCX_MAX_XML_BYTES:
+                return ""
+            with z.open(info) as fh:
+                raw = fh.read(DOCX_MAX_XML_BYTES + 1)
+    except Exception:  # BadZipFile, KeyError, zlib errors, encrypted entries...
+        return ""
+    if len(raw) > DOCX_MAX_XML_BYTES:
+        return ""
+    xml = raw.decode("utf-8", "replace")
+    xml = re.sub(r"<w:(instrText|delText)\b[^>]*>.*?</w:\1>", "", xml, flags=re.S)
+
+    def table(m: "re.Match[str]") -> str:
+        t = re.sub(r"</w:p>", " ", m.group(0))
+        t = re.sub(r"</w:tc>", " | ", t)
+        return re.sub(r"</w:tr>", "\n", t)
+
+    xml = re.sub(r"<w:tbl>.*?</w:tbl>", table, xml, flags=re.S)
+    xml = re.sub(r"</w:p>|<w:br\b[^>]*/>|<w:cr\b[^>]*/>", "\n", xml)
+    xml = re.sub(r"<w:tab\b[^>]*/>", " ", xml)
+    text = html.unescape(re.sub(r"<[^>]*>", "", xml))
+    lines = (re.sub(r"[ \t]+", " ", line).strip(" |") for line in text.splitlines())
+    return "\n".join(line for line in lines if line)[:PDF_MAX_CHARS].strip()
+
+
+def _syllabus_file_kind(f: dict[str, Any]) -> Optional[str]:
+    """"pdf", "docx" or None (anything else, e.g. legacy .doc) for a Canvas file object.
+    The parsers check the bytes again, so a wrong label only costs one download."""
+    ctype = str(f.get("content-type") or f.get("content_type") or "").split(";")[0].strip().lower()
+    name = str(f.get("display_name") or f.get("filename") or "").strip().lower()
+    if ctype == "application/pdf" or (ctype in _GENERIC_TYPES and name.endswith(".pdf")):
+        return "pdf"
+    if ctype == DOCX_TYPE or (ctype in _GENERIC_TYPES and name.endswith(".docx")):
+        return "docx"
+    return None
+
+
 # --------------------------------------------------------------------------- source
 
 
@@ -282,6 +336,7 @@ class CanvasSource:
 
         self.max_pages = max(1, int(max_pages))
         self.max_requests = max(1, int(max_requests))
+        self.hidden_courses: list[str] = []  # names hidden by courses() (no real term)
         self.timeout = float(timeout)
         self.retry_delay = RETRY_DELAY_S
         # Patch this (src.sleep = lambda s: None) to make retries instant in tests.
@@ -556,6 +611,12 @@ class CanvasSource:
             cutoff = datetime.now(timezone.utc) - timedelta(days=OLD_TERM_DAYS)
             out: list[dict[str, Any]] = []
             seen: set[int] = set()
+            outside: list[tuple[dict[str, Any], str]] = []  # (row, name) with no real term
+
+            def in_real_term(c: dict[str, Any]) -> bool:
+                term = c.get("term") if isinstance(c.get("term"), dict) else {}
+                return str(term.get("name") or "").strip().lower() not in DEFAULT_TERM_NAMES
+
             for c in rows:
                 if c.get("access_restricted_by_date"):
                     continue  # Canvas returns only {id, access_restricted_by_date} for these
@@ -572,7 +633,18 @@ class CanvasSource:
                 tz = _course_time_zone(c.get("time_zone"))
                 if tz:  # the course's own zone (syllabus times are read in it); else the profile's
                     row["time_zone"] = tz
-                out.append(row)
+                if in_real_term(c):
+                    out.append(row)
+                else:
+                    outside.append((row, name))
+            # Orientation and training "courses" (e.g. immigration eCourses) sit in Canvas's
+            # catch-all Default Term. Hide them, but only when real-term courses exist, so a
+            # school that puts everything in the Default Term still sees its courses.
+            if out:
+                self.hidden_courses = [_one_line(name, 80) for _row, name in outside]
+            else:
+                out = [row for row, _name in outside]
+                self.hidden_courses = []
             return out
         return self._cached(("courses",), load)
 
@@ -596,13 +668,13 @@ class CanvasSource:
             body = str(d.get("syllabus_body") or "")
             if len(_visible_text(body)) >= SYLLABUS_MIN_VISIBLE_CHARS:
                 return body
-            # Short or empty syllabus page: many instructors upload a PDF instead.
+            # Short or empty syllabus page: many instructors upload a PDF or Word file instead.
             try:
-                found = self._syllabus_pdf(cid)
+                found = self._syllabus_file(cid)
             except RequestLimitReached:
                 raise
             except SourceError:
-                found = None  # the PDF is a best-effort extra; never fail the syllabus over it
+                found = None  # the file is a best-effort extra; never fail the syllabus over it
             if not found:
                 return body
             name, text = found
@@ -610,34 +682,79 @@ class CanvasSource:
 
         return self._cached(("syllabus", cid), load)
 
-    def _syllabus_pdf(self, cid: int) -> Optional[tuple[str, str]]:
-        """(display name, text) of the course's first syllabus PDF, or None."""
+    def _syllabus_file(self, cid: int) -> Optional[tuple[str, str]]:
+        """(display name, text) of the course's syllabus file (PDF or .docx), or None.
+
+        The course's Files are searched first. Students are often refused that listing
+        (403), so the File items of its Modules are used then: that is where most
+        instructors post the syllabus. At most SYLLABUS_FILE_TRIES files are downloaded."""
         what = f"the files of course {cid}"
         resp = self._request(f"{self._api}/courses/{cid}/files",
                              params=[("search_term", "syllabus"), ("per_page", "20")], send_token=True)
-        if not self._check_status(resp, what=what, missing_ok=True):
-            return None  # students often may not list course files (403)
-        files = self._json(resp, what=what)
-        if not isinstance(files, list):
-            return None
-        for f in files:
-            if not isinstance(f, dict):
-                continue
-            ctype = str(f.get("content-type") or f.get("content_type") or "").split(";")[0].strip().lower()
+        if self._check_status(resp, what=what, missing_ok=True):
+            files = self._json(resp, what=what)
+            candidates: Iterator[dict[str, Any]] = iter(
+                f for f in (files if isinstance(files, list) else [])
+                if isinstance(f, dict) and _SYLLABUS_NAME.search(str(f.get("display_name") or f.get("filename") or "")))
+        else:
+            candidates = self._syllabus_module_files(cid)
+        tries = 0
+        for f in candidates:
+            kind = _syllabus_file_kind(f)
             size = _as_int(f.get("size"))
             url = f.get("url")
-            if ctype != "application/pdf" or not isinstance(url, str) or not url:
+            if kind is None or not isinstance(url, str) or not url:
                 continue
             if size is not None and size > PDF_MAX_BYTES:
                 continue
+            tries += 1
             data = self._download(url)
-            if data is None:
+            text = (_pdf_text(data) if kind == "pdf" else _docx_text(data)) if data else ""
+            if text:
+                return _one_line(f.get("display_name") or f.get("filename") or f"syllabus.{kind}"), text
+            if tries >= SYLLABUS_FILE_TRIES:
                 return None
-            text = _pdf_text(data)
-            if not text:
-                return None
-            return _one_line(f.get("display_name") or f.get("filename") or "syllabus.pdf"), text
         return None
+
+    def _syllabus_module_files(self, cid: int) -> Iterator[dict[str, Any]]:
+        """Canvas file objects for the course's module File items that look like the
+        syllabus: titled "syllabus" first, then files inside a module named "syllabus".
+        File details are fetched lazily, only for the files actually tried."""
+        modules = self._api_list(f"/courses/{cid}/modules", [("include[]", "items"), ("per_page", "100")],
+                                 what=f"the modules of course {cid}", missing_ok=True)
+        titled: list[int] = []
+        in_module: list[int] = []
+        fetched = 0
+        for m in modules:
+            items = m.get("items")
+            if not isinstance(items, list):
+                # Canvas leaves "items" out of big modules: fetch a few of them.
+                mid = _as_int(m.get("id"))
+                if mid is None or mid <= 0 or fetched >= SYLLABUS_ITEM_FETCHES:
+                    continue
+                fetched += 1
+                items = self._api_list(f"/courses/{cid}/modules/{mid}/items", [("per_page", "100")],
+                                       what=f"the module items of course {cid}", missing_ok=True)
+            module_named = bool(_SYLLABUS_NAME.search(str(m.get("name") or "")))
+            for it in items:
+                if not isinstance(it, dict) or it.get("type") != "File":
+                    continue
+                fid = _as_int(it.get("content_id"))
+                if fid is None or fid <= 0:
+                    continue
+                if _SYLLABUS_NAME.search(str(it.get("title") or "")):
+                    titled.append(fid)
+                elif module_named:
+                    in_module.append(fid)
+        seen: set[int] = set()
+        for fid in titled + in_module:
+            if fid in seen:
+                continue
+            seen.add(fid)
+            info = self._api_object(f"/courses/{cid}/files/{fid}", None,
+                                    what=f"a file of course {cid}", missing_ok=True)
+            if info:
+                yield info
 
     def files(self, course_id: int) -> Optional[list[dict[str, Any]]]:
         """Every file of a course (Canvas file objects, paginated; not cached), or None when

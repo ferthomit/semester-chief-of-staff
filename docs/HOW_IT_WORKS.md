@@ -37,13 +37,13 @@ The model chooses which tools to call and writes the explanations (marked 🤖).
 
 ### Safety rules built in
 
-- **Fictional data only** on this public app: your edits stay in your session, and no email is sent.
+- **Your data:** <!-- connect -->a fictional student by default. *My Canvas* is optional: the token stays in your session's memory, the app makes only read (GET) calls to the Canvas host on its allow-list (canvas.mit.edu), and nothing is stored after you close the tab. The Quick plan runs on this server only; the AI plan sends your course text (never the token) to the model.<!-- /connect --><!-- locked -->fictional data only; your edits stay in your session.<!-- /locked --> No email is sent.
 - **The approval gate is real:** you read the exact preview, confirm, and Send works once per plan. Here the message goes to a demo outbox.
 - **Caps:** per run (14 model calls, 45 tool calls, the dollar cap shown in the sidebar, 150 s); runs per hour per session, per visitor and overall; and a daily and a total dollar cap on the app's shared key, which is fixed to gpt-5.4-mini. Data that someone already ran is replayed from the recorded model replies at $0, and the default student opens on a recorded run.
 - **The owner link:** the app's owner has an unlisted link with a passcode box. The right passcode lifts the daily, total and hourly limits for the owner's own runs; the per-run caps stay, and nothing else unlocks.
 - **Fallback:** if the model fails or hits a cap, you still get a plan computed by code from the Canvas data. It keeps the syllabus-only deadlines the model had already found and checked, but finds no new ones (that needs the model to read the syllabi). If some courses could not be loaded in time, the plan says it may be incomplete. **Quick plan** gives the code-only plan directly, free.
 
-On purpose, this public app uses no real student's data, sends no real email and asks visitors for no key: each would add an input or an irreversible action that judging the agent doesn't need.
+On purpose, this public app sends no real email and asks visitors for no model key: each would add an input or an irreversible action that judging the agent doesn't need. <!-- connect -->Connecting your own Canvas and calendar is optional and lasts only for your session.<!-- /connect --><!-- locked -->It uses no real student's data either.<!-- /locked -->
 
 ### Try to break it
 

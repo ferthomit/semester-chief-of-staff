@@ -611,3 +611,156 @@ def test_files_listing_denied_is_tolerated(denial):
     routes = syllabus_routes(b"", lambda r: pytest.fail("should not download"), files_handler=denial)
     src = make_source(FakeCanvas(routes))
     assert src.syllabus(7) == "<p>See the PDF.</p>"
+
+
+# ---------------------------------------------------------------- syllabus in Modules / Word
+
+def make_docx(body_xml: str) -> bytes:
+    """A minimal .docx: only word/document.xml matters to the reader."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml",
+                   '<?xml version="1.0"?><w:document xmlns:w="x"><w:body>' + body_xml + "</w:body></w:document>")
+    return buf.getvalue()
+
+
+def para(text: str) -> str:
+    return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+FORBIDDEN = lambda r: httpx.Response(403, json={"errors": [{"message": "forbidden"}]})  # noqa: E731
+
+
+def module_routes(modules, files: dict[int, dict], downloads: dict[str, Handler]) -> dict:
+    routes = {
+        (HOST, "/api/v1/courses/7"): ok({"id": 7, "syllabus_body": "<p>See Modules.</p>"}),
+        (HOST, "/api/v1/courses/7/files"): FORBIDDEN,
+        (HOST, "/api/v1/courses/7/modules"): ok(modules),
+    }
+    for fid, info in files.items():
+        routes[(HOST, f"/api/v1/courses/7/files/{fid}")] = ok(info)
+    for path, handler in downloads.items():
+        routes[(HOST, path)] = handler
+    return routes
+
+
+def file_info(fid: int, name: str, ctype: str, size: int = 500) -> dict:
+    return {"id": fid, "display_name": name, "content-type": ctype, "size": size,
+            "url": f"https://{HOST}/files/{fid}/download?download_frd=1&verifier=v{fid}"}
+
+
+def test_syllabus_pdf_found_in_modules_when_files_are_forbidden():
+    pdf = make_pdf(PDF_TEXT)
+    modules = [{"id": 1, "name": "Welcome", "items": [
+        {"type": "Page", "title": "Syllabus overview page"},
+        {"type": "File", "title": "Welcome slides.pdf", "content_id": 90},
+        {"type": "File", "title": "syllabus-15.999-2026v2.pdf", "content_id": 91},
+    ]}]
+    fake = FakeCanvas(module_routes(modules, {91: file_info(91, "syllabus-15.999-2026v2.pdf", "application/pdf")},
+                                    {"/files/91/download": lambda r: httpx.Response(200, content=pdf)}))
+    src = make_source(fake)
+    text = src.syllabus(7)
+    assert "[From syllabus file: syllabus-15.999-2026v2.pdf]" in text and "Midterm exam on December 9" in text
+    assert f"{HOST}/api/v1/courses/7/files/90" not in fake.paths()  # not titled syllabus: never fetched
+
+
+def test_syllabus_docx_in_a_module_named_syllabus():
+    docx = make_docx(para("Course outline") + para("Final exam: Dec 14, 9 AM")
+                     + "<w:tbl><w:tr><w:tc>" + para("Session 5") + "</w:tc><w:tc>" + para("Dec 2")
+                     + "</w:tc><w:tc>" + para("Case: Acme &amp; Co") + "</w:tc></w:tr></w:tbl>")
+    modules = [{"id": 2, "name": "15.999 Fall 2026 Syllabus", "items": [
+        {"type": "File", "title": "Course outline.docx", "content_id": 92}]}]
+    fake = FakeCanvas(module_routes(modules, {92: file_info(92, "Course outline.docx", DOCX_TYPE)},
+                                    {"/files/92/download": lambda r: httpx.Response(200, content=docx)}))
+    text = make_source(fake).syllabus(7)
+    assert "[From syllabus file: Course outline.docx]" in text
+    assert "Final exam: Dec 14, 9 AM" in text
+    assert "Session 5 | Dec 2 | Case: Acme & Co" in text  # one table row stays on one line
+
+
+def test_titled_syllabus_file_is_tried_before_other_files_in_a_syllabus_module():
+    pdf = make_pdf(PDF_TEXT)
+    modules = [
+        {"id": 1, "name": "Syllabus", "items": [{"type": "File", "title": "Reading packet.pdf", "content_id": 93}]},
+        {"id": 2, "name": "Week 1", "items": [{"type": "File", "title": "Syllabus.pdf", "content_id": 94}]},
+    ]
+    fake = FakeCanvas(module_routes(modules, {93: file_info(93, "Reading packet.pdf", "application/pdf"),
+                                              94: file_info(94, "Syllabus.pdf", "application/pdf")},
+                                    {"/files/94/download": lambda r: httpx.Response(200, content=pdf),
+                                     "/files/93/download": lambda r: pytest.fail("tried the packet first")}))
+    assert "[From syllabus file: Syllabus.pdf]" in make_source(fake).syllabus(7)
+
+
+def test_legacy_doc_syllabus_is_skipped_without_download():
+    modules = [{"id": 1, "name": "Welcome", "items": [{"type": "File", "title": "Syllabus.doc", "content_id": 95}]}]
+    fake = FakeCanvas(module_routes(modules, {95: file_info(95, "Syllabus.doc", "application/msword")},
+                                    {"/files/95/download": lambda r: pytest.fail("downloaded a .doc")}))
+    assert make_source(fake).syllabus(7) == "<p>See Modules.</p>"
+
+
+def test_files_listing_only_downloads_files_named_syllabus():
+    pdf = make_pdf(PDF_TEXT)
+    routes = syllabus_routes(pdf, lambda r: httpx.Response(200, content=pdf))
+    routes[(HOST, "/files/76/download")] = lambda r: pytest.fail("downloaded the reading list")
+    routes[(HOST, "/api/v1/courses/7/files")] = ok([
+        {"id": 76, "display_name": "Reading list.pdf", "content-type": "application/pdf", "size": 100,
+         "url": f"https://{HOST}/files/76/download"},
+        {"id": 77, "display_name": "Course Syllabus.pdf", "content-type": "application/pdf", "size": len(pdf),
+         "url": f"https://{HOST}/files/77/download?download_frd=1&verifier=v77"},
+    ])
+    assert "Midterm exam on December 9" in make_source(FakeCanvas(routes)).syllabus(7)
+
+
+def test_at_most_two_syllabus_files_are_downloaded():
+    modules = [{"id": 1, "name": "Welcome", "items": [
+        {"type": "File", "title": f"Syllabus v{i}.pdf", "content_id": 100 + i} for i in range(4)]}]
+    files = {100 + i: file_info(100 + i, f"Syllabus v{i}.pdf", "application/pdf") for i in range(4)}
+    downloads = {f"/files/{100 + i}/download": (lambda r: httpx.Response(200, content=b"not a pdf")) for i in range(4)}
+    fake = FakeCanvas(module_routes(modules, files, downloads))
+    assert make_source(fake).syllabus(7) == "<p>See Modules.</p>"
+    assert sum(r.url.path.startswith("/files/") for r in fake.requests) == 2
+
+
+def test_modules_without_inline_items_fetch_a_few_item_lists_only():
+    modules = [{"id": i, "name": f"Week {i}"} for i in range(1, 8)]  # Canvas left "items" out
+    fake = FakeCanvas(module_routes(modules, {}, {}))
+    assert make_source(fake).syllabus(7) == "<p>See Modules.</p>"
+    item_lists = [p for p in fake.paths() if "/items" in p]
+    assert len(item_lists) == 3
+
+
+def test_docx_reader_is_bounded_and_skips_field_codes_and_deleted_text(monkeypatch):
+    import chief.sources.canvas_live as canvas_live
+    body = ('<w:p><w:r><w:instrText>HYPERLINK "https://evil.example"</w:instrText></w:r>'
+            '<w:r><w:delText>Exam moved to Jan 1</w:delText></w:r><w:r><w:t>Exam Dec 9</w:t></w:r></w:p>')
+    assert canvas_live._docx_text(make_docx(body)) == "Exam Dec 9"
+    assert canvas_live._docx_text(b"PK not really a zip") == ""
+    assert canvas_live._docx_text(make_pdf(PDF_TEXT)) == ""
+    monkeypatch.setattr(canvas_live, "DOCX_MAX_XML_BYTES", 200)
+    assert canvas_live._docx_text(make_docx(para("x" * 1000))) == ""  # compresses small, expands past the cap
+
+
+def test_default_term_courses_are_hidden_when_real_terms_exist():
+    fall = {"id": 5, "name": "Fall 2026", "end_at": "2099-12-20T05:00:00Z"}
+    default = {"id": 1, "name": "Default Term", "end_at": None}
+    rows = [
+        {"id": 21, "name": "Corporate Finance", "course_code": "15.999", "term": fall},
+        {"id": 22, "name": "F-1 Immigration Orientation", "course_code": "ISO: eCourses", "term": default},
+        {"id": 23, "name": "Library Training", "course_code": "LIB", "term": {"name": ""}},
+    ]
+    src = make_source(FakeCanvas({(HOST, "/api/v1/courses"): ok(rows)}))
+    assert [c["id"] for c in src.courses()] == [21]
+    assert src.hidden_courses == ["F-1 Immigration Orientation", "Library Training"]
+
+
+def test_all_default_term_courses_are_kept():
+    default = {"id": 1, "name": "Default Term"}
+    rows = [{"id": 31, "name": "Course A", "course_code": "A", "term": default},
+            {"id": 32, "name": "Course B", "course_code": "B", "term": default}]
+    src = make_source(FakeCanvas({(HOST, "/api/v1/courses"): ok(rows)}))
+    assert [c["id"] for c in src.courses()] == [31, 32]
+    assert src.hidden_courses == []

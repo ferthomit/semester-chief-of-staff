@@ -62,30 +62,61 @@ def subject(plan: Plan) -> str:
     return f"Your plan for {date_range(plan)}"
 
 
+def _week_lines(plan: Plan) -> list[tuple[str, list]]:
+    """[(heading, [Line])] of the week summary, plus the items whose date an announcement may
+    change that the summary does not list (so the email never hides a 'check this date')."""
+    w = plan.week
+    return [(w.urgent_title, w.urgent), ("Important, not urgent", w.important)] if w else []
+
+
+def _tag_text(tags: list[str]) -> str:
+    return ", ".join(CLAIM_NOTE if t == "check this date" else t for t in tags)
+
+
+def _unlisted_claims(plan: Plan) -> list:
+    listed = {ln.item_id for _, lines in _week_lines(plan) for ln in lines}
+    pool = [e.ranked.item for e in plan.entries] + [r.item for r in list(plan.more) + list(plan.later)]
+    seen, out = set(), []
+    for it in pool:
+        if has_claim(it) and it.id not in listed and it.id not in seen:
+            seen.add(it.id)
+            out.append(it)
+    return out
+
+
+def _first_steps(plan: Plan) -> list[tuple[str, str]]:
+    """(title, first step) for the urgent lines that have one from the model."""
+    by_id = {e.ranked.item.id: e for e in plan.entries}
+    out = []
+    for ln in (plan.week.urgent if plan.week else []):
+        e = by_id.get(ln.item_id)
+        if e is not None and e.from_model and e.first_step:
+            out.append((e.ranked.item.title, e.first_step))
+    return out
+
+
 def plan_text(plan: Plan, footer: str = "") -> str:
-    lines = [f"{APP_NAME}: {date_range(plan)}", "", defang(plan.summary), ""]
-    more = _more_line(plan)
-    if plan.entries:
-        lines.append("PRIORITIES")
-        for i, e in enumerate(plan.entries, 1):
-            it = e.ranked.item
-            due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
-            lines.append(f"{i}. [{BUCKET_LABEL[e.ranked.bucket]}] {defang(it.course_name)}: {defang(it.title)} (due {due})")
-            if has_claim(it):
-                lines.append(f"   Check this date: {CLAIM_NOTE}.")
-            lines.append(f"   Why: {defang(e.why)}")
-            lines.append(f"   First step: {defang(e.first_step)}")
-            if _safe_url(it.url):
-                lines.append(f"   {it.url}")
-        if more:
-            lines.append(f"+ {more}")
+    """The email: the week in the student's weekly-plan format, the AI's first steps for the
+    urgent items, then the warnings. Short on purpose."""
+    lines = [f"{APP_NAME}: {date_range(plan)}", ""]
+    for heading, items in _week_lines(plan):
+        lines.append(heading)
+        lines += [f"{i}. {defang(ln.text)}" + (f" ({_tag_text(ln.tags)})" if ln.tags else "")
+                  for i, ln in enumerate(items, 1)] or ["Nothing here."]
         lines.append("")
-    elif more:
-        lines += [f"+ {more}", ""]
-    if plan.no_date:
-        lines.append("GRADED, NO DATE IN CANVAS (check the syllabus)")
-        for r in plan.no_date:
-            lines.append(f"- {defang(r.item.course_name)}: {defang(r.item.title)}")
+    if plan.week and plan.week.exams:
+        lines += ["Exam dates: " + defang(", ".join(plan.week.exams)), ""]
+    more = _more_line(plan)
+    if more:
+        lines += [f"+ {more} (see the app)", ""]
+    unlisted = _unlisted_claims(plan)
+    if unlisted:
+        lines += ["Check these dates (an announcement may change them): "
+                  + "; ".join(f"{defang(it.course_name)}: {defang(it.title)}" for it in unlisted), ""]
+    steps = _first_steps(plan)
+    if steps:
+        lines.append("FIRST STEPS (written by the AI; dates and order are set by code)")
+        lines += [f"- {defang(t)}: {defang(s)}" for t, s in steps]
         lines.append("")
     if plan.flags or plan.warnings:
         lines.append("WARNINGS")
@@ -97,13 +128,20 @@ def plan_text(plan: Plan, footer: str = "") -> str:
         lines.append("")
     if footer:
         lines += ["--", footer]
-    return "\n".join(lines)
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def plan_markdown(plan: Plan) -> str:
-    md = [f"# Plan for {date_range(plan)}", "", _mdesc(defang(plan.summary)), ""]
+    md = [f"# Plan for {date_range(plan)}", ""]
+    for heading, items in _week_lines(plan):
+        md.append(f"## {_mdesc(heading)}")
+        md += [f"{i}. {_mdesc(defang(ln.text))}" + (f" ({_mdesc(_tag_text(ln.tags))})" if ln.tags else "")
+               for i, ln in enumerate(items, 1)] or ["Nothing here."]
+        md.append("")
+    if plan.week and plan.week.exams:
+        md += [f"**Exam dates:** {_mdesc(defang(', '.join(plan.week.exams)))}", ""]
     if plan.entries:
-        md += ["| # | When | Course | Item | Why | First step |", "|---|---|---|---|---|---|"]
+        md += ["## Details", "", "| # | When | Course | Item | Why | First step |", "|---|---|---|---|---|---|"]
         for i, e in enumerate(plan.entries, 1):
             it = e.ranked.item
             due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
@@ -122,36 +160,36 @@ def plan_markdown(plan: Plan) -> str:
 
 def plan_html(plan: Plan, footer: str = "") -> str:
     esc = html.escape
-    rows = []
-    for i, e in enumerate(plan.entries, 1):
-        it = e.ranked.item
-        due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
-        url = _safe_url(it.url)
-        title = f'<a href="{esc(url)}">{esc(defang(it.title))}</a>' if url else esc(defang(it.title))
-        color = {"overdue": "#b42318", "today": "#b54708"}.get(e.ranked.bucket, "#344054")
-        claim = f'<div style="font-size:12px;color:#b54708">⚠️ {esc(CLAIM_NOTE)}</div>' if has_claim(it) else ""
-        rows.append(
-            f'<tr><td style="padding:8px 6px;vertical-align:top;color:#667085">{i}</td>'
-            f'<td style="padding:8px 6px;vertical-align:top">'
-            f'<div style="font-size:12px;color:{color};font-weight:600">{esc(BUCKET_LABEL[e.ranked.bucket])} · due {esc(due)}</div>'
-            f'{claim}'
-            f'<div style="font-weight:600">{esc(defang(it.course_name))}: {title}</div>'
-            f'<div style="color:#475467">{esc(defang(e.why))}</div>'
-            f'<div style="color:#475467"><b>First step:</b> {esc(defang(e.first_step))}</div></td></tr>')
+    blocks = []
+    for heading, items in _week_lines(plan):
+        lis = "".join(
+            f'<li style="margin:2px 0">{esc(defang(ln.text))}'
+            + (f' <span style="color:#b54708">({esc(_tag_text(ln.tags))})</span>' if ln.tags else "") + "</li>"
+            for ln in items) or "<li>Nothing here.</li>"
+        blocks.append(f'<h3 style="margin:14px 0 4px">{esc(heading)}</h3><ol style="margin:0;padding-left:22px">{lis}</ol>')
+    if plan.week and plan.week.exams:
+        blocks.append(f'<p style="margin:12px 0 0"><b>Exam dates:</b> {esc(defang(", ".join(plan.week.exams)))}</p>')
     more = _more_line(plan)
     if more:
-        rows.append(f'<tr><td></td><td style="padding:8px 6px;color:#b54708;font-weight:600">+ {esc(more)}</td></tr>')
+        blocks.append(f'<p style="color:#b54708;font-weight:600">+ {esc(more)} (see the app)</p>')
+    unlisted = _unlisted_claims(plan)
+    if unlisted:
+        blocks.append('<p style="color:#b54708">Check these dates (an announcement may change them): '
+                      + esc("; ".join(f"{defang(it.course_name)}: {defang(it.title)}" for it in unlisted)) + "</p>")
+    steps = _first_steps(plan)
+    if steps:
+        blocks.append('<h3 style="margin:14px 0 4px">First steps <span style="font-weight:400;color:#667085;font-size:12px">'
+                      '(written by the AI; dates and order are set by code)</span></h3><ul style="margin:0;padding-left:22px">'
+                      + "".join(f"<li>{esc(defang(t))}: {esc(defang(s))}</li>" for t, s in steps) + "</ul>")
     warn = "".join(
         f"<li>{esc(defang(fs[0]['course']))}: <code>{esc(defang(ref))}</code> contains text aimed at an AI "
         f"({esc(', '.join(sorted({f['rule'].replace('_', ' ') for f in fs})))}). Ignored.</li>"
-        for ref, fs in _group(plan.flags).items()) + "".join(f"<li>{esc(defang(w))}</li>" for w in plan.warnings)
-    nodate = "".join(f"<li>{esc(defang(r.item.course_name))}: {esc(defang(r.item.title))}</li>" for r in plan.no_date)
+        for ref, fs in _group(plan.flags).items()) + "".join(
+        f"<li>{'AI note: ' if w in plan.model_warnings else ''}{esc(defang(w))}</li>" for w in plan.warnings)
     return (
         '<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:640px;color:#101828">'
         f'<h2 style="margin:0 0 4px">Your plan for {esc(date_range(plan))}</h2>'
-        f'<p style="color:#475467">{esc(defang(plan.summary))}</p>'
-        f'<table style="border-collapse:collapse;width:100%">{"".join(rows) or "<tr><td>Nothing due.</td></tr>"}</table>'
-        + (f'<h3>Graded, no date in Canvas</h3><ul>{nodate}</ul>' if nodate else "")
+        + "".join(blocks)
         + (f'<h3>Warnings</h3><ul>{warn}</ul>' if warn else "")
         + (f'<p style="color:#98a2b3;font-size:12px;margin-top:24px">{esc(footer)}</p>' if footer else "")
         + "</div>"

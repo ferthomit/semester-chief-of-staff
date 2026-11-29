@@ -1,0 +1,175 @@
+"""The week at a glance, in the student's own weekly-plan format. Code only, no AI.
+
+    Priorities by Thu 12/10
+    1. FIN 551: Team project: Fund pitch book – was due Thu 11/26, 4pm (missing)
+    2. FIN 556: Problem Set 6 – Thu 12/3, 1pm
+    ...
+    Important, not urgent
+    1. FIN 556: Valuation project: final report – Wed 12/23, 11:59pm
+    ...
+    Exam dates: FIN 556 Midterm exam Thu 12/10 (6pm), CS 576 Final exam Wed 12/23
+
+The same decision rule as the plan (chief.scorer), so the summary and the plan never disagree:
+- urgent: what is overdue or due in the next 7 days, in the scorer's order;
+- important, not urgent: big work further out (exams, projects, 50+ points), including what the
+  plan says to start now;
+- noise, left out: optional / ungraded / bonus work, readings with no points, class sessions.
+At most 5 lines per list. Every line is an item from the data, with its own date: nothing is
+invented, and nothing the model wrote appears here.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Optional
+
+from .claims import has_claim
+from .dates import to_local
+from .models import Item, Ranked
+
+MAX_LINES = 5
+MAX_EXAMS = 6
+EXAM_WINDOW_DAYS = 60
+URGENT_BUCKETS = ("overdue", "today", "this_week")
+IMPORTANT_BUCKETS = ("start_now", "later")
+_NOISE = re.compile(r"\b(optional|ungraded|not graded|bonus|extra credit)\b", re.I)
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September",
+           "October", "November", "December")
+_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+@dataclass
+class Line:
+    item_id: str
+    text: str                    # "FIN 556: Problem Set 6 – Thu 12/3, 1pm"
+    spoken: str                  # "Derivatives and Financial Engineering, Problem Set 6, Thursday, December 3, at 1 PM"
+    tags: list[str] = field(default_factory=list)   # "from the syllabus", "start now", "check this date"
+
+
+@dataclass
+class Week:
+    urgent_title: str            # "Priorities by Thu 12/10"
+    urgent: list[Line]
+    important: list[Line]
+    exams: list[str]             # "FIN 556 Midterm exam Thu 12/10 (6pm)"
+    spoken_title: str = ""
+
+    @property
+    def empty(self) -> bool:
+        return not (self.urgent or self.important or self.exams)
+
+
+def is_noise(it: Item) -> bool:
+    if it.kind == "event" or _NOISE.search(it.title or ""):
+        return True
+    return it.kind == "reading" and not it.points
+
+
+def is_major(it: Item) -> bool:
+    return it.kind in ("exam", "project") or (it.points or 0) >= 50
+
+
+def short_when(dt: Optional[datetime], tz: str, time_known: bool = True) -> str:
+    """'Wed 12/2, 1pm', 'Wed 12/2, 8:30am', 'Wed 12/2' (time not known)."""
+    if dt is None:
+        return "no date"
+    d = to_local(dt, tz)
+    day = f"{d.strftime('%a')} {d.month}/{d.day}"
+    return f"{day}, {clock(d)}" if time_known else day
+
+
+def clock(d: datetime) -> str:
+    h = d.hour % 12 or 12
+    return f"{h}{'' if d.minute == 0 else f':{d.minute:02d}'}{'am' if d.hour < 12 else 'pm'}"
+
+
+def spoken_when(dt: Optional[datetime], tz: str, time_known: bool = True) -> str:
+    """'Thursday, December 3, at 1 PM' (for reading aloud)."""
+    if dt is None:
+        return "no date"
+    d = to_local(dt, tz)
+    day = f"{_DAYS[d.weekday()]}, {_MONTHS[d.month - 1]} {d.day}"
+    if not time_known:
+        return day
+    h = d.hour % 12 or 12
+    mins = "" if d.minute == 0 else f":{d.minute:02d}"
+    return f"{day}, at {h}{mins} {'AM' if d.hour < 12 else 'PM'}"
+
+
+def _title(s: str, n: int = 70) -> str:
+    s = " ".join(str(s or "").split())
+    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def _line(r: Ranked, tz: str, labels: dict[int, str]) -> Line:
+    it = r.item
+    course = labels.get(it.course_id) or it.course_name or "Course"
+    tags: list[str] = []
+    if r.bucket == "overdue":
+        when = f"was due {short_when(it.due_utc, tz, it.time_known)} ({'missing' if it.status == 'missing' else 'overdue'})"
+        spoken = f"was due {spoken_when(it.due_utc, tz, it.time_known)}, and is missing"
+    else:
+        when = short_when(it.due_utc, tz, it.time_known)
+        spoken = f"due {spoken_when(it.due_utc, tz, it.time_known)}"
+    if it.source == "syllabus":
+        tags.append("from the syllabus")
+    if r.bucket == "start_now":
+        tags.append("start now")
+    if has_claim(it):
+        tags.append("check this date")
+    return Line(item_id=it.id, text=f"{course}: {_title(it.title)} – {when}",
+                spoken=f"{it.course_name or course}, {_title(it.title)}, {spoken}", tags=tags)
+
+
+def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dict[int, str]] = None) -> Week:
+    labels = labels or {}
+    urgent_r = [r for r in ranked if r.bucket in URGENT_BUCKETS and not is_noise(r.item)][:MAX_LINES]
+    important_r = [r for r in ranked if r.bucket in IMPORTANT_BUCKETS and is_major(r.item)
+                   and not is_noise(r.item)][:MAX_LINES]
+    listed = {r.item.id for r in urgent_r + important_r}
+    exams = []
+    for r in sorted((r for r in ranked if r.item.kind == "exam" and r.item.due_utc and r.item.id not in listed
+                     and r.item.due_utc <= now + timedelta(days=EXAM_WINDOW_DAYS)), key=lambda r: r.item.due_utc):
+        it = r.item
+        d = to_local(it.due_utc, tz)
+        when = f"{d.strftime('%a')} {d.month}/{d.day}" + (f" ({clock(d)})" if it.time_known else "")
+        label = labels.get(it.course_id) or it.course_name or ""
+        title = _title(it.title, 50)
+        exams.append(f"{title if label and label.lower() in title.lower() else f'{label} {title}'.strip()} {when}")
+        if len(exams) >= MAX_EXAMS:
+            break
+    end = to_local(now + timedelta(days=7), tz)
+    return Week(urgent_title=f"Priorities by {end.strftime('%a')} {end.month}/{end.day}",
+                urgent=[_line(r, tz, labels) for r in urgent_r],
+                important=[_line(r, tz, labels) for r in important_r],
+                exams=exams,
+                spoken_title=f"Priorities by {_DAYS[end.weekday()]}, {_MONTHS[end.month - 1]} {end.day}")
+
+
+def text(w: Week) -> str:
+    """The plain-text block (email, plan.md, read-aloud fallback)."""
+    out = [w.urgent_title]
+    out += [f"{i}. {ln.text}" + (f" ({', '.join(ln.tags)})" if ln.tags else "") for i, ln in enumerate(w.urgent, 1)] \
+        or ["Nothing is due in the next 7 days."]
+    out += ["", "Important, not urgent"]
+    out += [f"{i}. {ln.text}" + (f" ({', '.join(ln.tags)})" if ln.tags else "") for i, ln in enumerate(w.important, 1)] \
+        or ["Nothing big further out."]
+    if w.exams:
+        out += ["", "Exam dates: " + ", ".join(w.exams)]
+    return "\n".join(out)
+
+
+def spoken(w: Week) -> str:
+    """What the read-aloud button says: short sentences, dates in words."""
+    parts = [w.spoken_title + "."]
+    if w.urgent:
+        parts += [f"{i}. {ln.spoken}." for i, ln in enumerate(w.urgent, 1)]
+    else:
+        parts.append("Nothing is due in the next 7 days.")
+    if w.important:
+        parts.append("Important, not urgent.")
+        parts += [f"{i}. {ln.spoken}." for i, ln in enumerate(w.important, 1)]
+    if w.exams:
+        parts.append(f"Coming exams: {len(w.exams)}. See the list on screen.")
+    return " ".join(parts)

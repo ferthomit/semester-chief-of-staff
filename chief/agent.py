@@ -22,6 +22,7 @@ from .dates import fmt_local
 from .llm import LLMConfig, LLMError, make_provider
 from .models import CalendarEvent, Ranked
 from .prompt import SYSTEM_PROMPT, first_message
+from .summary import Week, summarize
 from .sources.base import Source, SourceError
 from .tools import TOOLS, PlanNote, Workspace, call_tool
 
@@ -61,6 +62,8 @@ class Plan:
     claims: dict = field(default_factory=dict)
     # Which of `warnings` the model wrote (shown with the AI mark; the others are the code's).
     model_warnings: list[str] = field(default_factory=list)
+    # The week at a glance in the student's weekly-plan format (chief.summary; code only).
+    week: Optional["Week"] = None
 
 
 def _default_note(r: Ranked) -> tuple[str, str]:
@@ -132,11 +135,12 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         generated_utc=ws.now, tzname=ws.tzname, student_name=str(prof.get("name") or ""),
         summary=summary, entries=entries,
         no_date=[r for r in ws.ranked if r.bucket == "no_date"][:12],
-        later=[r for r in ws.ranked if r.bucket == "later"][:8],
+        later=[r for r in ws.ranked if r.bucket == "later"][:20],
         flags=list(ws.flags), warnings=warnings, mode=mode, trace=list(ws.trace),
         usage=dict(usage or {}), calendar=list(ws.calendar), more=more,
         claims={k: list(v) for k, v in ws.change_claims.items()},
         model_warnings=[w for w in ws.model_warnings if w in warnings],
+        week=summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()}),
     )
 
 

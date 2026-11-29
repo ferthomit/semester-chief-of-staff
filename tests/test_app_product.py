@@ -95,13 +95,14 @@ def test_app_loads_with_the_four_tabs_and_under_the_hood_subtabs():
     assert any("The problem" in m.value for m in at.markdown)        # How it works renders
 
 
-def test_quick_plan_shows_do_now_and_not_urgent():
+def test_quick_plan_shows_the_week_in_the_weekly_plan_format():
     at = new_app()
     button(at, "⚡ Quick plan").click().run()
     assert not at.exception
     md = [m.value for m in at.markdown]
-    assert "### Do now" in md and "### Not urgent" in md
+    assert any(m.startswith("**Priorities by ") for m in md) and "**Important, not urgent**" in md
     assert "Problem Set 6" in entry_titles(at)
+    assert any("Problem Set 6" in plain(e.label) for e in at.expander)     # one line, details on tap
 
 
 def test_check_in_done_moves_it_out_of_do_now_and_undo_brings_it_back():

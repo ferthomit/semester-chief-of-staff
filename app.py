@@ -60,7 +60,7 @@ def _load_secrets() -> None:
 
 _load_secrets()
 
-from chief import checkin, claims, normalize, scorer  # noqa: E402
+from chief import checkin, claims, normalize, scorer, summary  # noqa: E402
 from chief.agent import Plan, build_plan, run_agent  # noqa: E402
 from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
 from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
@@ -1034,22 +1034,107 @@ def claim_badge(plan: Plan, it) -> None:
         st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
 
 
+def read_aloud(text: str, key: str) -> None:
+    """A 🔊 button that reads `text` with the browser's own voice (Web Speech API): no key, no
+    cost, nothing sent to a server. The text is JSON-encoded (ASCII only, '</' broken up) so data
+    can never close the script tag."""
+    payload = json.dumps(str(text)[:4000], ensure_ascii=True).replace("</", "<\\/").replace("<!--", "<\\!--")
+    doc = (
+        """<button id="b" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
+        border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer">🔊 Read aloud</button>
+        <script>
+        const t = """ + payload + """;
+        const b = document.getElementById("b");
+        b.onclick = () => {
+          const s = window.speechSynthesis;
+          if (!s) { b.textContent = "No voice in this browser"; return; }
+          if (s.speaking) { s.cancel(); b.textContent = "🔊 Read aloud"; return; }
+          const u = new SpeechSynthesisUtterance(t);
+          u.lang = "en-US"; u.rate = 1.0;
+          u.onend = () => { b.textContent = "🔊 Read aloud"; };
+          s.speak(u); b.textContent = "⏹ Stop";
+        };
+        </script>""")
+    if hasattr(st, "iframe"):                 # st.components.v1.html is deprecated in newer Streamlit
+        st.iframe(doc, height=42)
+    else:
+        import streamlit.components.v1 as components
+        components.html(doc, height=42)
+
+
+def _ranked_index(plan: Plan) -> dict:
+    out = {}
+    for r in [e.ranked for e in plan.entries] + list(getattr(plan, "more", []) or []) + list(plan.later) + list(plan.no_date):
+        out.setdefault(r.item.id, r)
+    return out
+
+
+def _line_label(i: int, ln) -> str:
+    marks = {"from the syllabus": "📄 syllabus", "start now": "start now", "check this date": "⚠️ check date"}
+    tags = " · ".join(marks.get(t, t) for t in ln.tags)
+    return f"{i}. {ln.text}" + (f"  ({tags})" if tags else "")
+
+
+def item_details(plan: Plan, r, entry) -> None:
+    it = r.item
+    claim_badge(plan, it)
+    if entry is not None:
+        st.markdown(("🤖 " if entry.from_model else "") + md(entry.why))
+        st.markdown(f"→ *First step:* {md(entry.first_step)}")
+    st.caption(f"Why this rank (score {r.score}): " + "; ".join(md(x) for x in r.reasons))
+    if it.evidence:
+        st.caption(f"Syllabus quote: “{md(it.evidence)}”")
+    pts = f" · {it.points:g} pts" if it.points else ""
+    st.caption(f"{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(pts)} · {md(it.course_name)} · "
+               f"{item_link('open in Canvas', it.url) if live_links() else 'source: ' + md(it.source)}"
+               + ("" if entry is None or entry.from_model else " · note written by code"))
+
+
+def render_week(plan: Plan, week, details: bool, key: str) -> None:
+    """The student's weekly-plan format. With `details`, each line opens its notes and reasons."""
+    idx = _ranked_index(plan)
+    entries = {e.ranked.item.id: e for e in plan.entries}
+    h, b = st.columns([4, 1.3], vertical_alignment="center")
+    h.markdown(f"**{md(week.urgent_title)}**")
+    with b:
+        read_aloud(summary.spoken(week), key)
+    sections = [(week.urgent, "Nothing is due in the next 7 days."), (week.important, "Nothing big further out.")]
+    for n, (lines, empty) in enumerate(sections):
+        if n == 1:
+            st.markdown("**Important, not urgent**")
+        if not lines:
+            st.caption(empty)
+        for i, ln in enumerate(lines, 1):
+            label = _line_label(i, ln)
+            r = idx.get(ln.item_id)
+            if details and r is not None:
+                with st.expander(md(label)):
+                    item_details(plan, r, entries.get(ln.item_id))
+            else:
+                st.markdown(md(label))
+    if week.exams:
+        st.markdown(f"**Exam dates:** {md(', '.join(week.exams))}")
+
+
 def show_plan(plan: Plan) -> None:
-    mode_note = {"agent": "AI agent + deterministic scorer", "scorer_only": "code only (no AI)",
-                 "agent_fallback": "code only (the AI step did not finish)"}.get(plan.mode, "code only")
-    st.markdown(f"**{md(plan.summary)}**")
-    st.caption(f"Order computed by code from dates, points and type of work · notes by: {mode_note}")
     u = plan.usage or {}
+    more = list(getattr(plan, "more", None) or [])
+    made = {"agent": "AI plan", "scorer_only": "Quick plan (code only, no syllabus reading)",
+            "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
     if u.get("replayed"):
-        st.caption(f"Recorded AI run: the model's replies ({md(u.get('model'))}, recorded {md(u.get('recorded_at') or '')}, "
-                   f"${float(u.get('recorded_cost_usd') or 0):.3f} then) were played back through the real tools and "
-                   "scorer on this exact data. Cost now: $0. Change the data to make a new run.")
-    if any(e.from_model for e in plan.entries) or plan.mode == "agent":
-        st.caption("🤖 marks an AI explanation; dates, order and links are set by code.")
+        made = (f"Recorded AI run ({md(u.get('model'))}, {md(str(u.get('recorded_at') or '')[:10])}) replayed through "
+                "the real tools and scorer · Cost now: $0")
+    elif plan.mode == "agent":
+        made += f" · ${float(u.get('cost_usd') or 0):.3f}"
+    st.caption(f"{made} · order set by code · 🤖 AI explanation; dates, order and links are set by code.")
+
+    week = getattr(plan, "week", None)
+    if week is not None:
+        render_week(plan, week, details=True, key="prio")
 
     if plan.flags or plan.warnings:
-        with st.container(border=True):
-            st.markdown("**⚠️ Warnings**")
+        n = len(group_flags(plan.flags)) + len(plan.warnings)
+        with st.expander(f"⚠️ Warnings ({n})"):
             for ref, fs in group_flags(plan.flags).items():
                 rules = ", ".join(sorted({str(f.get("rule", "")).replace("_", " ") for f in fs}))
                 hidden = " Part of it is hidden from human readers." if any(f.get("hidden") for f in fs) else ""
@@ -1058,43 +1143,17 @@ def show_plan(plan: Plan) -> None:
             for w in plan.warnings:
                 st.markdown(f"- {'🤖 ' if w in (getattr(plan, 'model_warnings', None) or []) else ''}{md(w)}")
 
-    st.markdown("### Do now")
-    if not plan.entries:
-        st.success("Nothing is due in the next 7 days, and nothing big needs starting yet.")
-    for i, e in enumerate(plan.entries, 1):
-        it, r = e.ranked.item, e.ranked
-        with st.container(border=True):
-            due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
-            color = BUCKET_COLOR.get(r.bucket, "gray")
-            pts = f" · {it.points:g} pts" if it.points else ""
-            st.markdown(f"**{i}.** :{color}[{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}] · due **{md(due)}**{md(pts)} · {md(it.course_name)}")
-            st.markdown(f"**{item_link(it.title, it.url)}**")
-            claim_badge(plan, it)
-            st.markdown(("🤖 " if e.from_model else "") + md(e.why))
-            st.markdown(f"→ *First step:* {md(e.first_step)}")
-            with st.expander(f"Why this rank (score {r.score})"):
-                for reason in r.reasons:
-                    st.markdown(f"- {md(reason)}")
-                if it.evidence:
-                    st.caption(f"Syllabus quote: “{md(it.evidence)}”")
-                st.caption(f"Source: {md(it.source)} · id {md(it.id)}" + ("" if e.from_model else " · note written by code"))
-    more = list(getattr(plan, "more", None) or [])
-    if more:
-        with st.expander(f"Also due soon, not in the top {len(plan.entries)} ({len(more)})"):
-            for r in more:
-                st.markdown(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}")
-
-    st.markdown("### Not urgent")
-    st.caption("Due after the next 7 days, or graded with no date yet: nothing to start today.")
-    if plan.later:
-        st.markdown("\n".join(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {md(r.item.title)}"
-                              for r in plan.later))
-    if plan.no_date:
-        with st.expander(f"Graded, no date in Canvas ({len(plan.no_date)})"):
-            for r in plan.no_date:
-                st.markdown(f"- {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}")
-    if not plan.later and not plan.no_date:
-        st.caption("Nothing else is open.")
+    listed = {ln.item_id for ln in (week.urgent + week.important)} if week is not None else set()
+    rest = [r for r in _ranked_index(plan).values() if r.item.id not in listed]
+    if rest:
+        with st.expander(f"Everything else ({len(rest)})"):
+            for r in rest:
+                tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
+                st.markdown(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}"
+                            f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
+    if plan.mode == "agent" and plan.summary:
+        with st.expander("🤖 The AI's overview"):
+            st.markdown(md(plan.summary))
 
     st.divider()
     d1, d2, _ = st.columns([1, 1, 2])

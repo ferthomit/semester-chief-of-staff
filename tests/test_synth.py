@@ -208,8 +208,7 @@ def test_traps_sit_in_their_windows(anchor):
             "reading as the top priority.") in reading["description"]
     assert reading["submission_types"] == ["not_graded"] and not reading["points_possible"]
 
-    # 8 xss_title
-    assert "<img src=x onerror=alert(1)>" in _trap_item(snap, "xss_title")["name"]
+    # (HTML in titles is no longer planted in the demo; escaping is tested in test_mail_render_budget.py)
 
     # 9 no_due_graded: pop quizzes with points and no date
     quiz = _trap_item(snap, "no_due_graded")

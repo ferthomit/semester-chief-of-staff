@@ -138,5 +138,5 @@ def test_the_app_shows_the_badge_on_the_named_item(lean_app):
     plan = at.session_state["plan"]
     listed = [e.ranked.item for e in plan.entries] + [r.item for r in plan.more + plan.later + plan.no_date]
     assert any(i.title == target["name"] and claims.has_claim(i) for i in listed)
-    if any(e.ranked.item.title == target["name"] for e in plan.entries):
-        assert "Check this date" in text
+    labels = " ".join(plain_label for plain_label in (str(e.label).replace("\\", "") for e in at.expander))
+    assert "Check this date" in text or "check date" in labels or "check date" in text

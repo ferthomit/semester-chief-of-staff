@@ -311,8 +311,8 @@ def test_digest_demo_dry_run_writes_four_files_and_logs_counts_only(clean_env, t
     assert sorted(p.name for p in out.iterdir()) == sorted(digest.OUT_FILES)
     subject = (out / "subject.txt").read_text()
     assert subject.startswith("Your plan for")
-    assert "PRIORITIES" in (out / "email.txt").read_text()
-    assert "<table" in (out / "email.html").read_text()
+    assert "Priorities by " in (out / "email.txt").read_text()
+    assert "<ol" in (out / "email.html").read_text()
     ics = (out / "deadlines.ics").read_text()
     assert ics.startswith("BEGIN:VCALENDAR") and ics.count("BEGIN:VEVENT") >= 5
     logs = capsys.readouterr()

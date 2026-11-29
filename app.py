@@ -72,6 +72,20 @@ from chief.tools import Workspace  # noqa: E402
 
 st.set_page_config(page_title="Semester chief of staff", page_icon="🗓️", layout="wide")
 
+# Static styles only (no data is ever put in here): a readable line length, calmer spacing,
+# and a visible focus ring for keyboard users.
+_CSS = """
+<style>
+[data-testid="stMainBlockContainer"], .block-container {max-width: 980px; padding-top: 2rem; padding-bottom: 4rem;}
+[data-testid="stExpander"] details {border-radius: 10px;}
+[data-testid="stExpander"] summary p {font-size: 0.95rem; line-height: 1.35;}
+[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 12px;}
+h4 {margin-bottom: 0 !important;}
+button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
+input:focus-visible, textarea:focus-visible {outline: 3px solid #A31F34 !important; outline-offset: 2px;}
+</style>
+"""
+
 # The public deploy is LEAN (on unless PUBLIC_LEAN=0): it hides, without deleting, everything
 # that is not needed to judge the agent: Make it automatic, owner mode, real email, bring-your-
 # own key, the calendar link, check-ins and your own deadlines, and live Canvas. The demo
@@ -619,8 +633,8 @@ def demo_controls() -> None:
 
 
 def sidebar_lean() -> None:
-    st.caption("Reads every course, finds every deadline (even the ones only in a syllabus) and ranks what to "
-               "do now. The model reads the messy text; code owns dates, order and links.")
+    st.caption("Every deadline across your courses, even the ones only in a syllabus, ranked for this week. "
+               "The model reads the messy text; code owns dates, order and links.")
     st.markdown("**Demo student (fictional)**")
     demo_controls()
     st.divider()
@@ -843,8 +857,8 @@ def tab_priorities() -> None:
     tzname = current_tz(src)
     now = current_now(tzname)
     who = (str(prof.get("name") or "").split() or [""])[0]
-    st.markdown(f"#### {md(who) + ', here' if who else 'Here'} is what matters now")
-    st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · demo data" if ss().source_mode == "demo" else " · live Canvas"))
+    st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}")
+    st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
@@ -1042,7 +1056,7 @@ def read_aloud_doc(text: str) -> str:
                .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
     return (
         """<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
-        <button id="b" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
+        <button id="b" type="button" aria-label="Read the summary aloud" title="Read the summary aloud" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
         border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer">🔊 Read aloud</button>
         <script>
         const t = """ + payload + """;
@@ -1133,15 +1147,17 @@ def show_plan(plan: Plan) -> None:
     made = {"agent": "AI plan", "scorer_only": "Quick plan (code only, no syllabus reading)",
             "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
     if u.get("replayed"):
-        made = (f"Recorded AI run ({md(u.get('model'))}, {md(str(u.get('recorded_at') or '')[:10])}) replayed through "
+        made = (f"Recorded AI run ({md(u.get('model'))}, {md(str(u.get('recorded_at') or '')[:10])}), replayed through "
                 "the real tools and scorer · Cost now: $0")
     elif plan.mode == "agent":
         made += f" · ${float(u.get('cost_usd') or 0):.3f}"
-    st.caption(f"{made} · order set by code · 🤖 AI explanation; dates, order and links are set by code.")
+    st.caption(f"{made}. 🤖 AI explanation; dates, order and links are set by code.")
 
     week = getattr(plan, "week", None)
     if week is not None:
-        render_week(plan, week, details=True, key="prio")
+        with st.container(border=True):
+            render_week(plan, week, details=True, key="prio")
+    exports(plan, more)
 
     if plan.flags or plan.warnings:
         n = len(group_flags(plan.flags)) + len(plan.warnings)
@@ -1165,23 +1181,27 @@ def show_plan(plan: Plan) -> None:
     if plan.mode == "agent" and plan.summary:
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))
+    with st.expander("📧 Email this plan (approval gate)"):
+        email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
 
-    st.divider()
-    d1, d2, _ = st.columns([1, 1, 2])
-    try:
-        d1.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown")
-    except Exception:
-        d1.caption("The plan could not be exported.")
+
+def exports(plan: Plan, more: list) -> None:
+    """The calendar file and the plan as Markdown, right under the summary."""
+    d1, d2, _ = st.columns([1.2, 1, 1.6])
     ics_text = ""
     try:
         from chief.sources.ics import export_ics
         items = [e.ranked.item for e in plan.entries] + [r.item for r in more] + [r.item for r in plan.later] + own_items()
         ics_text = export_ics(items, tzname=plan.tzname)
-        d2.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
+        d1.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
                            help="Import into Outlook / Google / Apple Calendar.")
     except Exception:
         pass
-    email_section(plan, ics_text)
+    ss()["ics_text_" + str(getattr(plan, "plan_id", ""))] = ics_text
+    try:
+        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown")
+    except Exception:
+        d2.caption("The plan could not be exported.")
 
 
 def recipient_profile() -> dict:
@@ -1197,7 +1217,6 @@ def allowed_recipient(addr: str) -> bool:
 
 
 def email_section(plan: Plan, ics_text: str = "") -> None:
-    st.markdown("#### 📧 Email this plan")
     owner_send = (not PUBLIC_LEAN) and is_owner() and bool(OWNER_EMAILS)
     # Owner mode sends real email (demo or live plan) to an allow-listed address; otherwise
     # the demo only fills the outbox. The lean public app never sends email.
@@ -1911,6 +1930,7 @@ def guarded(body, reset_key: str) -> None:
 
 
 def main() -> None:
+    st.markdown(_CSS, unsafe_allow_html=True)
     init_state()
     try:
         sidebar()

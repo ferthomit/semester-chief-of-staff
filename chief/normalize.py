@@ -410,6 +410,7 @@ def dedupe(items: list[Item], window_hours: float = 36.0) -> list[Item]:
                     break
         if dup_of:
             it.flags.append(f"duplicate_of:{dup_of.id}")
+            _flag_date_conflict(dup_of, it)
             # The same work posted twice and submitted under one of the copies: done.
             if exact and it.done and not dup_of.done:
                 dup_of.status = it.status
@@ -423,6 +424,39 @@ def dedupe(items: list[Item], window_hours: float = 36.0) -> list[Item]:
         if it.source == "canvas_assignment":
             exact_canvas.setdefault((it.course_id, _norm_title(it.title)), []).append(idx)
     return items
+
+
+DATE_CONFLICT = "date_conflict:"
+
+
+def _flag_date_conflict(kept: Item, dropped: Item) -> None:
+    """The syllabus (or a calendar event) gives the same work another date than Canvas: Canvas
+    wins (the plan keeps its date), and the kept item is flagged so the app says "check this date"
+    with the other date. Times must differ by an hour or more; a syllabus line with no time only
+    counts when the day differs (24 h or more)."""
+    if kept.source != "canvas_assignment" or dropped.source not in ("syllabus", "calendar_event"):
+        return
+    if kept.due_utc is None or dropped.due_utc is None:
+        return
+    gap = abs((kept.due_utc - dropped.due_utc).total_seconds())
+    if gap < (3600 if kept.time_known and dropped.time_known else 86400):
+        return
+    flag = f"{DATE_CONFLICT}{dropped.source}|{dropped.due_utc.isoformat()}|{int(dropped.time_known)}"
+    if flag not in kept.flags:
+        kept.flags.append(flag)
+
+
+def date_conflicts(item: Item) -> list[tuple[str, datetime, bool]]:
+    """(source, other date, time known) for each other source that disagrees with this item's date."""
+    out = []
+    for f in item.flags or []:
+        if str(f).startswith(DATE_CONFLICT):
+            try:
+                src, iso, known = str(f)[len(DATE_CONFLICT):].split("|")
+                out.append((src, datetime.fromisoformat(iso), known == "1"))
+            except ValueError:
+                continue
+    return out
 
 
 def _in_window(a: Item, b: Item, window_s: float) -> bool:

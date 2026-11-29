@@ -1039,14 +1039,19 @@ def _due(r, tzname: str) -> str:
 
 
 def claim_badge(plan: Plan, it) -> None:
-    """An announcement claims this item changed (code-matched): say so, keep the Canvas date."""
+    """Another source disagrees with this item's date (code-matched): say so, keep the Canvas date."""
     if not claims.has_claim(it):
         return
     found = (getattr(plan, "claims", None) or {}).get(it.id) or []
-    st.markdown(":orange[⚠️ **Check this date:** an announcement may change it.] The date above is the one in "
-                "Canvas; the app does not change dates from announcements.")
-    for c in found[:2]:
-        st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
+    if found:
+        st.markdown(":orange[⚠️ **Check this date:** an announcement may change it.] The date above is the one in "
+                    "Canvas; the app does not change dates from announcements.")
+        for c in found[:2]:
+            st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
+    for src, other, known in normalize.date_conflicts(it)[:2]:
+        where = "the syllabus" if src == "syllabus" else "a calendar event"
+        st.markdown(f":orange[⚠️ **Check this date:** {where} gives {md(summary.short_when(other, plan.tzname, known))}.] "
+                    "The date above is the one in Canvas.")
 
 
 def read_aloud_doc(text: str) -> str:
@@ -1418,6 +1423,7 @@ def tab_calendar() -> None:
                "Course": it.course_name, "Item": it.title, "Kind": it.kind, "Points": it.points,
                "Status": it.status, "Source": it.source,
                "Flags": ", ".join(sorted({"check date (announcement)" if str(f).startswith(claims.FLAG)
+                                          else "check date (other source)" if str(f).startswith(normalize.DATE_CONFLICT)
                                           else str(f).split(":")[0] for f in it.flags}))}
         if live_links():
             row["Link"] = https_or_none(it.url)

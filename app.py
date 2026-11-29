@@ -1111,10 +1111,7 @@ def _ranked_index(plan: Plan) -> dict:
 
 
 def _line_label(i: int, ln) -> str:
-    marks = {"from the syllabus": "📄 syllabus", "start now": "start now", "check this date": "⚠️ check date",
-             "check the syllabus date": "⚠️ check date"}
-    tags = " · ".join(marks.get(t, t) for t in ln.tags)
-    return f"{i}. {ln.text}" + (f"  ({tags})" if tags else "")
+    return f"{i}. {ln.text}" + ("  ⚠️ check date" if ln.tags else "")
 
 
 def item_details(plan: Plan, r, entry) -> None:
@@ -1158,11 +1155,15 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
             else:
                 st.markdown(md(label))
         if n == 0 and getattr(week, "more_urgent", None):
-            st.caption(md(summary.more_line(week)))
-        if n == 1 and getattr(week, "more_important", 0):
-            st.caption(f"+{week.more_important} more big items further out (under Everything else).")
+            k = len(week.more_urgent)
+            st.caption(f"+{k} more due by then" + (" (under Everything else)" if details else " (in the agenda below)"))
+    if getattr(week, "horizon", None):
+        st.markdown("**On the horizon**")
+        st.markdown("\n".join(f"- {md(summary.horizon_text(ln))}" for ln in week.horizon))
     if week.exams:
         st.markdown(f"**Exam dates:** {md(', '.join(week.exams))}")
+    if getattr(week, "past", None):
+        st.caption("⚠️ " + md(summary.past_line(week)))
 
 
 def show_plan(plan: Plan) -> None:

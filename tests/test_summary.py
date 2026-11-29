@@ -77,8 +77,10 @@ def test_line_format_matches_the_weekly_plan():
     assert texts["c:1"] == "FIN 1: Problem Set 6 – Fri 12/4, 1pm"          # 18:00 UTC = 1 PM Eastern
     assert texts["c:2"] == "FIN 1: Memo – Sat 12/5, 8am"
     assert texts["s:1"] == "FIN 1: Midterm exam – Sun 12/6"                 # time not known: no clock
-    assert texts["m:1"].endswith("was due Tue 12/1, 9am (missing)")
-    assert "from the syllabus" in next(ln for ln in w.urgent if ln.item_id == "s:1").tags
+    assert not any(ln.tags for ln in w.urgent)                              # no clutter: the source is in the details
+    # A past deadline Canvas marks missing is never a priority: it is set apart as a check.
+    assert "m:1" not in texts and [ln.item_id for ln in w.past] == ["m:1"]
+    assert summary.past_line(w).startswith("Canvas marks 1 past deadline as missing: FIN 1: Team project (due Tue 12/1, 9am)")
 
 
 def test_clock_and_spoken_forms():
@@ -155,7 +157,9 @@ def test_priorities_tab_is_minimal(lean):
     assert any(l.startswith("Everything else (") for l in labels)
     assert "### Do now" not in md and "### Not urgent" not in md
     plan = at.session_state["plan"]
-    assert any("syllabus" in " ".join(ln.tags) for ln in plan.week.urgent + plan.week.important)
+    assert any("Midterm exam" in ln.text for ln in plan.week.urgent + plan.week.important)   # syllabus-only, found by the AI
+    assert not any(ln.item_id.startswith("canvas:104:10405") for ln in plan.week.urgent)      # the 'missing' pitch book
+    assert plan.week.past and "Canvas marks" in " ".join(m.value for m in at.caption)
 
 
 def test_calendar_tab_starts_with_the_same_summary(lean):
@@ -191,4 +195,13 @@ def test_read_aloud_says_the_warnings_and_the_exams():
              it("e:2", "Final exam", 25, "exam", None, course=2)] + [it(f"p:{i}", f"Project {i}", 9 + i, "project", 150) for i in range(5)]
     w = week(items)
     spoken = summary.spoken(w)
-    assert "found in the syllabus" in spoken and "Exam dates:" in spoken and "Final exam, on Monday, December 28" in spoken
+    assert "Exam dates:" in spoken and "Final exam, on Monday, December 28" in spoken
+
+
+def test_important_is_soonest_first_and_the_horizon_lists_the_rest_by_date():
+    items = [it("p:far", "Final report", 20, "project", 100), it("p:soon", "Draft report", 9, "project", 60),
+             it("c:hw", "Problem Set 9", 12, points=10), it("c:hw2", "Problem Set 10", 16, points=10)]
+    w = week(items)
+    assert [ln.item_id for ln in w.important] == ["p:soon", "p:far"]
+    assert [ln.item_id for ln in w.horizon] == ["c:hw", "c:hw2"]
+    assert summary.horizon_text(w.horizon[0]) == "Tue 12/15, 9am · FIN 1: Problem Set 9"

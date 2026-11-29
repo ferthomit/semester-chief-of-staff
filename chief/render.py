@@ -13,7 +13,7 @@ from datetime import timedelta
 
 from .agent import Plan
 from .claims import NOTE as CLAIM_NOTE, has_claim
-from .summary import more_line
+from .summary import horizon_text, more_line, past_line
 from .dates import fmt_local, to_local
 from .guard import defang
 from .scorer import BUCKET_LABEL
@@ -110,8 +110,12 @@ def plan_text(plan: Plan, footer: str = "") -> str:
         if plan.week is not None and items is plan.week.urgent and plan.week.more_urgent:
             lines.append(defang(more_line(plan.week)))
         lines.append("")
+    if plan.week and plan.week.horizon:
+        lines += ["On the horizon"] + [f"- {defang(horizon_text(ln))}" for ln in plan.week.horizon] + [""]
     if plan.week and plan.week.exams:
         lines += ["Exam dates: " + defang(", ".join(plan.week.exams)), ""]
+    if plan.week and plan.week.past:
+        lines += [defang(past_line(plan.week)), ""]
     more = _more_line(plan)
     if more:
         lines += [f"+ {more} (see the app)", ""]

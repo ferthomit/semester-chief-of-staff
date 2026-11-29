@@ -58,6 +58,8 @@ class Week:
     more_urgent: list[Line] = field(default_factory=list)   # due by the title day, beyond the top 5
     more_important: int = 0      # big work further out, beyond the top 5
     exams_spoken: list[str] = field(default_factory=list)
+    horizon: list[Line] = field(default_factory=list)       # the rest of the next 3 weeks, by date
+    past: list[Line] = field(default_factory=list)          # past deadlines Canvas marks missing: probably a data error
 
     @property
     def empty(self) -> bool:
@@ -112,11 +114,7 @@ def _title(s: str, n: int = 70) -> str:
 
 def _tags(r: Ranked) -> list[str]:
     it = r.item
-    tags: list[str] = []
-    if it.source == "syllabus":
-        tags.append("from the syllabus")
-    if r.bucket == "start_now":
-        tags.append("start now")
+    tags: list[str] = []                 # only what the student must act on (the source is in the details)
     if has_claim(it):
         tags.append("check this date")
     elif any(str(f).startswith("date_warning:") for f in it.flags or []):
@@ -124,8 +122,8 @@ def _tags(r: Ranked) -> list[str]:
     return tags
 
 
-_SPOKEN_TAG = {"from the syllabus": "found in the syllabus", "start now": "start now",
-               "check this date": "check this date", "check the syllabus date": "check the syllabus date"}
+_SPOKEN_TAG = {"check this date": "check this date", "check the syllabus date": "check the syllabus date"}
+HORIZON_DAYS = 21
 
 
 def _line(r: Ranked, tz: str, labels: dict[int, str]) -> Line:
@@ -155,17 +153,23 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
     def due_by_end(r: Ranked) -> bool:
         return r.item.due_utc is not None and to_local(r.item.due_utc, tz).date() <= end.date()
 
-    # Urgent: what the plan says is overdue or due within 7 days, plus anything else due by the end
-    # of the title day (so "Priorities by Thu 12/10" really covers Thu 12/10), in the scorer's order.
-    urgent_all = [r for r in ranked if not is_noise(r.item)
+    # Past deadlines Canvas marks missing are set apart (rarely real; often a data error), never first.
+    past_r = [r for r in ranked if r.bucket == "overdue" and not is_noise(r.item)]
+    # Urgent: due within 7 days (through the end of the title day), in the scorer's order.
+    urgent_all = [r for r in ranked if not is_noise(r.item) and r.bucket != "overdue"
                   and (r.bucket in URGENT_BUCKETS or (r.bucket in IMPORTANT_BUCKETS and due_by_end(r)))]
     urgent_ids = {r.item.id for r in urgent_all}
-    # Important: big work further out; what the plan says to start now comes first.
+    # Important: big work further out, soonest first.
     important_all = [r for r in ranked if r.bucket in IMPORTANT_BUCKETS and r.item.id not in urgent_ids
                      and is_major(r.item) and not is_noise(r.item)]
-    important_all.sort(key=lambda r: r.bucket != "start_now")      # stable: keeps the scorer's order within
+    important_all.sort(key=lambda r: r.item.due_utc or now + timedelta(days=3650))
     urgent_r, important_r = urgent_all[:MAX_LINES], important_all[:MAX_LINES]
     listed = urgent_ids | {r.item.id for r in important_r}
+    # On the horizon: the rest of the next 3 weeks, by date.
+    horizon_r = sorted((r for r in ranked if r.item.id not in listed and r.bucket in IMPORTANT_BUCKETS
+                        and not is_noise(r.item) and r.item.due_utc
+                        and r.item.due_utc <= now + timedelta(days=HORIZON_DAYS)), key=lambda r: r.item.due_utc)[:6]
+    listed |= {r.item.id for r in horizon_r}
     exams, exams_spoken = [], []
     for r in sorted((r for r in ranked if r.item.kind == "exam" and r.item.due_utc and r.item.id not in listed
                      and r.item.due_utc <= now + timedelta(days=EXAM_WINDOW_DAYS)), key=lambda r: r.item.due_utc):
@@ -187,7 +191,9 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                 incomplete=incomplete,
                 more_urgent=[_line(r, tz, labels) for r in urgent_all[MAX_LINES:]],
                 more_important=max(0, len(important_all) - MAX_LINES),
-                exams_spoken=exams_spoken)
+                exams_spoken=exams_spoken,
+                horizon=[_line(r, tz, labels) for r in horizon_r],
+                past=[_line(r, tz, labels) for r in past_r])
 
 
 def more_line(w: Week) -> str:
@@ -199,18 +205,39 @@ def more_line(w: Week) -> str:
     return f"{head}: " + "; ".join(parts) + (" …" if len(w.more_urgent) > 8 else "")
 
 
+def horizon_text(ln: Line) -> str:
+    """'Tue 12/22 · FIN 520: Valuation project: final report'."""
+    course_title, _, when = ln.text.rpartition(" – ")
+    return f"{when} · {course_title}" if course_title else ln.text
+
+
+def past_line(w: Week) -> str:
+    if not w.past:
+        return ""
+    items = "; ".join(ln.text.replace(" – was due ", " (due ").replace(" (missing)", ")").replace(" (overdue)", ")")
+                      for ln in w.past[:3])
+    n = len(w.past)
+    return (f"Canvas marks {n} past deadline{'s' if n > 1 else ''} as missing: {items}. "
+            "Check it in Canvas; this is often a data error.")
+
+
+def _numbered(lines: list[Line]) -> list[str]:
+    return [f"{i}. {ln.text}" + (f" ({', '.join(ln.tags)})" if ln.tags else "") for i, ln in enumerate(lines, 1)]
+
+
 def text(w: Week) -> str:
     """The plain-text block (email, plan.md, read-aloud fallback)."""
     out = [w.urgent_title] + ([INCOMPLETE] if w.incomplete else [])
-    out += [f"{i}. {ln.text}" + (f" ({', '.join(ln.tags)})" if ln.tags else "") for i, ln in enumerate(w.urgent, 1)] \
-        or ["Nothing found." if w.incomplete else "Nothing is due in the next 7 days."]
+    out += _numbered(w.urgent) or ["Nothing found." if w.incomplete else "Nothing is due in the next 7 days."]
     if w.more_urgent:
         out.append(more_line(w))
-    out += ["", "Important, not urgent"]
-    out += [f"{i}. {ln.text}" + (f" ({', '.join(ln.tags)})" if ln.tags else "") for i, ln in enumerate(w.important, 1)] \
-        or ["Nothing big further out."]
+    out += ["", "Important, not urgent"] + (_numbered(w.important) or ["Nothing big further out."])
+    if w.horizon:
+        out += ["", "On the horizon"] + [f"- {horizon_text(ln)}" for ln in w.horizon]
     if w.exams:
         out += ["", "Exam dates: " + ", ".join(w.exams)]
+    if w.past:
+        out += ["", past_line(w)]
     return "\n".join(out)
 
 

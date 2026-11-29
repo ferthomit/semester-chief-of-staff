@@ -324,7 +324,8 @@ def demo_snapshot() -> dict:
 def canvas_ready() -> bool:
     """False (and says so) when 'My Canvas' is selected but no Canvas is connected."""
     if ss().source_mode == "canvas" and ss().canvas is None:
-        st.info("Connect your Canvas in the sidebar first.")
+        st.info("Connect your Canvas in the sidebar first (**»** at the top left on a phone): paste a token, "
+                "press Connect, and your week appears by itself.")
         return False
     return True
 

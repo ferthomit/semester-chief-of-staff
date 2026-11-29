@@ -106,6 +106,13 @@ RECORDING_PATH = Path(os.environ.get("CHIEF_RECORDING") or (ROOT / "recordings" 
 # email addresses with a passcode (Streamlit secrets). Nothing about it is shown to visitors.
 OWNER_PASSCODE = os.environ.get("OWNER_PASSCODE", "")
 OWNER_MIN_PASSCODE = 12                     # shorter passcodes leave owner mode switched off
+# The lean public app has one owner feature: the owner's own runs skip the shared key's daily and
+# total caps and the rate limits (per-run limits stay). The passcode box appears only on the
+# unlisted owner link (https://<app>/?owner) and needs a long random passcode: with 20+ random
+# characters guessing is hopeless, so there is no global attempt limit a red-teamer could use to
+# lock the owner out.
+LEAN_OWNER_MIN_PASSCODE = 20
+OWNER_LINK_PARAM = "owner"
 OWNER_KEY = os.environ.get("OWNER_LLM_API_KEY", "")
 OWNER_PROVIDER = os.environ.get("OWNER_LLM_PROVIDER", "parley")
 OWNER_PROVIDER = OWNER_PROVIDER if OWNER_PROVIDER in DEFAULT_MODELS else "parley"
@@ -221,7 +228,7 @@ def init_state() -> None:
     s.setdefault("own_deadlines", [])         # deadlines the student set: [{"id","title","due_utc","time_known"}]
     s.setdefault("replay_failed", set())      # cache keys whose recorded run did not replay here
     if PUBLIC_LEAN:  # whatever the session holds, the lean app is the demo student on the shared key
-        s.source_mode, s.owner, s.llm_mode, s.canvas = "demo", False, "shared", None
+        s.source_mode, s.llm_mode, s.canvas = "demo", "shared", None   # (owner: see owner_panel_lean)
         s.done_ids, s.checkin_choices, s.own_deadlines = {}, [], []
 
 
@@ -355,7 +362,21 @@ def is_owner() -> bool:
 
 
 def owner_configured() -> bool:
-    return len(OWNER_PASSCODE) >= OWNER_MIN_PASSCODE
+    return len(OWNER_PASSCODE) >= (LEAN_OWNER_MIN_PASSCODE if PUBLIC_LEAN else OWNER_MIN_PASSCODE)
+
+
+def owner_link() -> bool:
+    """True on the unlisted owner link (?owner). Nothing secret is in the URL: it only shows the box."""
+    try:
+        return OWNER_LINK_PARAM in st.query_params
+    except Exception:
+        return False
+
+
+def owner_uncapped(cfg: LLMConfig | None) -> bool:
+    """The lean app's owner, on the shared key: no daily/total cap, no rate limit, not booked
+    against visitors' caps. Per-run limits (model calls, tool calls, dollars, seconds) stay."""
+    return PUBLIC_LEAN and is_owner() and cfg is not None and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
 
 
 def llm_config() -> LLMConfig | None:
@@ -604,6 +625,9 @@ def sidebar_lean() -> None:
     demo_controls()
     st.divider()
     st.markdown("**AI plan**")
+    if SHARED_KEY and is_owner():
+        st.caption(f"Owner session: your runs skip the daily and total caps and the rate limits "
+                   f"(per-run limits stay: at most ${RUN_CAP:.2f} a run).")
     if SHARED_KEY:
         day, total = LEDGER.shared_spend()
         st.caption(f"{md(SHARED_MODEL)} via MIT Parley, on the app's shared key: at most ${RUN_CAP:.2f} a run; "
@@ -611,8 +635,28 @@ def sidebar_lean() -> None:
     else:
         st.caption("No shared key on this server right now: the recorded AI run and the Quick plan still work.")
     st.caption("Same data, same plan: data someone already ran replays the recorded model replies at $0.")
+    if owner_link() or is_owner():
+        owner_panel_lean()
     st.divider()
     st.caption(f"Open source · [code and docs]({REPO_URL}) · fictional data only · nothing is stored")
+
+
+def owner_panel_lean() -> None:
+    """Only on the owner link. Unlocks one thing: no caps on the owner's own runs."""
+    st.divider()
+    st.markdown("**Owner**")
+    if not owner_configured():
+        st.caption("Owner mode is not set up on this server.")
+        return
+    if is_owner():
+        st.success("Owner session: no daily or total cap on your runs. A reload ends it.")
+        st.button("Lock owner mode", on_click=_lock_owner)
+        return
+    st.text_input("Owner passcode", type="password", key="owner_pass")
+    st.button("Unlock", on_click=_try_unlock)
+    msg = ss().get("owner_msg")
+    if msg:
+        st.error(md(msg))
 
 
 def sidebar() -> None:
@@ -676,16 +720,18 @@ def _try_unlock() -> None:
     ss().owner_pass = ""
     if not entered or not owner_configured():
         return
-    full = LEDGER.hit_all([(f"owner:session:{ss().sid}", OWNER_TRIES_PER_SESSION, 3600),
-                           (f"owner:client:{client_id()}", OWNER_TRIES_PER_CLIENT, 3600),
-                           ("owner:global", OWNER_TRIES_GLOBAL, 3600)])
+    buckets = [(f"owner:session:{ss().sid}", OWNER_TRIES_PER_SESSION, 3600),
+               (f"owner:client:{client_id()}", OWNER_TRIES_PER_CLIENT, 3600)]
+    if not PUBLIC_LEAN:   # lean: 20+ character passcode, so no global limit (it would let anyone lock the owner out)
+        buckets.append(("owner:global", OWNER_TRIES_GLOBAL, 3600))
+    full = LEDGER.hit_all(buckets)
     if full is not None:
         ss().owner_msg = "Too many attempts. Try again in an hour."
         return
     if hmac.compare_digest(entered.encode("utf-8"), OWNER_PASSCODE.encode("utf-8")):
         ss().owner = True
         ss().owner_msg = ""
-        if OWNER_KEY:
+        if OWNER_KEY and not PUBLIC_LEAN:
             ss().llm_mode = "owner"
     else:
         ss().owner_msg = "Wrong passcode."
@@ -693,7 +739,7 @@ def _try_unlock() -> None:
 
 def _lock_owner() -> None:
     ss().owner = False
-    if ss().llm_mode == "owner":
+    if ss().llm_mode == "owner" and not PUBLIC_LEAN:
         ss().llm_mode = "shared" if SHARED_KEY else "own"
 
 
@@ -879,7 +925,8 @@ def checkin_box() -> None:
 def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
     """A live run. On demo data (`key` set) a successful run is recorded for the shared cache,
     so the same data never pays twice."""
-    shared = ss().llm_mode == "shared" and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    uncapped = owner_uncapped(cfg)          # lean owner: no caps, no rate limits, not booked as visitors' spend
+    shared = (not uncapped) and ss().llm_mode == "shared" and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
     owner_run = ss().llm_mode == "owner" and is_owner() and bool(OWNER_KEY) and cfg.api_key == OWNER_KEY
     run_id = uuid.uuid4().hex
     if shared:
@@ -892,13 +939,13 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             st.error(msg)
             return
     try:
-        buckets = [(f"run:session:{ss().sid}", RUNS_PER_SESSION, 3600)]
+        buckets = [] if uncapped else [(f"run:session:{ss().sid}", RUNS_PER_SESSION, 3600)]
         if shared:
             buckets += [(f"run:client:{client_id()}", SHARED_RUNS_PER_CLIENT, 3600),
                         ("run:shared:global", SHARED_RUNS_GLOBAL, 3600)]
         if owner_run:
             buckets += [("run:owner:global", OWNER_RUNS_PER_HOUR, 3600)]
-        full = LEDGER.hit_all(buckets)  # all or nothing: a refused run uses up no limit
+        full = LEDGER.hit_all(buckets) if buckets else None  # all or nothing: a refused run uses up no limit
         if full is not None:
             if full.startswith("run:session:"):
                 st.error(f"You've run the agent {RUNS_PER_SESSION} times this hour. Use the quick plan, or try again later.")

@@ -155,8 +155,9 @@ def test_hidden_modes_cannot_be_forced_through_session_state(monkeypatch):
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     s = at.session_state
-    assert s["source_mode"] == "demo" and s["llm_mode"] == "shared" and s["owner"] is False
+    assert s["source_mode"] == "demo" and s["llm_mode"] == "shared"
     assert s["done_ids"] == {}
+    assert "Owner session" not in texts(at)          # the owner flag does nothing without a configured passcode
 
 
 def test_default_student_opens_on_the_recorded_ai_run_at_no_cost(monkeypatch):
@@ -440,3 +441,92 @@ def test_evals_tab_separates_held_out_and_shows_the_blind_run_and_baseline(monke
     assert "First run on the blind cases, before any fix" in t
     assert "Plain-model baseline" in t and "identical across runs" in t
     assert "15/15 held" not in t
+
+
+
+# ---------------------------------------------------------------------------
+# The owner link (?owner): the owner's own runs skip the caps; visitors stay capped
+# ---------------------------------------------------------------------------
+OWNER_PASS = "test-only-owner-passcode-0123456789"     # fictional, 20+ characters
+
+
+def owner_app(monkeypatch, link=True, passcode=OWNER_PASS):
+    monkeypatch.setenv("OWNER_PASSCODE", passcode)
+    at = AppTest.from_file(APP, default_timeout=60)
+    if link:
+        at.query_params["owner"] = ""
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def unlock(at, passcode=OWNER_PASS):
+    next(t for t in at.sidebar.text_input if t.label == "Owner passcode").set_value(passcode)
+    button(at, "Unlock").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def labels(at):
+    return [str(t.label) for t in at.sidebar.text_input] + [str(t.label) for t in at.text_input]
+
+
+def test_no_owner_box_without_the_owner_link(monkeypatch):
+    no_model(monkeypatch)
+    at = owner_app(monkeypatch, link=False)
+    assert "Owner passcode" not in labels(at) and "Owner mode is not set up" not in texts(at)
+
+
+def test_owner_link_needs_a_long_passcode(monkeypatch):
+    no_model(monkeypatch)
+    at = owner_app(monkeypatch, passcode="short-but-12+chars")       # 12+ is enough for the full app, not here
+    assert "Owner passcode" not in labels(at)
+    assert "Owner mode is not set up on this server" in texts(at)
+
+
+def test_owner_runs_skip_the_caps_and_visitors_stay_capped(monkeypatch, lean_env):
+    from chief.budget import Ledger
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHARED_DAILY_CAP_USD", "0.05")
+    monkeypatch.setenv("RUNS_PER_SESSION_PER_HOUR", "0")              # no visitor run would pass
+    Ledger().add_shared_spend(0.05)                                     # today's visitor budget: used up
+    scripted(monkeypatch)
+    visitor = add_announcement(new_app())
+    button(visitor, "✨ AI plan").click().run()
+    assert visitor.error and len(Scripted.made) == 0                   # capped
+    at = unlock(owner_app(monkeypatch))
+    assert "Owner session" in texts(at) and at.session_state["owner_pass"] == ""
+    at = add_announcement(at, "<p>Another update for the owner run.</p>")
+    button(at, "✨ AI plan").click().run()
+    assert not at.exception and not at.error, [e.value for e in at.error]
+    assert len(Scripted.made) == 1 and at.session_state["plan"].mode == "agent"
+    assert Ledger().shared_spend()[0] == pytest.approx(0.05)           # not booked against visitors' caps
+
+
+def test_wrong_passcodes_are_limited_per_session_but_cannot_lock_the_owner_out(monkeypatch):
+    monkeypatch.setenv("OWNER_TRIES_PER_HOUR", "1")                     # the full app's global limit: not used here
+    no_model(monkeypatch)
+    for _ in range(2):                                                  # two other visitors fail
+        unlock(owner_app(monkeypatch), "wrong-passcode-wrong-passcode")
+    at = owner_app(monkeypatch)
+    for _ in range(6):                                                  # 5 tries per session per hour
+        unlock(at, "wrong-passcode-wrong-passcode")
+    assert "Too many attempts" in texts(at)                             # that session is stopped
+    ok = unlock(owner_app(monkeypatch))                                 # the owner, elsewhere, still gets in
+    assert "Owner session" in texts(ok)
+
+
+def test_the_owner_gets_nothing_else(monkeypatch):
+    monkeypatch.setattr(mailer, "send", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent real email")))
+    for k, v in {"OWNER_EMAILS": "jordan.lee@example.edu", "OWNER_LLM_API_KEY": "test-owner-key", "SMTP_HOST": "smtp.example.com",
+                 "SMTP_USER": "u@example.com", "SMTP_PASSWORD": "x", "SMTP_FROM": "u@example.com"}.items():
+        monkeypatch.setenv(k, v)
+    no_model(monkeypatch)
+    at = unlock(owner_app(monkeypatch))
+    top = [lab for lab in tab_labels(at) if lab in ("Priorities", "Calendar", "Make it automatic", "Under the hood")]
+    assert top == ["Priorities", "Calendar", "Under the hood"]
+    assert at.session_state["llm_mode"] == "shared"                    # the owner key is never used on the lean app
+    pid = at.session_state["plan"].plan_id
+    at.checkbox(key=f"confirm_{pid}_0").check().run()
+    button(at, "Send").click().run()
+    assert len(at.session_state["outbox"]) == 1                        # still the demo outbox

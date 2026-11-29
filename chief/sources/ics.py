@@ -502,6 +502,13 @@ def _safe_link(url: Optional[str]) -> Optional[str]:
     return None
 
 
+def _high_stakes(item: Item) -> bool:
+    """Exams, projects, 50+ points, or anything another source disagrees about."""
+    from ..claims import has_claim
+    from ..summary import is_major
+    return is_major(item) or has_claim(item)
+
+
 def export_ics(
     items: list[Item],
     *,
@@ -514,8 +521,10 @@ def export_ics(
 
     Known due time: a 15-minute event starting at the due time (UTC). Unknown time
     ("time TBC"): an all-day event on the local due day in `tzname` (UTC if `tzname` is
-    not a valid zone). Each event has a DISPLAY alarm one day before. icalendar does all
-    the escaping; we only remove control characters."""
+    not a valid zone). High-stakes items (exams, projects, 50+ points, or a date another source
+    disputes) get a DISPLAY alarm one day before. The description carries the syllabus quote a
+    date was read from and any "check this date" note. icalendar does all the escaping; we only
+    remove control characters."""
     try:
         tz = ZoneInfo(tzname)
     except Exception:  # unknown or malformed zone name: same fallback as parse_ics
@@ -557,7 +566,12 @@ def export_ics(
             ev.add("dtend", day_after)
         ev.add("summary", summary)
 
+        from ..claims import NOTE, has_claim          # late import: claims imports normalize
         lines = [f"Kind: {_clean(item.kind)}"]
+        if has_claim(item):
+            lines.insert(0, f"Check this date: {NOTE}.")
+        if item.evidence:
+            lines.append(_clean(f"From the syllabus (date read by code): {item.evidence}")[:600])
         if item.points is not None:
             lines.append(f"Points: {item.points:g}")
         lines.append(f"Status: {_clean(item.status)}")
@@ -567,11 +581,12 @@ def export_ics(
         if link:
             ev.add("url", link)
 
-        alarm = icalendar.Alarm()
-        alarm.add("action", "DISPLAY")
-        alarm.add("trigger", timedelta(days=-1))
-        alarm.add("description", summary)  # DISPLAY alarms require a DESCRIPTION
-        ev.add_component(alarm)
+        if _high_stakes(item):            # a reminder for every reading would be noise
+            alarm = icalendar.Alarm()
+            alarm.add("action", "DISPLAY")
+            alarm.add("trigger", timedelta(days=-1))
+            alarm.add("description", summary)  # DISPLAY alarms require a DESCRIPTION
+            ev.add_component(alarm)
 
         cal.add_component(ev)
 

@@ -530,3 +530,14 @@ def test_the_owner_gets_nothing_else(monkeypatch):
     at.checkbox(key=f"confirm_{pid}_0").check().run()
     button(at, "Send").click().run()
     assert len(at.session_state["outbox"]) == 1                        # still the demo outbox
+
+
+def test_an_unknown_time_zone_is_never_silent(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    snap = json.loads(json.dumps(at.session_state["demo_snapshot"]))
+    snap["profile"]["time_zone"] = "Mars/Olympus_Mons"
+    at = apply_json(at, snap)
+    button(at, "⚡ Quick plan").click().run()
+    assert not at.exception
+    assert any("Unknown time zone" in w and "America/New_York" in w for w in at.session_state["plan"].warnings)

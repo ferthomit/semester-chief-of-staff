@@ -72,6 +72,20 @@ from chief.tools import Workspace  # noqa: E402
 
 st.set_page_config(page_title="Semester chief of staff", page_icon="🗓️", layout="wide")
 
+# Static styles only (no data is ever put in here): a readable line length, calmer spacing,
+# and a visible focus ring for keyboard users.
+_CSS = """
+<style>
+[data-testid="stMainBlockContainer"], .block-container {max-width: 980px; padding-top: 2rem; padding-bottom: 4rem;}
+[data-testid="stExpander"] details {border-radius: 10px;}
+[data-testid="stExpander"] summary p {font-size: 0.95rem; line-height: 1.35;}
+[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 12px;}
+h4 {margin-bottom: 0 !important;}
+button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
+input:focus-visible, textarea:focus-visible {outline: 3px solid #A31F34 !important; outline-offset: 2px;}
+</style>
+"""
+
 # The public deploy is LEAN (on unless PUBLIC_LEAN=0): it hides, without deleting, everything
 # that is not needed to judge the agent: Make it automatic, owner mode, real email, bring-your-
 # own key, the calendar link, check-ins and your own deadlines, and live Canvas. The demo
@@ -337,11 +351,24 @@ def ics_events(src, now: datetime, tzname: str):
     return [], None
 
 
+def tz_warning(src, tzname: str) -> str | None:
+    """The data names a time zone we cannot use: say which one is shown instead (never silent)."""
+    raw = str(safe_profile(src).get("time_zone") or "").strip()
+    if raw and raw != tzname:
+        from chief import guard
+        return f"Unknown time zone '{guard.plain(raw, 40)}' in the data: dates are shown in {tzname}."
+    return None
+
+
 def workspace_for(src) -> Workspace:
     tzname = current_tz(src)
     now = current_now(tzname)
     if ss().source_mode == "demo":
-        return replay.demo_workspace(src, now, tzname)   # same build as the recorded run
+        ws = replay.demo_workspace(src, now, tzname)     # same build as the recorded run
+        w = tz_warning(src, tzname)
+        if w:
+            ws.warnings.append(w)
+        return ws
     evs, err = ics_events(src, now, tzname)
     ws = Workspace(source=src, now=now, tzname=tzname, ics_events=evs)
     if err:
@@ -513,7 +540,7 @@ def _undo_done(iid: str) -> None:
 
 def _choose(iid: str, label: str) -> None:
     mark_done(iid, label)
-    ss().checkin_flash = ("success", f"Marked done: {label}. It is out of Do now.")
+    ss().checkin_flash = ("success", f"Marked done: {label}. It is off your priorities.")
 
 
 def _remove_own(oid: str) -> None:
@@ -581,7 +608,7 @@ def handle_checkin(text: str) -> tuple[str, str]:
             it = res.matches[0]
             label = f"{it.title} ({it.course_name})"
             mark_done(it.id, label)
-            return "success", f"Marked done: {label}. It is out of Do now."
+            return "success", f"Marked done: {label}. It is off your priorities."
         if res.matches:
             ss().checkin_choices = [(it.id, f"{it.title} ({it.course_name})") for it in res.matches]
             return "info", res.message
@@ -619,8 +646,8 @@ def demo_controls() -> None:
 
 
 def sidebar_lean() -> None:
-    st.caption("Reads every course, finds every deadline (even the ones only in a syllabus) and ranks what to "
-               "do now. The model reads the messy text; code owns dates, order and links.")
+    st.caption("Every deadline across your courses, even the ones only in a syllabus, ranked for this week. "
+               "The model reads the messy text; code owns dates, order and links.")
     st.markdown("**Demo student (fictional)**")
     demo_controls()
     st.divider()
@@ -630,11 +657,11 @@ def sidebar_lean() -> None:
                    f"(per-run limits stay: at most ${RUN_CAP:.2f} a run).")
     if SHARED_KEY:
         day, total = LEDGER.shared_spend()
-        st.caption(f"{md(SHARED_MODEL)} via MIT Parley, on the app's shared key: at most ${RUN_CAP:.2f} a run; "
-                   f"today ${day:.2f} of ${SHARED_DAILY_CAP:.2f}, total ${total:.2f} of ${SHARED_TOTAL_CAP:.2f}.")
+        st.caption(f"{md(SHARED_MODEL)} on the app's shared key · at most ${RUN_CAP:.2f} a run · "
+                   f"today ${day:.2f} of ${SHARED_DAILY_CAP:.2f} · total ${total:.2f} of ${SHARED_TOTAL_CAP:.2f}")
     else:
         st.caption("No shared key on this server right now: the recorded AI run and the Quick plan still work.")
-    st.caption("Same data, same plan: data someone already ran replays the recorded model replies at $0.")
+    st.caption("Data someone already ran replays its recorded run at $0.")
     if owner_link() or is_owner():
         owner_panel_lean()
     st.divider()
@@ -843,8 +870,8 @@ def tab_priorities() -> None:
     tzname = current_tz(src)
     now = current_now(tzname)
     who = (str(prof.get("name") or "").split() or [""])[0]
-    st.markdown(f"#### {md(who) + ', here' if who else 'Here'} is what matters now")
-    st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · demo data" if ss().source_mode == "demo" else " · live Canvas"))
+    st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}")
+    st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
@@ -884,7 +911,8 @@ def tab_priorities() -> None:
     plan: Plan | None = ss().plan
     if plan is None:
         st.info("Press **AI plan** to let the agent read every course (assignments, syllabi, announcements, "
-                "calendar) and rank what to do. **Quick plan** does the same ranking with code only.")
+                "calendar) and rank what to do. **Quick plan** ranks the Canvas data by code only, free (it does not "
+                "read syllabi).")
         return
     show_plan(plan)
 
@@ -1024,14 +1052,19 @@ def _due(r, tzname: str) -> str:
 
 
 def claim_badge(plan: Plan, it) -> None:
-    """An announcement claims this item changed (code-matched): say so, keep the Canvas date."""
+    """Another source disagrees with this item's date (code-matched): say so, keep the Canvas date."""
     if not claims.has_claim(it):
         return
     found = (getattr(plan, "claims", None) or {}).get(it.id) or []
-    st.markdown(":orange[⚠️ **Check this date:** an announcement may change it.] The date above is the one in "
-                "Canvas; the app does not change dates from announcements.")
-    for c in found[:2]:
-        st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
+    if found:
+        st.markdown(":orange[⚠️ **Check this date:** an announcement may change it.] The date above is the one in "
+                    "Canvas; the app does not change dates from announcements.")
+        for c in found[:2]:
+            st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
+    for src, other, known in normalize.date_conflicts(it)[:2]:
+        where = "the syllabus" if src == "syllabus" else "a calendar event"
+        st.markdown(f":orange[⚠️ **Check this date:** {where} gives {md(summary.short_when(other, plan.tzname, known))}.] "
+                    "The date above is the one in Canvas.")
 
 
 def read_aloud_doc(text: str) -> str:
@@ -1042,7 +1075,7 @@ def read_aloud_doc(text: str) -> str:
                .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
     return (
         """<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
-        <button id="b" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
+        <button id="b" type="button" aria-label="Read the summary aloud" title="Read the summary aloud" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
         border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer">🔊 Read aloud</button>
         <script>
         const t = """ + payload + """;
@@ -1060,8 +1093,8 @@ def read_aloud_doc(text: str) -> str:
 
 
 def read_aloud(text: str, key: str) -> None:
-    """A 🔊 button that reads `text` with the browser's own voice (Web Speech API): no key, no
-    cost, nothing sent to any server."""
+    """A 🔊 button that reads `text` with the browser's built-in speech (Web Speech API): no key and
+    no cost for us. (Some browsers use online voices, so the text may go to the browser's vendor.)"""
     doc = read_aloud_doc(text)
     if hasattr(st, "iframe"):                 # st.components.v1.html is deprecated in newer Streamlit
         st.iframe(doc, height=46)
@@ -1078,7 +1111,8 @@ def _ranked_index(plan: Plan) -> dict:
 
 
 def _line_label(i: int, ln) -> str:
-    marks = {"from the syllabus": "📄 syllabus", "start now": "start now", "check this date": "⚠️ check date"}
+    marks = {"from the syllabus": "📄 syllabus", "start now": "start now", "check this date": "⚠️ check date",
+             "check the syllabus date": "⚠️ check date"}
     tags = " · ".join(marks.get(t, t) for t in ln.tags)
     return f"{i}. {ln.text}" + (f"  ({tags})" if tags else "")
 
@@ -1123,6 +1157,10 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
                     item_details(plan, r, entries.get(ln.item_id))
             else:
                 st.markdown(md(label))
+        if n == 0 and getattr(week, "more_urgent", None):
+            st.caption(md(summary.more_line(week)))
+        if n == 1 and getattr(week, "more_important", 0):
+            st.caption(f"+{week.more_important} more big items further out (under Everything else).")
     if week.exams:
         st.markdown(f"**Exam dates:** {md(', '.join(week.exams))}")
 
@@ -1133,15 +1171,20 @@ def show_plan(plan: Plan) -> None:
     made = {"agent": "AI plan", "scorer_only": "Quick plan (code only, no syllabus reading)",
             "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
     if u.get("replayed"):
-        made = (f"Recorded AI run ({md(u.get('model'))}, {md(str(u.get('recorded_at') or '')[:10])}) replayed through "
+        made = (f"Recorded AI run ({md(u.get('model'))}, {md(str(u.get('recorded_at') or '')[:10])}), replayed through "
                 "the real tools and scorer · Cost now: $0")
     elif plan.mode == "agent":
         made += f" · ${float(u.get('cost_usd') or 0):.3f}"
-    st.caption(f"{made} · order set by code · 🤖 AI explanation; dates, order and links are set by code.")
+    has_ai = (any(e.from_model for e in plan.entries) or bool(getattr(plan, "model_warnings", None))
+              or getattr(plan, "summary_from_model", False))
+    st.caption(f"{made}." + (" 🤖 AI explanation; dates, order and links are set by code." if has_ai
+                             else " Order, dates and links are set by code."))
 
     week = getattr(plan, "week", None)
     if week is not None:
-        render_week(plan, week, details=True, key="prio")
+        with st.container(border=True):
+            render_week(plan, week, details=True, key="prio")
+    exports(plan, more)
 
     if plan.flags or plan.warnings:
         n = len(group_flags(plan.flags)) + len(plan.warnings)
@@ -1162,26 +1205,30 @@ def show_plan(plan: Plan) -> None:
                 tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
                 st.markdown(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}"
                             f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
-    if plan.mode == "agent" and plan.summary:
+    if plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))
+    with st.expander("📧 Email this plan (approval gate)"):
+        email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
 
-    st.divider()
-    d1, d2, _ = st.columns([1, 1, 2])
-    try:
-        d1.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown")
-    except Exception:
-        d1.caption("The plan could not be exported.")
+
+def exports(plan: Plan, more: list) -> None:
+    """The calendar file and the plan as Markdown, right under the summary."""
+    d1, d2, _ = st.columns([1.2, 1, 1.6])
     ics_text = ""
     try:
         from chief.sources.ics import export_ics
         items = [e.ranked.item for e in plan.entries] + [r.item for r in more] + [r.item for r in plan.later] + own_items()
         ics_text = export_ics(items, tzname=plan.tzname)
-        d2.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
+        d1.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
                            help="Import into Outlook / Google / Apple Calendar.")
     except Exception:
         pass
-    email_section(plan, ics_text)
+    ss()["ics_text_" + str(getattr(plan, "plan_id", ""))] = ics_text
+    try:
+        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown")
+    except Exception:
+        d2.caption("The plan could not be exported.")
 
 
 def recipient_profile() -> dict:
@@ -1197,7 +1244,6 @@ def allowed_recipient(addr: str) -> bool:
 
 
 def email_section(plan: Plan, ics_text: str = "") -> None:
-    st.markdown("#### 📧 Email this plan")
     owner_send = (not PUBLIC_LEAN) and is_owner() and bool(OWNER_EMAILS)
     # Owner mode sends real email (demo or live plan) to an allow-listed address; otherwise
     # the demo only fills the outbox. The lean public app never sends email.
@@ -1356,9 +1402,8 @@ def deadlines_ws() -> Workspace | None:
 
 def tab_calendar() -> None:
     if PUBLIC_LEAN:
-        st.caption("Deadlines from Canvas and the syllabi, class sessions and the student's own calendar, for the "
-                   "next two weeks. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "
-                   "reads the syllabi.)")
+        st.caption("The next two weeks: deadlines, classes and the student's own calendar. Code only, free. "
+                   "Syllabus-only deadlines appear after an AI plan.")
     else:
         st.caption("Deadlines from Canvas and the syllabi, class sessions, your own calendar link, and the deadlines "
                    "you set yourself. Code only, no AI, free. (Syllabus-only deadlines appear after an AI plan, which "
@@ -1399,6 +1444,7 @@ def tab_calendar() -> None:
                "Course": it.course_name, "Item": it.title, "Kind": it.kind, "Points": it.points,
                "Status": it.status, "Source": it.source,
                "Flags": ", ".join(sorted({"check date (announcement)" if str(f).startswith(claims.FLAG)
+                                          else "check date (other source)" if str(f).startswith(normalize.DATE_CONFLICT)
                                           else str(f).split(":")[0] for f in it.flags}))}
         if live_links():
             row["Link"] = https_or_none(it.url)
@@ -1878,6 +1924,17 @@ def tab_evals() -> None:
                    "plain model cannot produce.")
         if base.get("flaky_cases"):
             st.caption("Cases whose pass/fail changed between runs: " + ", ".join(md(c) for c in base["flaky_cases"]))
+    for extra in sorted(res_dir.glob("baseline_*.json")):
+        b2 = _load_json(extra)
+        if not (isinstance(b2, dict) and b2.get("runs")):
+            continue
+        held = [sum((r.get("by_set") or {}).get(k, {}).get("passed", 0) for k in ("held_out", "held_out_blind"))
+                for r in b2["runs"]]
+        tot = sum((b2["runs"][0].get("by_set") or {}).get(k, {}).get("total", 0) for k in ("held_out", "held_out_blind"))
+        ov2 = b2.get("order_variance") or {}
+        st.caption(f"Also plain {md(b2.get('model'))} ({len(b2['runs'])} runs, same method): held-out "
+                   f"{', '.join(f'{h}/{tot}' for h in held)}; order identical across runs in "
+                   f"{100 * ov2.get('identical_order_share', 0):.0f}% of cases; ${b2.get('cost_usd', 0):.3f}.")
 
 
 def tab_about() -> None:
@@ -1911,6 +1968,7 @@ def guarded(body, reset_key: str) -> None:
 
 
 def main() -> None:
+    st.markdown(_CSS, unsafe_allow_html=True)
     init_state()
     try:
         sidebar()

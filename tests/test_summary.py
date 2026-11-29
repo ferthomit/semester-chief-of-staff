@@ -38,11 +38,12 @@ def week(items, labels=None):
 
 def test_urgent_is_the_top_five_due_this_week_in_scorer_order_without_noise():
     items = [it(f"c:{i}", f"Problem Set {i}", 1 + i * 0.5) for i in range(7)]
-    items += [it("c:opt", "Optional practice set", 1), it("c:read", "Reading: chapter 3", 1, "reading", None),
+    items += [it("c:opt", "Optional practice set", 1, points=None), it("c:read", "Reading: chapter 3", 1, "reading", None),
               it("c:ev", "Guest lecture", 1, "event", None)]
     w = week(items)
     ids = [ln.item_id for ln in w.urgent]
     assert len(ids) == 5 and not {"c:opt", "c:read", "c:ev"} & set(ids)
+    assert len(w.more_urgent) == 2 and summary.more_line(w).startswith("+2 more due by Thu 12/10: ")   # never dropped
     ranked_ids = [r.item.id for r in scorer.rank(items, NOW, TZ) if r.item.id in ids]
     assert ids == ranked_ids
     assert w.urgent_title == "Priorities by Thu 12/10"
@@ -164,3 +165,30 @@ def test_calendar_tab_starts_with_the_same_summary(lean):
     first = at.session_state["plan"].week.urgent[0].text
     assert sum(1 for m in md if first in m) >= 1                                  # plain line on the Calendar tab
     assert sum(1 for m in md if m.startswith("**Priorities by ")) == 2           # Priorities + Calendar
+
+
+def test_graded_work_is_never_noise_whatever_its_title_says():
+    w = week([it("c:b", "Problem Set 6 (with a bonus question)", 1, points=20),
+              it("c:x", "Homework 5 - extra credit problem included", 2, points=15)])
+    assert {ln.item_id for ln in w.urgent} == {"c:b", "c:x"}
+
+
+def test_priorities_by_a_day_covers_that_whole_day():
+    # now = Thu 9 AM; an exam the next Thursday at 6 PM is past the scorer's 7 x 24 h, but on the title day
+    w = week([it("e:1", "Midterm exam", 7, "exam", None, hour=23)])
+    assert w.urgent_title == "Priorities by Thu 12/10" and [ln.item_id for ln in w.urgent] == ["e:1"]
+
+
+def test_start_now_work_comes_first_in_important():
+    items = [it("p:far", "Final report", 26, "project", 100), it("p:soon", "Draft report", 9, "project", None)]
+    w = week(items)
+    assert [ln.item_id for ln in w.important][0] == "p:soon"
+
+
+def test_read_aloud_says_the_warnings_and_the_exams():
+    from chief.models import Item as I
+    items = [it("c:1", "Problem Set 6", 1, source="syllabus"),
+             it("e:2", "Final exam", 25, "exam", None, course=2)] + [it(f"p:{i}", f"Project {i}", 9 + i, "project", 150) for i in range(5)]
+    w = week(items)
+    spoken = summary.spoken(w)
+    assert "found in the syllabus" in spoken and "Exam dates:" in spoken and "Final exam, on Monday, December 28" in spoken

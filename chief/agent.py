@@ -64,6 +64,8 @@ class Plan:
     model_warnings: list[str] = field(default_factory=list)
     # The week at a glance in the student's weekly-plan format (chief.summary; code only).
     week: Optional["Week"] = None
+    # True when `summary` is the model's own text (else it was written by code).
+    summary_from_model: bool = False
 
 
 def _default_note(r: Ranked) -> tuple[str, str]:
@@ -144,6 +146,7 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         usage=dict(usage or {}), calendar=list(ws.calendar), more=more,
         claims={k: list(v) for k, v in ws.change_claims.items()},
         model_warnings=[w for w in ws.model_warnings if w in warnings],
+        summary_from_model=bool(ws.summary),
         week=summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()},
                        incomplete=ws.incomplete),
     )
@@ -197,6 +200,7 @@ def _gather_rest(ws: Workspace, deadline: float) -> list[str]:
         try:
             ws.load_assignments(cid)
         except Exception as e:
+            ws.incomplete = True
             warn(f"Assignments of {courses[cid].name} could not be loaded ({_safe_msg(e)}).")
     if skipped:
         ws.trace.append({"type": "safety_net", "loaded_courses": [c for c in skipped if c in ws.fetched_courses]})
@@ -211,6 +215,7 @@ def _gather_rest(ws: Workspace, deadline: float) -> list[str]:
             fn()
         except SourceError as e:
             if not name.startswith("syllabus"):  # a missing syllabus is normal; a dead feed is worth saying
+                ws.incomplete = True
                 warn(f"Data source error: {_safe_msg(e)}")
         except Exception as e:
             ws.trace.append({"type": "safety_net_error", "step": name, "error": type(e).__name__})

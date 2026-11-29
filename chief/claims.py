@@ -91,7 +91,9 @@ def mark(items: dict[str, Item], claims: dict[str, list[dict]]) -> None:
 
 
 def has_claim(item: Item) -> bool:
-    return any(str(f).startswith(FLAG) for f in (item.flags or []))
+    """A 'check this date' item: an announcement claims a change, or the syllabus (or a calendar
+    event) gives the same work another date than Canvas (normalize.date_conflicts)."""
+    return any(str(f).startswith((FLAG, "date_conflict:")) for f in (item.flags or []))
 
 
-NOTE = "an announcement may change this date: check it"
+NOTE = "another source gives a different date: check it"

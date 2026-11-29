@@ -1,5 +1,10 @@
 [theme]
-primaryColor = "#9b1c1c"
+base = "light"
+primaryColor = "#A31F34"            # MIT red
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F5F7"
+textColor = "#1D2433"
+font = "sans serif"
 
 [server]
 maxUploadSize = 2

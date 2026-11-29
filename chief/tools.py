@@ -62,6 +62,7 @@ class Workspace:
     warnings: list[str] = field(default_factory=list)
     trace: list[dict] = field(default_factory=list)
     finished: bool = False
+    incomplete: bool = False          # some courses or feeds could not be loaded (the plan must say so)
     usage: dict = field(default_factory=dict)            # run usage (filled by the agent loop)
     model_warnings: list[str] = field(default_factory=list)  # the part of `warnings` written by the model
     courses_total: int = 0                               # courses the source returned (before the cap)

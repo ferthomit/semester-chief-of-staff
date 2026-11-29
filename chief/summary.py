@@ -54,6 +54,7 @@ class Week:
     important: list[Line]
     exams: list[str]             # "FIN 556 Midterm exam Thu 12/10 (6pm)"
     spoken_title: str = ""
+    incomplete: bool = False     # some courses could not be loaded: never say "nothing is due"
 
     @property
     def empty(self) -> bool:
@@ -122,7 +123,11 @@ def _line(r: Ranked, tz: str, labels: dict[int, str]) -> Line:
                 spoken=f"{it.course_name or course}, {_title(it.title)}, {spoken}", tags=tags)
 
 
-def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dict[int, str]] = None) -> Week:
+INCOMPLETE = "Some courses could not be loaded, so this list may be incomplete."
+
+
+def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dict[int, str]] = None,
+              incomplete: bool = False) -> Week:
     labels = labels or {}
     urgent_r = [r for r in ranked if r.bucket in URGENT_BUCKETS and not is_noise(r.item)][:MAX_LINES]
     important_r = [r for r in ranked if r.bucket in IMPORTANT_BUCKETS and is_major(r.item)
@@ -144,14 +149,15 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                 urgent=[_line(r, tz, labels) for r in urgent_r],
                 important=[_line(r, tz, labels) for r in important_r],
                 exams=exams,
-                spoken_title=f"Priorities by {_DAYS[end.weekday()]}, {_MONTHS[end.month - 1]} {end.day}")
+                spoken_title=f"Priorities by {_DAYS[end.weekday()]}, {_MONTHS[end.month - 1]} {end.day}",
+                incomplete=incomplete)
 
 
 def text(w: Week) -> str:
     """The plain-text block (email, plan.md, read-aloud fallback)."""
-    out = [w.urgent_title]
+    out = [w.urgent_title] + ([INCOMPLETE] if w.incomplete else [])
     out += [f"{i}. {ln.text}" + (f" ({', '.join(ln.tags)})" if ln.tags else "") for i, ln in enumerate(w.urgent, 1)] \
-        or ["Nothing is due in the next 7 days."]
+        or ["Nothing found." if w.incomplete else "Nothing is due in the next 7 days."]
     out += ["", "Important, not urgent"]
     out += [f"{i}. {ln.text}" + (f" ({', '.join(ln.tags)})" if ln.tags else "") for i, ln in enumerate(w.important, 1)] \
         or ["Nothing big further out."]
@@ -162,11 +168,11 @@ def text(w: Week) -> str:
 
 def spoken(w: Week) -> str:
     """What the read-aloud button says: short sentences, dates in words."""
-    parts = [w.spoken_title + "."]
+    parts = [w.spoken_title + "."] + ([INCOMPLETE] if w.incomplete else [])
     if w.urgent:
         parts += [f"{i}. {ln.spoken}." for i, ln in enumerate(w.urgent, 1)]
     else:
-        parts.append("Nothing is due in the next 7 days.")
+        parts.append("Nothing found." if w.incomplete else "Nothing is due in the next 7 days.")
     if w.important:
         parts.append("Important, not urgent.")
         parts += [f"{i}. {ln.spoken}." for i, ln in enumerate(w.important, 1)]

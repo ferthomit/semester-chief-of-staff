@@ -99,6 +99,8 @@ def plan_text(plan: Plan, footer: str = "") -> str:
     """The email: the week in the student's weekly-plan format, the AI's first steps for the
     urgent items, then the warnings. Short on purpose."""
     lines = [f"{APP_NAME}: {date_range(plan)}", ""]
+    if plan.week and plan.week.incomplete:
+        lines += ["Some courses could not be loaded, so this list may be incomplete.", ""]
     for heading, items in _week_lines(plan):
         lines.append(heading)
         lines += [f"{i}. {defang(ln.text)}" + (f" ({_tag_text(ln.tags)})" if ln.tags else "")

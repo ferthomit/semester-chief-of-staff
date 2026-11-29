@@ -129,8 +129,12 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         total = len(entries) + len(more)
         shown_note = f" (top {len(entries)} shown)" if more else ""
         start_note = f", {n_start} to start now" if n_start else ""
-        summary = (f"{total} priorities{shown_note}: {n_over} overdue, {n_week} due in the next 7 days{start_note}."
-                   if entries else "Nothing is due in the next 7 days, and nothing big needs starting yet.")
+        if ws.incomplete:
+            summary = ("Some courses could not be loaded, so this plan may be incomplete. "
+                       + (f"{total} priorities found so far." if entries else "Press Quick plan to try again."))
+        else:
+            summary = (f"{total} priorities{shown_note}: {n_over} overdue, {n_week} due in the next 7 days{start_note}."
+                       if entries else "Nothing is due in the next 7 days, and nothing big needs starting yet.")
     return Plan(
         generated_utc=ws.now, tzname=ws.tzname, student_name=str(prof.get("name") or ""),
         summary=summary, entries=entries,
@@ -140,7 +144,8 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         usage=dict(usage or {}), calendar=list(ws.calendar), more=more,
         claims={k: list(v) for k, v in ws.change_claims.items()},
         model_warnings=[w for w in ws.model_warnings if w in warnings],
-        week=summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()}),
+        week=summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()},
+                       incomplete=ws.incomplete),
     )
 
 
@@ -210,6 +215,7 @@ def _gather_rest(ws: Workspace, deadline: float) -> list[str]:
         except Exception as e:
             ws.trace.append({"type": "safety_net_error", "step": name, "error": type(e).__name__})
     if missed:
+        ws.incomplete = True
         warn("Time ran out before everything was loaded (" + ", ".join(missed[:8])
              + (", ..." if len(missed) > 8 else "") + "). Try the quick plan.")
     return missed
@@ -342,7 +348,10 @@ def run_agent(ws: Workspace, cfg: LLMConfig, limits: RunLimits = RunLimits(),
         stop_reason = f"unexpected error ({type(e).__name__})"
         ws.trace.append({"type": "error", "error": type(e).__name__})
     usage["seconds"] = round(time.monotonic() - t0, 1)
-    deadline = t0 + limits.max_seconds + SAFETY_NET_SECONDS
+    # The safety net gets its own budget from now: a model call that hung past the run's
+    # deadline must not leave the code-only plan without data (Nov 29: an unreachable provider
+    # used the whole budget and the plan said "Nothing is due").
+    deadline = max(t0 + limits.max_seconds, time.monotonic()) + SAFETY_NET_SECONDS
     try:
         # submit_plan replaces ws.warnings with the model's list: put the code's own back.
         for w in reversed(code_warnings):

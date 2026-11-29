@@ -87,6 +87,16 @@ class LLMError(Exception):
 
 CALL_GRACE_S = 15.0     # a model call may run this long past the run's deadline
 MIN_CALL_TIMEOUT_S = 10.0
+CONNECT_TIMEOUT_S = 10.0  # an unreachable provider fails fast (Nov 29: a hung connection used 225 s)
+
+
+def _timeout(seconds: float) -> Any:
+    """Read timeout `seconds`, but at most CONNECT_TIMEOUT_S to connect."""
+    try:
+        import httpx
+        return httpx.Timeout(seconds, connect=min(CONNECT_TIMEOUT_S, seconds))
+    except Exception:
+        return seconds
 
 
 def _client_for_call(client: Any, deadline: Optional[float], default_timeout: float) -> Any:
@@ -103,7 +113,7 @@ def _client_for_call(client: Any, deadline: Optional[float], default_timeout: fl
     if timeout >= default_timeout and retries == 1:
         return client
     try:
-        return client.with_options(timeout=timeout, max_retries=retries)
+        return client.with_options(timeout=_timeout(timeout), max_retries=retries)
     except Exception:  # an SDK without with_options: keep the configured client
         return client
 
@@ -124,7 +134,7 @@ class OpenAICompatProvider:
         from openai import OpenAI
         base = cfg.base_url or (PARLEY_BASE_URL if cfg.provider == "parley" else None)
         self.cfg = cfg
-        self.client = OpenAI(api_key=cfg.api_key, base_url=base, timeout=self.TIMEOUT_S, max_retries=1)
+        self.client = OpenAI(api_key=cfg.api_key, base_url=base, timeout=_timeout(self.TIMEOUT_S), max_retries=1)
         self.messages: list[dict] = []
         self.deadline: Optional[float] = None
 
@@ -197,7 +207,7 @@ class AnthropicProvider:
     def __init__(self, cfg: LLMConfig):
         import anthropic
         self.cfg = cfg
-        self.client = anthropic.Anthropic(api_key=cfg.api_key, timeout=self.TIMEOUT_S, max_retries=1)
+        self.client = anthropic.Anthropic(api_key=cfg.api_key, timeout=_timeout(self.TIMEOUT_S), max_retries=1)
         self.system = ""
         self.messages: list[dict] = []
         self.deadline: Optional[float] = None

@@ -1106,7 +1106,10 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
     h.markdown(f"**{md(week.urgent_title)}**")
     with b:
         read_aloud(summary.spoken(week), key)
-    sections = [(week.urgent, "Nothing is due in the next 7 days."), (week.important, "Nothing big further out.")]
+    if getattr(week, "incomplete", False):
+        st.warning(summary.INCOMPLETE + " Press Quick plan to try again.")
+    sections = [(week.urgent, "Nothing found." if getattr(week, "incomplete", False) else "Nothing is due in the next 7 days."),
+                (week.important, "Nothing big further out.")]
     for n, (lines, empty) in enumerate(sections):
         if n == 1:
             st.markdown("**Important, not urgent**")

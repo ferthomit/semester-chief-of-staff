@@ -183,9 +183,10 @@ def test_model_call_timeout_is_cut_to_the_time_left():
     assert llm._client_for_call(c, None, 90) is c
     assert llm._client_for_call(c, time.monotonic() + 1000, 90) is c
     short = llm._client_for_call(c, time.monotonic() + 5, 90)
-    assert short["max_retries"] == 0 and short["timeout"] <= 5 + llm.CALL_GRACE_S + 0.5
+    assert short["max_retries"] == 0 and short["timeout"].read <= 5 + llm.CALL_GRACE_S + 0.5
+    assert short["timeout"].connect <= llm.CONNECT_TIMEOUT_S              # an unreachable provider fails fast
     late = llm._client_for_call(c, time.monotonic() - 100, 90)
-    assert late == {"timeout": llm.MIN_CALL_TIMEOUT_S, "max_retries": 0}
+    assert late["max_retries"] == 0 and late["timeout"].read == llm.MIN_CALL_TIMEOUT_S
 
 
 # ---------------------------------------------------------------------------

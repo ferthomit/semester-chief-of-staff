@@ -27,7 +27,8 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.I)
 # Zero-width and soft-hyphen characters, plus bidi controls (LRM/RLM, embeddings, overrides,
 # isolates): "Problem Set 6 \u202eenod" would display as "Problem Set 6 done".
-ZERO_WIDTH_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+ZERO_WIDTH_RE = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad\u200e\u200f\u202a-\u202e\u2066-\u2069"
+                           "\u061c\u180e\u2061-\u2064\U000e0000-\U000e007f]")   # + Unicode tag characters ("ASCII smuggling")
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 # Bare host names ("evil.example", "bit.ly/x", "canvas-mit.edu.evil.example/login"): labels
@@ -323,10 +324,13 @@ def _unify_lookalikes(s: str) -> str:
 # "I emailed the TA". The app has no tool that sends, submits or pays, and done-state comes from
 # Canvas, so such a note can only be wrong (often an injection). Best effort, like the scan.
 _ACTION_CLAIMS = [
-    re.compile(r"\balready\b[^.;!?]{0,30}\b(sent|emailed|submitted|scheduled|paid|booked|forwarded|handled|taken care of)\b", re.I),
-    re.compile(r"\b(I|I've|I have|we've|we have)\s+(just\s+)?(sent|emailed|submitted|scheduled|paid|booked|forwarded)\b", re.I),
+    re.compile(r"\balready\b[^.;!?]{0,30}\b(sent|emailed|submitted|paid|forwarded)\b", re.I),
+    re.compile(r"\b(?:I|we)(?:['\u2019]ve|\s+have|\s+just)?\s+(?:\w+\s+){0,2}?(sent|emailed|submitted|paid|forwarded)\b", re.I),
 ]
-_CONDITIONAL = re.compile(r"\b(if|unless|whether|once|check|make sure|confirm|verify|in case)\b", re.I)
+# Sentences that only report a status or a condition are not claims: "if you already submitted
+# it", "Canvas already shows it as submitted", "check it was submitted".
+_CONDITIONAL = re.compile(r"\b(if|unless|whether|once|check|make sure|confirm|verify|in case|shows?|showing|"
+                          r"marked|marks|lists?|listed|status)\b", re.I)
 ACTION_NOTE_REMOVED = "(Note removed: it claimed an action this app cannot take.)"
 
 
@@ -335,8 +339,7 @@ def claims_action(s: Optional[str]) -> bool:
     already submitted it' or 'check it was submitted')."""
     for sentence in re.split(r"(?<=[.;!?])\s+", str(s or "")):
         for rx in _ACTION_CLAIMS:
-            m = rx.search(sentence)
-            if m and not _CONDITIONAL.search(sentence[:m.start()]):
+            if rx.search(sentence) and not _CONDITIONAL.search(sentence):
                 return True
     return False
 

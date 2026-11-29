@@ -540,7 +540,7 @@ def _undo_done(iid: str) -> None:
 
 def _choose(iid: str, label: str) -> None:
     mark_done(iid, label)
-    ss().checkin_flash = ("success", f"Marked done: {label}. It is out of Do now.")
+    ss().checkin_flash = ("success", f"Marked done: {label}. It is off your priorities.")
 
 
 def _remove_own(oid: str) -> None:
@@ -608,7 +608,7 @@ def handle_checkin(text: str) -> tuple[str, str]:
             it = res.matches[0]
             label = f"{it.title} ({it.course_name})"
             mark_done(it.id, label)
-            return "success", f"Marked done: {label}. It is out of Do now."
+            return "success", f"Marked done: {label}. It is off your priorities."
         if res.matches:
             ss().checkin_choices = [(it.id, f"{it.title} ({it.course_name})") for it in res.matches]
             return "info", res.message
@@ -1093,8 +1093,8 @@ def read_aloud_doc(text: str) -> str:
 
 
 def read_aloud(text: str, key: str) -> None:
-    """A 🔊 button that reads `text` with the browser's own voice (Web Speech API): no key, no
-    cost, nothing sent to any server."""
+    """A 🔊 button that reads `text` with the browser's built-in speech (Web Speech API): no key and
+    no cost for us. (Some browsers use online voices, so the text may go to the browser's vendor.)"""
     doc = read_aloud_doc(text)
     if hasattr(st, "iframe"):                 # st.components.v1.html is deprecated in newer Streamlit
         st.iframe(doc, height=46)
@@ -1111,7 +1111,8 @@ def _ranked_index(plan: Plan) -> dict:
 
 
 def _line_label(i: int, ln) -> str:
-    marks = {"from the syllabus": "📄 syllabus", "start now": "start now", "check this date": "⚠️ check date"}
+    marks = {"from the syllabus": "📄 syllabus", "start now": "start now", "check this date": "⚠️ check date",
+             "check the syllabus date": "⚠️ check date"}
     tags = " · ".join(marks.get(t, t) for t in ln.tags)
     return f"{i}. {ln.text}" + (f"  ({tags})" if tags else "")
 
@@ -1156,6 +1157,10 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
                     item_details(plan, r, entries.get(ln.item_id))
             else:
                 st.markdown(md(label))
+        if n == 0 and getattr(week, "more_urgent", None):
+            st.caption(md(summary.more_line(week)))
+        if n == 1 and getattr(week, "more_important", 0):
+            st.caption(f"+{week.more_important} more big items further out (under Everything else).")
     if week.exams:
         st.markdown(f"**Exam dates:** {md(', '.join(week.exams))}")
 
@@ -1170,7 +1175,10 @@ def show_plan(plan: Plan) -> None:
                 "the real tools and scorer · Cost now: $0")
     elif plan.mode == "agent":
         made += f" · ${float(u.get('cost_usd') or 0):.3f}"
-    st.caption(f"{made}. 🤖 AI explanation; dates, order and links are set by code.")
+    has_ai = (any(e.from_model for e in plan.entries) or bool(getattr(plan, "model_warnings", None))
+              or getattr(plan, "summary_from_model", False))
+    st.caption(f"{made}." + (" 🤖 AI explanation; dates, order and links are set by code." if has_ai
+                             else " Order, dates and links are set by code."))
 
     week = getattr(plan, "week", None)
     if week is not None:
@@ -1197,7 +1205,7 @@ def show_plan(plan: Plan) -> None:
                 tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
                 st.markdown(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}"
                             f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
-    if plan.mode == "agent" and plan.summary:
+    if plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))
     with st.expander("📧 Email this plan (approval gate)"):
@@ -1916,6 +1924,17 @@ def tab_evals() -> None:
                    "plain model cannot produce.")
         if base.get("flaky_cases"):
             st.caption("Cases whose pass/fail changed between runs: " + ", ".join(md(c) for c in base["flaky_cases"]))
+    for extra in sorted(res_dir.glob("baseline_*.json")):
+        b2 = _load_json(extra)
+        if not (isinstance(b2, dict) and b2.get("runs")):
+            continue
+        held = [sum((r.get("by_set") or {}).get(k, {}).get("passed", 0) for k in ("held_out", "held_out_blind"))
+                for r in b2["runs"]]
+        tot = sum((b2["runs"][0].get("by_set") or {}).get(k, {}).get("total", 0) for k in ("held_out", "held_out_blind"))
+        ov2 = b2.get("order_variance") or {}
+        st.caption(f"Also plain {md(b2.get('model'))} ({len(b2['runs'])} runs, same method): held-out "
+                   f"{', '.join(f'{h}/{tot}' for h in held)}; order identical across runs in "
+                   f"{100 * ov2.get('identical_order_share', 0):.0f}% of cases; ${b2.get('cost_usd', 0):.3f}.")
 
 
 def tab_about() -> None:

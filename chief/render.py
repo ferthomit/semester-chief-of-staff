@@ -13,6 +13,7 @@ from datetime import timedelta
 
 from .agent import Plan
 from .claims import NOTE as CLAIM_NOTE, has_claim
+from .summary import more_line
 from .dates import fmt_local, to_local
 from .guard import defang
 from .scorer import BUCKET_LABEL
@@ -54,7 +55,7 @@ def _group(flags: list[dict]) -> dict[str, list[dict]]:
 
 def date_range(plan: Plan) -> str:
     start = to_local(plan.generated_utc, plan.tzname)
-    end = start + timedelta(days=6)
+    end = start + timedelta(days=7)          # same 7 days as "Priorities by <day>"
     return f"{start.strftime('%a')} {start.strftime('%b')} {start.day} – {end.strftime('%a')} {end.strftime('%b')} {end.day}"
 
 
@@ -70,7 +71,8 @@ def _week_lines(plan: Plan) -> list[tuple[str, list]]:
 
 
 def _tag_text(tags: list[str]) -> str:
-    return ", ".join(CLAIM_NOTE if t == "check this date" else t for t in tags)
+    named = {"check this date": CLAIM_NOTE, "check the syllabus date": "the syllabus date may be wrong: check it"}
+    return ", ".join(named.get(t, t) for t in tags)
 
 
 def _unlisted_claims(plan: Plan) -> list:
@@ -105,6 +107,8 @@ def plan_text(plan: Plan, footer: str = "") -> str:
         lines.append(heading)
         lines += [f"{i}. {defang(ln.text)}" + (f" ({_tag_text(ln.tags)})" if ln.tags else "")
                   for i, ln in enumerate(items, 1)] or ["Nothing here."]
+        if plan.week is not None and items is plan.week.urgent and plan.week.more_urgent:
+            lines.append(defang(more_line(plan.week)))
         lines.append("")
     if plan.week and plan.week.exams:
         lines += ["Exam dates: " + defang(", ".join(plan.week.exams)), ""]
@@ -169,6 +173,8 @@ def plan_html(plan: Plan, footer: str = "") -> str:
             + (f' <span style="color:#b54708">({esc(_tag_text(ln.tags))})</span>' if ln.tags else "") + "</li>"
             for ln in items) or "<li>Nothing here.</li>"
         blocks.append(f'<h3 style="margin:14px 0 4px">{esc(heading)}</h3><ol style="margin:0;padding-left:22px">{lis}</ol>')
+        if plan.week is not None and items is plan.week.urgent and plan.week.more_urgent:
+            blocks.append(f'<p style="margin:4px 0 0;color:#475467">{esc(defang(more_line(plan.week)))}</p>')
     if plan.week and plan.week.exams:
         blocks.append(f'<p style="margin:12px 0 0"><b>Exam dates:</b> {esc(defang(", ".join(plan.week.exams)))}</p>')
     more = _more_line(plan)

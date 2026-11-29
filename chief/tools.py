@@ -482,7 +482,8 @@ def t_submit_plan(ws: Workspace, summary: str, notes: list[dict], warnings: Opti
             continue
         why, step = guard.clean_model_text(n.get("why"), 300), guard.clean_model_text(n.get("first_step"), 300)
         if guard.claims_action(why) or guard.claims_action(step):
-            why, step, claimed = guard.ACTION_NOTE_REMOVED, "", claimed + 1
+            claimed += 1                     # dropped: the item gets the note written by code
+            continue
         ws.notes[iid] = PlanNote(iid, why, step)
         accepted += 1
     ws.summary = guard.clean_model_text(summary, 700)

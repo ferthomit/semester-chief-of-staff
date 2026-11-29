@@ -6,7 +6,7 @@ A student with 8 courses has deadlines in 8 places: Canvas assignments, syllabus
 
 It connects the four places a student keeps moving between: **Canvas, your files, your calendar and your inbox**. The agent reads every course on its own, finds the deadlines (including the ones only in a syllabus), ranks what to do now with a fixed scoring rule, and explains each priority with a concrete first step.
 
-- **Priorities:** *Do now* and *Not urgent*. Check in with one sentence: "done with problem set 6" takes it off the list; "essay draft by Friday" sets your own deadline.
+- **Priorities:** the week at a glance (Priorities by <day>, Important, not urgent, Exam dates), each line opening its details. Check in with one sentence: "done with problem set 6" takes it off the list; "essay draft by Friday" sets your own deadline.
 - **Calendar:** every deadline, class session and event for the next two weeks, plus the deadlines you set yourself, as one `.ics` file for Outlook, Google or Apple Calendar.
 - **Make it automatic:** describe your schedule in one sentence ("every Sunday at 6pm") and get your own GitHub Actions schedule, in your own private copy of this project: the priorities email with the calendar file attached, and optionally a copy of your Canvas files in Google Drive. Nothing is stored on this site.
 

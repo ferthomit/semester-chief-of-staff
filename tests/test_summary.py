@@ -106,9 +106,9 @@ def test_plan_carries_the_week_and_the_email_uses_it():
     ws.load_everything()
     ws.rank()
     plan = build_plan(ws, "scorer_only")
-    assert plan.week.urgent[0].text == "FIN 520: Problem Set 6 – Fri 12/4, 1pm"
+    assert plan.week.urgent[0].text == "FIN 520 CorpFin: Problem Set 6 – Fri 12/4, 1pm"   # number + short name
     txt = render.plan_text(plan)
-    assert txt.splitlines()[2] == "Priorities by Thu 12/10" and "1. FIN 520: Problem Set 6 – Fri 12/4, 1pm" in txt
+    assert txt.splitlines()[2] == "Priorities by Thu 12/10" and "1. FIN 520 CorpFin: Problem Set 6 – Fri 12/4, 1pm" in txt
     assert "Important, not urgent" in txt and "FIRST STEPS" not in txt          # no model notes in a code-only plan
     assert "## Priorities by Thu 12/10" in render.plan_markdown(plan)
     assert "<ol" in render.plan_html(plan) and "Problem Set 6" in render.plan_html(plan)
@@ -162,13 +162,13 @@ def test_priorities_tab_is_minimal(lean):
     assert plan.week.past and "Canvas marks" in " ".join(m.value for m in at.caption)
 
 
-def test_calendar_tab_starts_with_the_same_summary(lean):
+def test_one_week_card_whose_lines_open_their_details(lean):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
     at.run()
     md = [m.value.replace("\\", "") for m in at.markdown]
     first = at.session_state["plan"].week.urgent[0].text
-    assert sum(1 for m in md if first in m) >= 1                                  # plain line on the Calendar tab
-    assert sum(1 for m in md if m.startswith("**Priorities by ")) == 2           # Priorities + Calendar
+    assert any(first in str(e.label).replace("\\", "") for e in at.expander)     # tap a line for its details
+    assert sum(1 for m in md if m.startswith("**Priorities by ")) == 1           # one week card (tabs merged)
 
 
 def test_graded_work_is_never_noise_whatever_its_title_says():
@@ -195,7 +195,7 @@ def test_read_aloud_says_the_warnings_and_the_exams():
              it("e:2", "Final exam", 25, "exam", None, course=2)] + [it(f"p:{i}", f"Project {i}", 9 + i, "project", 150) for i in range(5)]
     w = week(items)
     spoken = summary.spoken(w)
-    assert "Exam dates:" in spoken and "Final exam, on Monday, December 28" in spoken
+    assert "Exams later:" in spoken and "Final exam, Monday, December 28" in spoken
 
 
 def test_important_is_soonest_first_and_the_horizon_lists_the_rest_by_date():

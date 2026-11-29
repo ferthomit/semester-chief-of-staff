@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from .claims import has_claim
@@ -108,6 +108,41 @@ def spoken_when(dt: Optional[datetime], tz: str, time_known: bool = True) -> str
     return f"{day}, at {h}{mins} {'AM' if d.hour < 12 else 'PM'}"
 
 
+def natural_when(dt: Optional[datetime], now: datetime, tz: str, time_known: bool = True) -> str:
+    """How a person says a due date: 'today at 5 PM', 'tomorrow at noon', 'Wednesday at 9 AM',
+    'Sunday night' (11:59 PM), 'Monday, December 14' (a week or more away)."""
+    if dt is None:
+        return "with no date yet"
+    d, today = to_local(dt, tz), to_local(now, tz).date()
+    gap = (d.date() - today).days
+    if gap == 0:
+        day = "today"
+    elif gap == 1:
+        day = "tomorrow"
+    elif 1 < gap < 7:
+        day = _DAYS[d.weekday()]
+    elif gap == 7:
+        day = f"next {_DAYS[d.weekday()]}"           # exactly a week out: the only unambiguous "next"
+    else:
+        day = f"{_DAYS[d.weekday()]}, {_MONTHS[d.month - 1]} {d.day}"
+    if not time_known:
+        return day
+    if d.hour == 23 and d.minute >= 59:
+        return "tonight" if gap == 0 else f"{day} night" if "," not in day else f"{day}, end of day"
+    if d.hour == 12 and d.minute == 0:
+        return f"{day} at noon"
+    h = d.hour % 12 or 12
+    mins = "" if d.minute == 0 else f":{d.minute:02d}"
+    return f"{day} at {h}{mins} {'AM' if d.hour < 12 else 'PM'}"
+
+
+def _say_title(title: str) -> str:
+    """A title as a voice should read it: no '#', no underscores, no bracketed codes."""
+    t = re.sub(r"\[[^\]]*\]|\([A-Z0-9_.\- ]{2,}\)", " ", str(title or "")).replace("_", " ")
+    t = re.sub(r"#\s*(\d)", r"\1", t)
+    return " ".join(t.split())
+
+
 def _title(s: str, n: int = 70) -> str:
     s = " ".join(str(s or "").split())
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
@@ -127,25 +162,32 @@ _SPOKEN_TAG = {"check this date": "check this date", "check the syllabus date": 
 HORIZON_DAYS = 21
 
 
-def _line(r: Ranked, tz: str, labels: dict[int, str]) -> Line:
+def _line(r: Ranked, tz: str, labels: dict[int, str], now: Optional[datetime] = None,
+          spoken_names: Optional[dict[int, tuple]] = None) -> Line:
     it = r.item
     course = labels.get(it.course_id) or it.course_name or "Course"
+    say_course, course_title, number = ((spoken_names or {}).get(it.course_id) or (it.course_name or "", "", ""))[:3]
+    from .names import strip_course
+    title = strip_course(it.title, course_title, number)   # "Financial Engineering Project #3" -> "Project #3"
+    now = now or datetime.now(timezone.utc)
     if it.due_utc is None:
         when, spoken = "no date in Canvas yet", "with no date in Canvas yet"
     elif r.bucket == "overdue":
         when = f"was due {short_when(it.due_utc, tz, it.time_known)} ({'missing' if it.status == 'missing' else 'overdue'})"
-        spoken = f"was due {spoken_when(it.due_utc, tz, it.time_known)}, and is missing"
+        spoken = f"was due {natural_when(it.due_utc, now, tz, it.time_known)}"
     else:
         when = short_when(it.due_utc, tz, it.time_known)
-        spoken = f"due {spoken_when(it.due_utc, tz, it.time_known)}"
+        on = "on " if it.kind == "exam" and not natural_when(it.due_utc, now, tz, it.time_known).startswith(("today", "tomorrow", "tonight")) else ""
+        spoken = f"{'' if it.kind == 'exam' else 'due '}{on}{natural_when(it.due_utc, now, tz, it.time_known)}"
         if (r.bucket == "start_now" and r.start_by_utc is not None   # big work: when to start, not only the due date
                 and (to_local(it.due_utc, tz).date() - to_local(r.start_by_utc, tz).date()).days >= 2):
             when += f", start by {short_when(r.start_by_utc, tz, False)}"
-            spoken += f", start by {spoken_when(r.start_by_utc, tz, False)}"
+            start = natural_when(r.start_by_utc, now, tz, False)
+            spoken += "; start it today" if start == "today" or r.start_by_utc <= now else f"; start by {start}"
     tags = _tags(r)
     said = "".join(f", {_SPOKEN_TAG.get(t, t)}" for t in tags)
-    return Line(item_id=it.id, text=f"{course}: {_title(it.title)} – {when}",
-                spoken=f"{it.course_name or course}, {_title(it.title)}, {spoken}{said}", tags=tags)
+    return Line(item_id=it.id, text=f"{course}: {_title(title)} – {when}",
+                spoken=f"{say_course or course}: {_say_title(_title(title))}, {spoken}{said}", tags=tags)
 
 
 INCOMPLETE = "Some courses could not be loaded, so this list may be incomplete."
@@ -170,8 +212,12 @@ def calendar_notes(events, now: datetime, tz: str, end_day) -> list[str]:
 
 
 def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dict[int, str]] = None,
-              incomplete: bool = False, calendar=None) -> Week:
+              incomplete: bool = False, calendar=None,
+              spoken_names: Optional[dict[int, tuple]] = None) -> Week:
     labels = labels or {}
+
+    def L(r: Ranked) -> Line:
+        return _line(r, tz, labels, now, spoken_names)
     ranked = [r for r in ranked if not r.item.done]          # a check-in after ranking: out
     end = to_local(now + timedelta(days=7), tz)
 
@@ -221,21 +267,22 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
         title = _title(it.title, 50)
         name = title if label and label.lower() in title.lower() else f"{label} {title}".strip()
         exams.append(f"{name} {when}")
-        exams_spoken.append(f"{it.course_name or label}, {title}, on {spoken_when(it.due_utc, tz, it.time_known)}")
+        say = ((spoken_names or {}).get(it.course_id) or (it.course_name or label, ""))[0]
+        exams_spoken.append(f"{say}: {_say_title(title)}, {natural_when(it.due_utc, now, tz, it.time_known)}")
         if len(exams) >= MAX_EXAMS:
             break
     return Week(urgent_title=f"Priorities by {end.strftime('%a')} {end.month}/{end.day}",
-                urgent=[_line(r, tz, labels) for r in urgent_r],
-                important=[_line(r, tz, labels) for r in important_r],
+                urgent=[L(r) for r in urgent_r],
+                important=[L(r) for r in important_r],
                 exams=exams,
                 spoken_title=f"Priorities by {_DAYS[end.weekday()]}, {_MONTHS[end.month - 1]} {end.day}",
                 incomplete=incomplete,
-                more_urgent=[_line(r, tz, labels) for r in urgent_all[MAX_LINES:]],
+                more_urgent=[L(r) for r in urgent_all[MAX_LINES:]],
                 more_important=max(0, len(important_all) - MAX_LINES),
                 exams_spoken=exams_spoken,
-                horizon=[_line(r, tz, labels) for r in horizon_r],
+                horizon=[L(r) for r in horizon_r],
                 calendar=calendar_notes(calendar, now, tz, end.date()),
-                past=[_line(r, tz, labels) for r in past_r])
+                past=[L(r) for r in past_r])
 
 
 def more_line(w: Week) -> str:
@@ -286,17 +333,30 @@ def text(w: Week) -> str:
 
 
 def spoken(w: Week) -> str:
-    """What the read-aloud button says: short sentences, dates in words, warnings included."""
-    parts = [w.spoken_title + "."] + ([INCOMPLETE] if w.incomplete else [])
-    if w.urgent:
-        parts += [f"{i}. {ln.spoken}." for i, ln in enumerate(w.urgent, 1)]
+    """What the read-aloud button says, the way a person would brief you: short names, days in
+    words, the top few things, then what is coming. Past 'missing' items are not read out
+    (usually a data error; they stay on screen)."""
+    parts = []
+    if w.incomplete:
+        parts.append("Heads up: some courses didn't load, so this may be incomplete.")
+    n = len(w.urgent) + len(w.more_urgent)
+    by = w.spoken_title.replace("Priorities by ", "")
+    if n:
+        parts.append(f"You have {n} thing{'s' if n > 1 else ''} due by {by}." if n > 1
+                     else f"You have one thing due by {by}.")
+        lead = ["First", "Then", "After that"]
+        for i, ln in enumerate(w.urgent[:3]):
+            parts.append(f"{lead[i]}, {ln.spoken}.")
+        rest = n - min(3, len(w.urgent))
+        if rest:
+            parts.append(f"Plus {rest} more on screen.")
     else:
-        parts.append("Nothing found." if w.incomplete else "Nothing is due in the next 7 days.")
-    if w.more_urgent:
-        parts.append(f"And {len(w.more_urgent)} more due by then.")
+        parts.append("Nothing found this week." if w.incomplete else "Nothing is due this week.")
     if w.important:
-        parts.append("Important, not urgent.")
-        parts += [f"{i}. {ln.spoken}." for i, ln in enumerate(w.important, 1)]
+        parts.append("Bigger things coming up: " + "; ".join(ln.spoken for ln in w.important[:3]) + ".")
     if w.exams_spoken:
-        parts.append("Exam dates: " + "; ".join(w.exams_spoken) + ".")
+        parts.append("Exams later: " + "; ".join(w.exams_spoken[:3]) + ".")
+    if w.calendar:
+        parts.append(f"Your calendar also has {len(w.calendar)} event{'s' if len(w.calendar) > 1 else ''} "
+                     "worth a look this week.")
     return " ".join(parts)

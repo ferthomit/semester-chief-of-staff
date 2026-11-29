@@ -66,6 +66,7 @@ class Plan:
     week: Optional["Week"] = None
     # True when `summary` is the model's own text (else it was written by code).
     summary_from_model: bool = False
+    labels: dict = field(default_factory=dict)         # {course id: "15.456 Fin Eng"}
 
 
 def _default_note(r: Ranked) -> tuple[str, str]:
@@ -147,8 +148,9 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         claims={k: list(v) for k, v in ws.change_claims.items()},
         model_warnings=[w for w in ws.model_warnings if w in warnings],
         summary_from_model=bool(ws.summary),
-        week=summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()},
-                       incomplete=ws.incomplete, calendar=ws.calendar),
+        week=summarize(ws.ranked, ws.now, ws.tzname, ws.labels(),
+                       incomplete=ws.incomplete, calendar=ws.calendar, spoken_names=ws.spoken_names()),
+        labels=ws.labels(),
     )
 
 

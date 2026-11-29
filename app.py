@@ -128,7 +128,7 @@ CONNECTS_PER_CLIENT = env_int("CONNECTS_PER_CLIENT_PER_HOUR", 400)   # a whole r
 ICS_CACHE_S = 600                # a calendar link is fetched at most every 10 minutes per session
 AUTO_AI_TRIES = 2                # the AI run after Connect is restarted at most once if a click stopped it
 _RUN = threading.local()         # per script run (each session's run has its own thread)
-SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 40)
+SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 100)   # a class trying it in the same hour
 # Free but CPU-bound actions (quick plan, deadlines recompute, check-ins, demo data, free evals).
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
 FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 200)
@@ -418,7 +418,8 @@ def workspace_for(src) -> Workspace:
         return ws
     # Switched off: the calendar is neither shown nor sent to the model.
     evs, err = ics_events(src, now, tzname) if ss().get("show_calendar", True) else ([], None)
-    ws = Workspace(source=src, now=now, tzname=tzname, ics_events=evs)
+    ws = Workspace(source=src, now=now, tzname=tzname, ics_events=evs,
+                   short_names=dict(ss().get("short_names") or {}))
     if err:
         ws.warnings.append(f"Calendar link: {err}")
     return ws
@@ -687,8 +688,7 @@ def handle_checkin(text: str) -> tuple[str, str]:
 # Sidebar
 # ---------------------------------------------------------------------------
 def demo_controls() -> None:
-    st.caption("Jordan Lee, 8 fictional courses, with planted traps (time zones, duplicates, "
-               "a booby-trapped announcement). Edit it in **Under the hood → Demo data**.")
+    st.caption("Jordan Lee: 8 fictional courses with planted traps (see *Under the hood → Checks on your data*).")
     lo, hi = DEMO_DATE_MIN, DEMO_DATE_MAX
     if not (lo <= ss().demo_anchor <= hi):          # never reachable through the widget; belt and braces
         ss().demo_anchor = DEFAULT_ANCHOR
@@ -709,10 +709,9 @@ def demo_controls() -> None:
 
 
 def sidebar_lean() -> None:
-    st.caption("Every deadline across your courses, even the ones only in a syllabus, ranked for this week. "
-               "The model reads the messy text; code owns dates, order and links.")
+    st.caption("Every deadline, even the ones only in a syllabus, ranked for this week.")
     if PUBLIC_CONNECT:
-        mode = st.radio("Your data", ["Demo student (fictional)", "My Canvas"],
+        mode = st.radio("Your data", ["Demo student", "My Canvas"],
                         index=0 if ss().source_mode == "demo" else 1, horizontal=True, key="data_choice")
         new_mode = "demo" if mode.startswith("Demo") else "canvas"
         if new_mode != ss().source_mode:
@@ -726,24 +725,18 @@ def sidebar_lean() -> None:
         canvas_panel()
     st.toggle("Show my calendar events", key="show_calendar", value=True, on_change=calendar_changed,
               help="Your own calendar (the demo student's, or your Outlook / Google link): interviews and "
-                   "other events in the summary and on the Calendar tab.")
-    st.divider()
-    st.markdown("**AI plan**")
-    if SHARED_KEY and is_owner():
-        st.caption(f"Owner session: your runs skip the daily and total caps and the rate limits "
-                   f"(per-run limits stay: at most ${RUN_CAP:.2f} a run).")
+                   "other events in the week and the day-by-day view.")
     if SHARED_KEY:
         day, total = LEDGER.shared_spend()
-        st.caption(f"{md(SHARED_MODEL)} on the app's shared key · at most ${RUN_CAP:.2f} a run · "
-                   f"today ${day:.2f} of ${SHARED_DAILY_CAP:.2f} · total ${total:.2f} of ${SHARED_TOTAL_CAP:.2f}")
+        st.caption(("Owner session: no daily cap · " if is_owner() else "")
+                   + f"AI: {md(SHARED_MODEL)} on the app's key · today ${day:.2f} of ${SHARED_DAILY_CAP:.0f}")
     else:
-        st.caption("No shared key on this server right now: the recorded AI run and the Quick plan still work.")
-    st.caption("Data someone already ran replays its recorded run at $0.")
+        st.caption("AI: unavailable right now (the Quick plan still works).")
     if owner_link() or is_owner():
         owner_panel_lean()
     st.divider()
     keep_it_sidebar()
-    st.caption(f"Open source · [code and docs]({REPO_URL}) · tokens stay in your session · nothing is stored")
+    st.caption(f"[Open source]({REPO_URL}) · nothing is stored")
 
 
 SETUP_PROMPT = """Set up Semester chief of staff for me on this computer: my Canvas courses kept in a \
@@ -762,11 +755,8 @@ SETUP_LABEL = "🤖 Set it up in my Claude"
 
 def keep_it_sidebar() -> None:
     """The way out of this site: hand the setup to the student's own Claude."""
-    st.markdown("**Keep it: run it in your own Claude**")
-    st.caption("This site is the free trial: one paste, nothing to install, none of your own AI credits used. "
-               "When it helps, one click hands the setup to your own Claude: your courses then stay organized "
-               "in Google Drive in the background, your token stays on your computer, and you can ask Claude "
-               "anything about your courses.")
+    st.caption("**Keep it in your own Claude.** This site is the free trial. One click sets it up on your "
+               "computer: courses in Google Drive, updated in the background.")
     st.link_button(SETUP_LABEL, SETUP_LINK, type="primary")
     with st.expander("No Claude desktop app? Copy the setup prompt"):
         st.caption("Paste it into Claude Code (in the Claude desktop app or a terminal). "
@@ -914,8 +904,8 @@ ICS_HELP = ("Outlook on the web: Settings → Calendar → Shared calendars → 
 
 
 def _course_label(c: dict) -> str:
-    from chief import guard
-    return guard.plain(str(c.get("name") or c.get("course_code") or ""), 40)
+    from chief import names
+    return names.label(c.get("course_code"), c.get("name"))
 
 
 def connect_canvas(url: str, token: str) -> None:
@@ -942,6 +932,9 @@ def connect_canvas(url: str, token: str) -> None:
         return
     ss().canvas, ss().canvas_profile = src, prof
     ss().canvas_courses = [_course_label(c) for c in courses]
+    ss().canvas_course_rows = [{"id": c.get("id"), "name": c.get("name"), "course_code": c.get("course_code")}
+                               for c in courses if isinstance(c, dict)]
+    ss().short_names = {}
     # The Calendar link widget is not drawn once connected, so Streamlit drops its key:
     # keep the link under a key no widget owns.
     ss().ics_link = str(ss().get("ics_url") or "").strip()
@@ -950,6 +943,41 @@ def connect_canvas(url: str, token: str) -> None:
     if courses:
         ss().auto_plan = True       # the Priorities tab builds the plan by itself: no extra click
     st.rerun()
+
+
+def short_names_changed() -> None:
+    """Course short names edited: relabel the same plan (no new AI run)."""
+    from chief import names
+    edits = {}
+    for c in (ss().get("canvas_course_rows") or []):
+        val = names.clean_short(ss().get(f"short_{c['id']}", ""))
+        if val:
+            edits[c["id"]] = val
+    ss().short_names = edits
+    ss().deadlines_cache = None
+    plan, ws = ss().get("plan"), ss().get("plan_ws")
+    if plan is not None and ws is not None:
+        ws.short_names = dict(edits)
+        ss().plan = rebuilt(ws, plan)
+
+
+def short_names_editor() -> None:
+    """Each course as '15.456 Fin Eng'; the student may rename the short part (8 characters)."""
+    from chief import names
+    rows = list(ss().get("canvas_course_rows") or [])
+    if not rows:
+        return
+    with st.expander("Courses and short names"):
+        st.caption("Shown next to each course number. Change any you call something else (up to 8 characters).")
+        for c in rows:
+            num = names.course_number(c.get("course_code"), c.get("name")) or "Course"
+            st.text_input(num, value=(ss().get("short_names") or {}).get(c["id"])
+                          or names.short_name(c.get("course_code"), c.get("name")),
+                          max_chars=names.MAX_SHORT, key=f"short_{c['id']}", on_change=short_names_changed)
+        hidden = list(getattr(ss().canvas, "hidden_courses", None) or [])
+        if hidden:
+            st.caption(f"Not shown (Canvas lists them outside any term): {md('; '.join(hidden[:4]))}"
+                       + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "") + ".")
 
 
 def canvas_panel() -> None:
@@ -979,16 +1007,11 @@ def canvas_panel() -> None:
     else:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
-        st.success(f"Connected as {md(first)}.")
-        names = list(ss().get("canvas_courses") or [])
-        if names:
-            st.caption(f"{len(names)} courses: {md(', '.join(names[:8]))}" + (" …" if len(names) > 8 else ""))
-        else:
+        names_ = list(ss().get("canvas_courses") or [])
+        st.caption(f"✅ Connected as **{md(first)}** · {len(names_)} courses")
+        if not names_:
             st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
-        hidden = list(getattr(ss().canvas, "hidden_courses", None) or [])
-        if hidden:
-            st.caption(f"Not shown (Canvas lists them outside any term): {md('; '.join(hidden[:4]))}"
-                       + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "") + ".")
+        short_names_editor()
         if ss().get("ics_link"):
             err = ss().get("ics_error")
             if err:
@@ -996,7 +1019,7 @@ def canvas_panel() -> None:
             else:
                 st.caption("Calendar link: connected (kept in this session's memory only).")
         else:
-            with st.expander("Add your calendar (optional)"):
+            with st.expander("Add your calendar"):
                 st.text_input("Calendar link (optional .ics)", type="password", key="ics_url_add", help=ICS_HELP)
                 if st.button("Add calendar"):
                     link = str(ss().get("ics_url_add") or "").strip()
@@ -1005,7 +1028,7 @@ def canvas_panel() -> None:
                         calendar_changed()
                         st.rerun()
                     st.warning("Paste the calendar link first.")
-        if st.button("Disconnect (forget token)"):
+        if st.button("Disconnect", help="Forget the token now (it is never stored anyway)."):
             ss().canvas = None
             ss().canvas_profile = None
             ss().canvas_courses = []
@@ -1132,7 +1155,32 @@ def tab_priorities() -> None:
         return
     show_plan(plan)
     if PUBLIC_LEAN:
+        day_by_day(plan)
         keep_it_footer()
+
+
+def day_by_day(plan: Plan) -> None:
+    """The next two weeks, day by day (deadlines, classes, the student's own calendar), from
+    the workspace the plan was built from: no second gather."""
+    ws = ss().get("plan_ws")
+    if ws is None:
+        return
+    extra = [e.ranked.item for e in plan.entries if e.ranked.item.source == "syllabus" and e.ranked.item.id not in ws.items]
+    agenda = agenda_rows(ws, extra, own_items())
+    with st.expander(f"📅 Next {AGENDA_DAYS} days, day by day"):
+        if not agenda:
+            st.caption("Nothing on the calendar in the next two weeks.")
+            return
+        today = local_day(ws.now, ws.tzname)
+        day, lines = None, []
+        for d, _, clock, tag, title, course in agenda + [(None, None, None, None, None, None)]:
+            if d != day:
+                if day is not None and lines:
+                    st.markdown(f"**{md(_day_label(day, today))}**\n\n" + "\n".join(lines))
+                day, lines = d, []
+            if d is not None:
+                lines.append(f"- {md(clock)} · :{TAG_COLOR.get(tag, 'gray')}[{md(tag)}] · {md(title)}"
+                             + (f" · {md(course)}" if course else ""))
 
 
 def checkin_box() -> None:
@@ -1307,7 +1355,19 @@ def read_aloud_doc(text: str) -> str:
           if (!s) { b.textContent = "No voice in this browser"; return; }
           if (s.speaking) { s.cancel(); b.textContent = "🔊 Read aloud"; return; }
           const u = new SpeechSynthesisUtterance(t);
-          u.lang = "en-US"; u.rate = 1.0;
+          // The most natural English voice this browser has: a neural/natural/enhanced male voice
+          // first (Edge "Andrew/Guy (Natural)", Chrome "Google UK English Male", Mac "Evan/Tom
+          // (Enhanced)", "Daniel", "Alex"), never a novelty voice; slightly quicker than default.
+          const vs = s.getVoices().filter(v => /^en[-_]/i.test(v.lang));
+          const novelty = /(albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|kathy|grandpa|rocko|eddy|reed|sandy|shelley)/i;
+          const male = /(andrew|brian|guy|christopher|eric|roger|steffan|davis|tony|jason|ryan|william|evan|tom|nathan|aaron|arthur|daniel|alex|oliver|thomas|google uk english male|\bmale\b)/i;
+          const natural = /(natural|neural|premium|enhanced|online)/i;
+          const ok = vs.filter(v => !novelty.test(v.name));
+          const pick = ok.find(v => natural.test(v.name) && male.test(v.name)) || ok.find(v => /google uk english male/i.test(v.name))
+                    || ok.find(v => male.test(v.name) && /en[-_]US/i.test(v.lang)) || ok.find(v => male.test(v.name))
+                    || ok.find(v => natural.test(v.name)) || ok.find(v => /en[-_]US/i.test(v.lang)) || null;
+          if (pick) { u.voice = pick; u.lang = pick.lang; } else { u.lang = "en-US"; }
+          u.rate = 1.1;
           u.onend = () => { b.textContent = "🔊 Read aloud"; };
           s.speak(u); b.textContent = "⏹ Stop";
         };
@@ -1346,7 +1406,8 @@ def item_details(plan: Plan, r, entry) -> None:
     if it.evidence:
         st.caption(f"Syllabus quote: “{md(it.evidence)}”")
     pts = f" · {it.points:g} pts" if it.points else ""
-    st.caption(f"{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(pts)} · {md(it.course_name)} · "
+    course = (getattr(plan, "labels", None) or {}).get(it.course_id) or it.course_name
+    st.caption(f"{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(pts)} · {md(course)} · "
                f"{item_link('open in Canvas', it.url) if live_links() else 'source: ' + md(it.source)}"
                + ("" if entry is None or entry.from_model else " · note written by code"))
 
@@ -1414,15 +1475,19 @@ def show_plan(plan: Plan) -> None:
             render_week(plan, week, details=True, key="prio")
     exports(plan, more)
 
-    if plan.flags or plan.warnings:
-        n = len(group_flags(plan.flags)) + len(plan.warnings)
+    # On the public app only code-made warnings are shown: the model's own "warnings" were often
+    # invented (e.g. "ignored AI-aimed text" where code found none); code reports injections and
+    # changed dates itself.
+    shown_warnings = [w for w in plan.warnings if not (PUBLIC_LEAN and w in (getattr(plan, "model_warnings", None) or []))]
+    if plan.flags or shown_warnings:
+        n = len(group_flags(plan.flags)) + len(shown_warnings)
         with st.expander(f"⚠️ Warnings ({n})"):
             for ref, fs in group_flags(plan.flags).items():
                 rules = ", ".join(sorted({str(f.get("rule", "")).replace("_", " ") for f in fs}))
                 hidden = " Part of it is hidden from human readers." if any(f.get("hidden") for f in fs) else ""
                 st.markdown(f"- {md(fs[0].get('course'))}: `{code(ref)}` contains text aimed at an AI ({md(rules)}).{hidden} **Ignored.**")
                 st.caption(f"“{md(str(fs[0].get('excerpt') or '')[:200])}”")
-            for w in plan.warnings:
+            for w in shown_warnings:
                 st.markdown(f"- {'🤖 ' if w in (getattr(plan, 'model_warnings', None) or []) else ''}{md(w)}")
 
     listed = {ln.item_id for ln in (week.urgent + week.important)} if week is not None else set()
@@ -1431,9 +1496,10 @@ def show_plan(plan: Plan) -> None:
         with st.expander(f"Everything else ({len(rest)})"):
             for r in rest:
                 tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
-                st.markdown(f"- {md(_due(r, plan.tzname))}: {md(r.item.course_name)}: {item_link(r.item.title, r.item.url)}"
+                course = (getattr(plan, "labels", None) or {}).get(r.item.course_id) or r.item.course_name
+                st.markdown(f"- {md(_due(r, plan.tzname))}: {md(course)}: {item_link(r.item.title, r.item.url)}"
                             f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
-    if plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
+    if not PUBLIC_LEAN and plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))
     if not (PUBLIC_LEAN and ss().source_mode != "demo"):    # the public app never emails real data
@@ -1578,6 +1644,7 @@ TAG_COLOR = {"deadline": "red", "deadline (syllabus)": "red", "exam": "violet", 
 def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
     """(local day, sort time, time label, tag, title, course) for the next AGENDA_DAYS days."""
     tz = ws.tzname
+    labels = ws.labels()
     today = local_day(ws.now, tz)
     last = today + timedelta(days=AGENDA_DAYS - 1)
     rows: list[tuple] = []
@@ -1594,7 +1661,7 @@ def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
         if today <= d <= last:
             tag = "deadline (syllabus)" if it.source == "syllabus" else "deadline"
             rows.append((d, it.due_utc, _clock(it.due_utc, tz) if it.time_known else "time TBC",
-                         tag, it.title, it.course_name))
+                         tag, it.title, labels.get(it.course_id) or it.course_name))
     for ev in ws.calendar:
         try:
             d = ev.all_day_date if (ev.all_day and ev.all_day_date) else local_day(ev.start_utc, tz)
@@ -1661,8 +1728,8 @@ def tab_calendar() -> None:
     # syllabus-only deadlines the AI found).
     week = getattr(plan, "week", None) if plan is not None else None
     if week is None:
-        week = summary.summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()},
-                                 calendar=ws.calendar, incomplete=ws.incomplete)
+        week = summary.summarize(ws.ranked, ws.now, ws.tzname, ws.labels(), calendar=ws.calendar,
+                                 incomplete=ws.incomplete, spoken_names=ws.spoken_names())
     if ws.incomplete:
         st.warning(summary.INCOMPLETE + " Press Refresh to try again.")
     with st.container(border=True):
@@ -1681,7 +1748,8 @@ def tab_calendar() -> None:
             continue
         shown.append(it)
         row = {"Due": fmt_local(it.due_utc, ws.tzname, it.time_known) if it.due_utc else "",
-               "Course": it.course_name, "Item": it.title, "Kind": it.kind, "Points": it.points,
+               "Course": ws.labels().get(it.course_id) or it.course_name, "Item": it.title, "Kind": it.kind,
+               "Points": it.points,
                "Status": it.status, "Source": it.source,
                "Flags": ", ".join(sorted({"check date (announcement)" if str(f).startswith(claims.FLAG)
                                           else "check date (other source)" if str(f).startswith(normalize.DATE_CONFLICT)
@@ -2185,23 +2253,63 @@ def how_it_works_text(text: str, connect: bool) -> str:
                   lambda m: m.group(2) if m.group(1) == keep else "", text, flags=re.S)
 
 
+def tab_checks() -> None:
+    """What the safeguards found in the data on screen, and what they did."""
+    from chief import checks
+    st.caption("What the safeguards found in the data on screen, and what they did about it. For each line, "
+               "ask: is this what I would have done?")
+    plan, ws = ss().get("plan"), ss().get("plan_ws")
+    if ws is None:
+        st.info("Make a plan first (Your week tab).")
+        return
+    hidden = getattr(ss().canvas, "hidden_courses", None) if ss().source_mode == "canvas" else None
+    for c in checks.report(ws, plan, hidden_courses=hidden):
+        st.markdown(f"**{md(c.name)}: {c.found}** · {md(c.did)}")
+        if c.examples:
+            st.caption("e.g. " + " · ".join(md(x) for x in c.examples))
+
+
+CODE_MAP = [("The loop", "chief/agent.py", "run_agent: call the model, run the tools it asks for, stop at submit_plan or a cap"),
+            ("The prompt", "chief/prompt.py", "one fixed system prompt"),
+            ("The tools", "chief/tools.py", "read-only Canvas tools, add_syllabus_deadline, rank_priorities, submit_plan"),
+            ("The ranking (code)", "chief/scorer.py", "dates, points and kind of work: same order every time"),
+            ("The safeguards (code)", "chief/guard.py", "untrusted text wrapped, scanned, hidden text found"),
+            ("The week (code)", "chief/summary.py", "the summary card and the read-aloud text"),
+            ("The page", "app.py", "this Streamlit app")]
+
+
+def code_map_md() -> str:
+    rows = ["| Part | File | What it does | Lines |", "|---|---|---|---|"]
+    for part, path, what in CODE_MAP:
+        try:
+            n = sum(1 for _ in open(ROOT / path, encoding="utf-8"))
+        except OSError:
+            n = 0
+        rows.append(f"| {part} | `{path}` | {what} | {n:,} |")
+    return "\n".join(rows)
+
+
 def tab_about() -> None:
     p = ROOT / "docs" / ("HOW_IT_WORKS.md" if PUBLIC_LEAN else "HOW_IT_WORKS_FULL.md")
-    st.markdown(how_it_works_text(p.read_text(), PUBLIC_CONNECT) if p.exists() else f"See {REPO_URL}")
+    text = how_it_works_text(p.read_text(), PUBLIC_CONNECT) if p.exists() else f"See {REPO_URL}"
+    st.markdown(text.replace("{{CODE_MAP}}", code_map_md()))
 
 
 def tab_hood() -> None:
-    subtabs = st.tabs([name for name, _ in HOOD_TABS])
-    for j, (sub, (_, body)) in enumerate(zip(subtabs, HOOD_TABS)):
+    hood = LEAN_HOOD_TABS if PUBLIC_LEAN else HOOD_TABS
+    subtabs = st.tabs([name for name, _ in hood])
+    for j, (sub, (_, body)) in enumerate(zip(subtabs, hood)):
         with sub:
             guarded(body, f"reset_demo_h{j}")
 
 
 # ---------------------------------------------------------------------------
 HOOD_TABS = [("Trace", tab_trace), ("Evals", tab_evals), ("Demo data", tab_demo), ("How it works", tab_about)]
+LEAN_HOOD_TABS = [("How it works", tab_about), ("Checks on your data", tab_checks), ("Evals", tab_evals),
+                  ("Trace", tab_trace), ("Demo data", tab_demo)]
 TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Make it automatic", tab_automatic),
         ("Under the hood", tab_hood)]
-LEAN_TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Under the hood", tab_hood)]
+LEAN_TABS = [("Your week", tab_priorities), ("Under the hood", tab_hood)]   # one tab for the week (Nov 29)
 
 
 def guarded(body, reset_key: str) -> None:

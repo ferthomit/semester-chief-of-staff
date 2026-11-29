@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
-from . import claims, guard, normalize, scorer
+from . import claims, guard, names, normalize, scorer
 from .dates import fmt_local, local_day, parse_date_in_text
 from .models import Announcement, CalendarEvent, Course, Item, Ranked
 from .sources.base import Source, SourceError, TokenRejected
@@ -49,6 +49,7 @@ class Workspace:
     now: datetime
     tzname: str
     ics_events: list[CalendarEvent] = field(default_factory=list)   # from the user's calendar link (optional)
+    short_names: dict[int, str] = field(default_factory=dict)        # the student's own course short names
     courses: dict[int, Course] = field(default_factory=dict)
     items: dict[str, Item] = field(default_factory=dict)
     fetched_courses: set[int] = field(default_factory=set)
@@ -70,6 +71,19 @@ class Workspace:
     assignments_total: dict[int, int] = field(default_factory=dict)  # per course, when capped
 
     # ---- helpers used by tools and by the scorer-only path -------------------
+
+    def labels(self) -> dict[int, str]:
+        """{course id: '15.456 Fin Eng'}: the number with a short name next to it."""
+        return {c.id: names.label(c.code, c.name, self.short_names.get(c.id)) for c in self.courses.values()}
+
+    def spoken_names(self) -> dict[int, tuple[str, str]]:
+        """{course id: (name to say, course title)}: 'Fin Eng', 'Financial Engineering'."""
+        out = {}
+        for c in self.courses.values():
+            title = names.course_title(c.code, c.name)
+            short = names.clean_short(self.short_names.get(c.id)) or names.short_name(c.code, c.name)
+            out[c.id] = (names.speakable(short, title), title, names.course_number(c.code, c.name))
+        return out
 
     def load_courses(self) -> dict[int, Course]:
         if not self.courses:
@@ -476,10 +490,15 @@ def t_rank_priorities(ws: Workspace) -> str:
     def row(r: Ranked) -> dict:
         it = r.item
         names[it.id] = {"course": it.course_name, "title": it.title}
-        return {"item_id": it.id, "course_id": it.course_id, "kind": it.kind,
-                "bucket": r.bucket, "score": r.score,
-                "due_local": fmt_local(it.due_utc, ws.tzname, it.time_known) if it.due_utc else None,
-                "reasons": r.reasons}
+        out = {"item_id": it.id, "course_id": it.course_id, "kind": it.kind,
+               "bucket": r.bucket, "score": r.score,
+               "due_local": fmt_local(it.due_utc, ws.tzname, it.time_known) if it.due_utc else None,
+               "reasons": r.reasons}
+        if r.bucket == "overdue":
+            out["caution"] = ("Past due and marked missing in Canvas: usually a data error (group work a teammate "
+                              "submitted, or a late submission Canvas did not record). Not a priority and not a "
+                              "risk: in its note, only suggest checking its status in Canvas.")
+        return out
 
     not_loaded = [c.id for c in ws.load_courses().values() if c.id not in ws.fetched_courses]
     out = {

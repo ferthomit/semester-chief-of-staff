@@ -131,8 +131,8 @@ def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
         monkeypatch.setenv(k, v)
     no_model(monkeypatch)
     at = new_app()
-    top = [lab for lab in tab_labels(at) if lab in ("Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Priorities", "Calendar", "Under the hood"]
+    top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
+    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
     labels = [str(t.label) for t in at.text_input] + [str(t.label) for t in at.sidebar.text_input]
     for hidden in ("API key", "Model", "Canvas URL", "Canvas access token", "Calendar link (optional .ics)",
                    "Owner passcode", "Check in", "What", "When should it email you?"):
@@ -221,13 +221,13 @@ def test_email_gate_only_fills_the_demo_outbox(monkeypatch):
     assert at.session_state["outbox"][0]["to"] == "jordan.lee@example.edu"
 
 
-def test_calendar_tab_has_deadlines_and_no_own_deadline_form(monkeypatch):
+def test_week_tab_has_the_day_by_day_view_and_no_own_deadline_form(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     assert any(str(b.label).startswith("📅") for b in at.get("download_button"))
     assert "Set your own deadline" not in texts(at)
     assert not has_button(at, "Add deadline")
-    assert "Next 14 days" in texts(at)
+    assert any(str(e.label).startswith("📅 Next 14 days, day by day") for e in at.expander)
 
 
 def test_demo_editor_caps(monkeypatch):
@@ -525,8 +525,8 @@ def test_the_owner_gets_nothing_else(monkeypatch):
         monkeypatch.setenv(k, v)
     no_model(monkeypatch)
     at = unlock(owner_app(monkeypatch))
-    top = [lab for lab in tab_labels(at) if lab in ("Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Priorities", "Calendar", "Under the hood"]
+    top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
+    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
     assert at.session_state["llm_mode"] == "shared"                    # the owner key is never used on the lean app
     pid = at.session_state["plan"].plan_id
     at.checkbox(key=f"confirm_{pid}_0").check().run()
@@ -599,6 +599,7 @@ def test_setup_prompt_never_asks_for_a_token_in_chat(monkeypatch):
 
 
 def test_how_it_works_page_follows_the_connector_switch():
+    # (the {{CODE_MAP}} table is filled in by the app: file sizes counted live)
     import app
     doc = (app.ROOT / "docs" / "HOW_IT_WORKS.md").read_text()
     on, off = app.how_it_works_text(doc, True), app.how_it_works_text(doc, False)
@@ -698,7 +699,7 @@ def test_your_data_choice_follows_every_click(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     radio = lambda: next(r for r in at.sidebar.radio if r.label == "Your data")   # noqa: E731
-    for choice, mode in [("My Canvas", "canvas"), ("Demo student (fictional)", "demo"), ("My Canvas", "canvas")]:
+    for choice, mode in [("My Canvas", "canvas"), ("Demo student", "demo"), ("My Canvas", "canvas")]:
         radio().set_value(choice).run()
         assert at.session_state["source_mode"] == mode, choice
 
@@ -842,4 +843,33 @@ def test_calendar_tab_says_when_a_course_did_not_load(monkeypatch):
     at = _to_my_canvas(new_app())
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
     button(at, "Connect").click().run()
-    assert "Press Refresh to try again." in texts(at)
+    assert "Some courses could not be loaded" in texts(at)
+
+
+def test_week_is_minimal_and_under_the_hood_opens_on_how_it_works(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    assert "The AI's overview" not in " ".join(str(e.label) for e in at.expander)
+    hood = [lab for lab in tab_labels(at) if lab in ("How it works", "Checks on your data", "Evals", "Trace", "Demo data")]
+    assert hood[:2] == ["How it works", "Checks on your data"]
+    t = texts(at)
+    assert "agent = loop + prompt + tools" in t and "chief/agent.py" in t          # the code map, live
+    assert "Past deadlines Canvas marks missing:" in t                             # checks on the demo data
+    assert "8 places" not in t                                                     # general wording
+
+
+def test_short_names_can_be_changed_without_a_new_run(monkeypatch):
+    no_model(monkeypatch)
+    at = _connect(monkeypatch)
+    first = at.session_state["plan"]
+    rows = at.session_state["canvas_course_rows"]
+    cid = rows[0]["id"]
+    at.text_input(key=f"short_{cid}").set_value("Mine").run()
+    plan = at.session_state["plan"]
+    assert plan.labels[cid].endswith(" Mine") and plan.mode == first.mode
+
+
+def test_read_aloud_picks_a_natural_voice_a_bit_faster():
+    import app
+    doc = app.read_aloud_doc("hello")
+    assert "u.rate = 1.1" in doc and "natural|neural|premium|enhanced" in doc and "novelty" in doc

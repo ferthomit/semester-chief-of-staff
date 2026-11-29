@@ -157,7 +157,7 @@ def test_a_graded_final_with_no_canvas_date_stays_in_important():
 def test_big_work_says_when_to_start():
     w = week([it("c:p", "Team project: final report", 12, kind="project", points=160.0)])
     line = (w.important + w.urgent)[0]
-    assert ", start by " in line.text and ", start by " in line.spoken
+    assert ", start by " in line.text and "start by" in line.spoken
 
 
 @pytest.mark.parametrize("title,is_exam", [("Final Class", False), ("Lecture 22: Midterm debrief", False),

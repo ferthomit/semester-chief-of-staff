@@ -533,9 +533,23 @@ def test_export_round_trip_basic_fields():
     desc = str(ev["DESCRIPTION"])
     assert "Kind: assignment" in desc and "Points: 10" in desc and "Status: open" in desc
     assert "https://canvas.example.edu/courses/201/assignments/5001" in desc
-    (alarm,) = list(ev.walk("VALARM"))
-    assert str(alarm["ACTION"]) == "DISPLAY"
-    assert alarm["TRIGGER"].dt == timedelta(days=-1)
+    assert not list(ev.walk("VALARM"))                     # a 10-point problem set: no reminder noise
+
+
+def test_high_stakes_items_get_a_reminder_and_notes_travel_with_the_date():
+    from chief.claims import NOTE
+    items = [make_item(id="canvas:201:9", title="Team project", kind="project", points=150.0),
+             make_item(id="syllabus:201:x", title="Midterm exam", kind="exam", points=None, source="syllabus",
+                       evidence="Wednesday, December 9: Midterm exam in class."),
+             make_item(id="canvas:201:8", title="Problem Set 6", flags=["change_claim:announcement:1"])]
+    _, evs = vevents(export_ics(items, now_utc=NOW))
+    by_uid = {str(e["UID"]).split("@")[0]: e for e in evs}
+    for uid in ("canvas:201:9", "syllabus:201:x", "canvas:201:8"):          # project, exam, disputed date
+        (alarm,) = list(by_uid[uid].walk("VALARM"))
+        assert str(alarm["ACTION"]) == "DISPLAY" and alarm["TRIGGER"].dt == timedelta(days=-1)
+    assert "From the syllabus (date read by code): Wednesday, December 9: Midterm exam in class." in str(
+        by_uid["syllabus:201:x"]["DESCRIPTION"])
+    assert str(by_uid["canvas:201:8"]["DESCRIPTION"]).startswith(f"Check this date: {NOTE}.")
 
 
 def test_export_skips_done_and_undated_items():

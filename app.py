@@ -351,11 +351,24 @@ def ics_events(src, now: datetime, tzname: str):
     return [], None
 
 
+def tz_warning(src, tzname: str) -> str | None:
+    """The data names a time zone we cannot use: say which one is shown instead (never silent)."""
+    raw = str(safe_profile(src).get("time_zone") or "").strip()
+    if raw and raw != tzname:
+        from chief import guard
+        return f"Unknown time zone '{guard.plain(raw, 40)}' in the data: dates are shown in {tzname}."
+    return None
+
+
 def workspace_for(src) -> Workspace:
     tzname = current_tz(src)
     now = current_now(tzname)
     if ss().source_mode == "demo":
-        return replay.demo_workspace(src, now, tzname)   # same build as the recorded run
+        ws = replay.demo_workspace(src, now, tzname)     # same build as the recorded run
+        w = tz_warning(src, tzname)
+        if w:
+            ws.warnings.append(w)
+        return ws
     evs, err = ics_events(src, now, tzname)
     ws = Workspace(source=src, now=now, tzname=tzname, ics_events=evs)
     if err:

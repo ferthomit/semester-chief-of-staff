@@ -1041,7 +1041,8 @@ def read_aloud_doc(text: str) -> str:
     payload = (json.dumps(str(text)[:4000], ensure_ascii=True)
                .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
     return (
-        """<button id="b" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
+        """<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
+        <button id="b" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
         border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer">🔊 Read aloud</button>
         <script>
         const t = """ + payload + """;
@@ -1063,10 +1064,10 @@ def read_aloud(text: str, key: str) -> None:
     cost, nothing sent to any server."""
     doc = read_aloud_doc(text)
     if hasattr(st, "iframe"):                 # st.components.v1.html is deprecated in newer Streamlit
-        st.iframe(doc, height=42)
+        st.iframe(doc, height=46)
     else:
         import streamlit.components.v1 as components
-        components.html(doc, height=42)
+        components.html(doc, height=46)
 
 
 def _ranked_index(plan: Plan) -> dict:

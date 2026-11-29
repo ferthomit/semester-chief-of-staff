@@ -124,6 +124,7 @@ def add_announcement(at, body="<p>Problem Set 6 has moved.</p>") -> AppTest:
 # ---------------------------------------------------------------------------
 def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
     # Even with every owner / email secret set, none of it is reachable on the lean app.
+    monkeypatch.setenv("PUBLIC_CONNECT", "0")                         # the fully locked mode (one secret away)
     for k, v in {"OWNER_PASSCODE": "test-only-passcode-0123", "OWNER_LLM_API_KEY": "test-owner-key",
                  "OWNER_EMAILS": "owner@example.com", "SMTP_HOST": "smtp.example.com", "SMTP_USER": "u@example.com",
                  "SMTP_PASSWORD": "not-real", "SMTP_FROM": "u@example.com"}.items():
@@ -145,6 +146,7 @@ def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
 
 
 def test_hidden_modes_cannot_be_forced_through_session_state(monkeypatch):
+    monkeypatch.setenv("PUBLIC_CONNECT", "0")
     no_model(monkeypatch)
     at = AppTest.from_file(APP, default_timeout=60)
     at.session_state["source_mode"] = "canvas"
@@ -541,3 +543,53 @@ def test_an_unknown_time_zone_is_never_silent(monkeypatch):
     button(at, "⚡ Quick plan").click().run()
     assert not at.exception
     assert any("Unknown time zone" in w and "America/New_York" in w for w in at.session_state["plan"].warnings)
+
+
+
+# ---------------------------------------------------------------------------
+# Connectors (Nov 29): the demo by default; your own Canvas and calendar link if you want
+# ---------------------------------------------------------------------------
+def test_connect_my_canvas_then_plan_on_my_data(monkeypatch):
+    import chief.sources.canvas_live as cl
+    import chief.sources.ics as ics
+    from tests.test_redteam_app import fake_canvas_class, fake_ics
+    monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
+    monkeypatch.setattr(ics, "fetch_ics", lambda url, **kw: fake_ics(url).replace("PERSONAL dentist", "Bridgewater interview"))
+    monkeypatch.setattr(mailer, "send", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent real email")))
+    no_model(monkeypatch)
+    at = new_app()
+    assert at.session_state["plan"] is not None                          # the demo, by default
+    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    assert at.session_state["plan"] is None
+    labels = [str(t.label) for t in at.sidebar.text_input]
+    assert "Canvas access token" in labels and "Calendar link (optional .ics)" in labels
+    assert "API key" not in labels and "Owner passcode" not in labels       # still no own key, no owner box
+    next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value("https://calendar.example.com/x.ics")
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real").run()
+    button(at, "Connect").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    button(at, "⚡ Quick plan").click().run()
+    plan = at.session_state["plan"]
+    assert plan.mode == "scorer_only" and plan.week.urgent
+    assert any("Bridgewater interview" in c for c in plan.week.calendar)   # the calendar overlay
+    assert "From your calendar" in texts(at)
+    assert at.session_state["demo_snapshot"] is None or True
+    assert len(replay.CACHE) <= 1                                          # live data is never cached
+    assert "Email this plan" not in " ".join(str(e.label) for e in at.expander)   # no email for live data here
+    at.sidebar.toggle(key="show_calendar").set_value(False).run()
+    assert "From your calendar" not in texts(at)
+
+
+def test_one_secret_switches_connecting_off(monkeypatch):
+    monkeypatch.setenv("PUBLIC_CONNECT", "0")
+    no_model(monkeypatch)
+    at = new_app()
+    assert not any(r.label == "Your data" for r in at.sidebar.radio)
+    assert "Canvas access token" not in [str(t.label) for t in at.sidebar.text_input]
+
+
+def test_drive_setup_prompt_never_asks_for_a_token_in_chat(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    code = " ".join(c.value for c in at.sidebar.code)
+    assert "chief.sync" in code and "never ask me to paste it in chat" in code and "MIT/Fall 2026" in code

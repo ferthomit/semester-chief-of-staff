@@ -148,7 +148,7 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         model_warnings=[w for w in ws.model_warnings if w in warnings],
         summary_from_model=bool(ws.summary),
         week=summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()},
-                       incomplete=ws.incomplete),
+                       incomplete=ws.incomplete, calendar=ws.calendar),
     )
 
 

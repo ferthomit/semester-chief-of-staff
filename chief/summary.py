@@ -59,6 +59,7 @@ class Week:
     more_important: int = 0      # big work further out, beyond the top 5
     exams_spoken: list[str] = field(default_factory=list)
     horizon: list[Line] = field(default_factory=list)       # the rest of the next 3 weeks, by date
+    calendar: list[str] = field(default_factory=list)       # "Mon 11/30, 10:30am · Bridgewater interview" (own calendar)
     past: list[Line] = field(default_factory=list)          # past deadlines Canvas marks missing: probably a data error
 
     @property
@@ -142,10 +143,28 @@ def _line(r: Ranked, tz: str, labels: dict[int, str]) -> Line:
 
 
 INCOMPLETE = "Some courses could not be loaded, so this list may be incomplete."
+_CAL_IMPORTANT = re.compile(r"\b(interviews?|deadlines?|due|exams?|midterms?|finals?|presentations?|pitch|recruiting|"
+                            r"career fair|coffee chat|superday|defen[cs]e|offer)\b", re.I)
+
+
+def calendar_notes(events, now: datetime, tz: str, end_day) -> list[str]:
+    """Important events from the student's own calendar (Outlook/Google link) in the coming week."""
+    out = []
+    for ev in sorted(events or [], key=lambda e: e.start_utc):
+        if getattr(ev, "source", "") != "ics" or not _CAL_IMPORTANT.search(ev.title or ""):
+            continue
+        if ev.start_utc < now - timedelta(hours=1) or to_local(ev.start_utc, tz).date() > end_day:
+            continue
+        when = (f"{to_local(ev.start_utc, tz).strftime('%a')} {to_local(ev.start_utc, tz).month}/{to_local(ev.start_utc, tz).day}"
+                if ev.all_day else short_when(ev.start_utc, tz))
+        out.append(f"{when} · {_title(ev.title, 60)}")
+        if len(out) >= 5:
+            break
+    return out
 
 
 def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dict[int, str]] = None,
-              incomplete: bool = False) -> Week:
+              incomplete: bool = False, calendar=None) -> Week:
     labels = labels or {}
     ranked = [r for r in ranked if not r.item.done]          # a check-in after ranking: out
     end = to_local(now + timedelta(days=7), tz)
@@ -193,6 +212,7 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                 more_important=max(0, len(important_all) - MAX_LINES),
                 exams_spoken=exams_spoken,
                 horizon=[_line(r, tz, labels) for r in horizon_r],
+                calendar=calendar_notes(calendar, now, tz, end.date()),
                 past=[_line(r, tz, labels) for r in past_r])
 
 
@@ -232,6 +252,8 @@ def text(w: Week) -> str:
     if w.more_urgent:
         out.append(more_line(w))
     out += ["", "Important, not urgent"] + (_numbered(w.important) or ["Nothing big further out."])
+    if w.calendar:
+        out += ["", "From your calendar"] + [f"- {c}" for c in w.calendar]
     if w.horizon:
         out += ["", "On the horizon"] + [f"- {horizon_text(ln)}" for ln in w.horizon]
     if w.exams:

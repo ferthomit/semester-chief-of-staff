@@ -92,6 +92,10 @@ input:focus-visible, textarea:focus-visible {outline: 3px solid #A31F34 !importa
 # student, both plans, the .ics download, the email gate (to a demo outbox), the trace, the
 # evals and the demo-data editor stay. Set PUBLIC_LEAN=0 to see everything (tag full-version).
 PUBLIC_LEAN = os.environ.get("PUBLIC_LEAN", "1").strip().lower() not in {"0", "false", "no", "off"}
+# Connectors on the lean app (Nov 29): your own Canvas (a short-lived token, kept in this session's
+# memory only, read-only calls, canvas.mit.edu only) and your calendar link (Outlook/Google ICS).
+# One secret switches them off again: PUBLIC_CONNECT = "0".
+PUBLIC_CONNECT = os.environ.get("PUBLIC_CONNECT", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 LEDGER = Ledger()
 DEFAULT_MODELS = {"parley": "gpt-5.4-mini", "anthropic": "claude-opus-5-5", "openai": "gpt-5.4-mini"}
@@ -242,7 +246,9 @@ def init_state() -> None:
     s.setdefault("own_deadlines", [])         # deadlines the student set: [{"id","title","due_utc","time_known"}]
     s.setdefault("replay_failed", set())      # cache keys whose recorded run did not replay here
     if PUBLIC_LEAN:  # whatever the session holds, the lean app is the demo student on the shared key
-        s.source_mode, s.llm_mode, s.canvas = "demo", "shared", None   # (owner: see owner_panel_lean)
+        s.llm_mode = "shared"                                          # (owner: see owner_panel_lean)
+        if not PUBLIC_CONNECT:
+            s.source_mode, s.canvas = "demo", None
         s.done_ids, s.checkin_choices, s.own_deadlines = {}, [], []
 
 
@@ -648,8 +654,22 @@ def demo_controls() -> None:
 def sidebar_lean() -> None:
     st.caption("Every deadline across your courses, even the ones only in a syllabus, ranked for this week. "
                "The model reads the messy text; code owns dates, order and links.")
-    st.markdown("**Demo student (fictional)**")
-    demo_controls()
+    if PUBLIC_CONNECT:
+        mode = st.radio("Your data", ["Demo student (fictional)", "My Canvas"],
+                        index=0 if ss().source_mode == "demo" else 1, horizontal=True)
+        new_mode = "demo" if mode.startswith("Demo") else "canvas"
+        if new_mode != ss().source_mode:
+            ss().source_mode = new_mode
+            reset_student_state(own_too=True)
+    else:
+        st.markdown("**Demo student (fictional)**")
+    if ss().source_mode == "demo":
+        demo_controls()
+    else:
+        canvas_panel()
+    st.toggle("Show my calendar events", key="show_calendar", value=True,
+              help="Your own calendar (the demo student's, or your Outlook / Google link): interviews and "
+                   "other events in the summary and on the Calendar tab.")
     st.divider()
     st.markdown("**AI plan**")
     if SHARED_KEY and is_owner():
@@ -665,7 +685,26 @@ def sidebar_lean() -> None:
     if owner_link() or is_owner():
         owner_panel_lean()
     st.divider()
-    st.caption(f"Open source · [code and docs]({REPO_URL}) · fictional data only · nothing is stored")
+    with st.expander("📁 Your Canvas files in Google Drive, kept up to date"):
+        st.caption("Done by your own Claude on your own computer, not by this site (it never holds your Google "
+                   "or Canvas access). Paste this into Claude Code:")
+        st.code(DRIVE_PROMPT, language="text")
+    st.caption(f"Open source · [code and docs]({REPO_URL}) · tokens stay in your session · nothing is stored")
+
+
+DRIVE_PROMPT = """Set up a daily copy of my Canvas course files into Google Drive, on this computer.
+1. Find my Google Drive for desktop folder (ask me if you can't). Create MIT/Fall 2026 inside it
+   unless I name another folder.
+2. Clone https://github.com/ferthomit/semester-chief-of-staff, make a Python venv, install
+   requirements.txt.
+3. Ask me to create a Canvas token (canvas.mit.edu > Account > Settings > New access token,
+   short expiry) and store it in this computer's credential store (macOS Keychain or Windows
+   Credential Manager). I type it in the terminal myself; never ask me to paste it in chat.
+4. Run: python -m chief.sync --out "<Drive>/MIT/Fall 2026" with CANVAS_URL=https://canvas.mit.edu
+   and CANVAS_TOKEN read from the credential store. It makes one folder per course, the files
+   filed as in Canvas, and DEADLINES.md. It only adds files; it never deletes.
+5. Schedule it once a day (launchd on macOS, Task Scheduler on Windows) and show me how to stop it.
+6. Tell me the token's expiry date and remind me to renew it."""
 
 
 def owner_panel_lean() -> None:
@@ -1157,6 +1196,9 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
         if n == 0 and getattr(week, "more_urgent", None):
             k = len(week.more_urgent)
             st.caption(f"+{k} more due by then" + (" (under Everything else)" if details else " (in the agenda below)"))
+    if getattr(week, "calendar", None) and ss().get("show_calendar", True):
+        st.markdown("**From your calendar**")
+        st.markdown("\n".join(f"- {md(c)}" for c in week.calendar))
     if getattr(week, "horizon", None):
         st.markdown("**On the horizon**")
         st.markdown("\n".join(f"- {md(summary.horizon_text(ln))}" for ln in week.horizon))
@@ -1209,8 +1251,9 @@ def show_plan(plan: Plan) -> None:
     if plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))
-    with st.expander("📧 Email this plan (approval gate)"):
-        email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
+    if not (PUBLIC_LEAN and ss().source_mode != "demo"):    # the public app never emails real data
+        with st.expander("📧 Email this plan (approval gate)"):
+            email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
 
 
 def exports(plan: Plan, more: list) -> None:
@@ -1371,6 +1414,8 @@ def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
             d = ev.all_day_date if (ev.all_day and ev.all_day_date) else local_day(ev.start_utc, tz)
         except (OverflowError, ValueError):
             continue
+        if ev.source == "ics" and not ss().get("show_calendar", True):
+            continue                       # the student switched their own calendar off
         if today <= d <= last:
             tag = ("exam" if ev.id in ws.items else "personal" if ev.source == "ics"
                    else "class" if ev.course_id is not None else "event")
@@ -1426,7 +1471,8 @@ def tab_calendar() -> None:
     # syllabus-only deadlines the AI found).
     week = getattr(plan, "week", None) if plan is not None else None
     if week is None:
-        week = summary.summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()})
+        week = summary.summarize(ws.ranked, ws.now, ws.tzname, {c.id: (c.code or c.name) for c in ws.courses.values()},
+                                 calendar=ws.calendar)
     with st.container(border=True):
         render_week(None, week, details=False, key="cal")
     own = own_items()

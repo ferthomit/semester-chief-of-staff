@@ -1,11 +1,14 @@
 """Remember a student's Canvas connection on their own browser, so they paste the token once.
 
-The browser keeps one cookie holding the connection (Canvas host, token, calendar link, short
-names) encrypted and signed with a key only the server has (Fernet: AES + HMAC). The server
-stores nothing: on the next visit the browser sends the cookie, the server decrypts it in memory
-and connects. Someone who copies the cookie gets no token, only what this read-only app shows.
-It ends when the token expires (Canvas rejects it: the cookie is deleted), after COOKIE_DAYS,
-on Disconnect, or when the server key changes.
+The browser keeps the connection (Canvas host, token, calendar link, short names) in its local
+storage, encrypted and signed with a key only the server has (Fernet: AES + HMAC). The server
+stores nothing: on each visit a tiny component (`mount`) hands the sealed value to the server,
+which decrypts it in memory and connects. Someone who copies the value gets no token, only what
+this read-only app shows. It ends when the token expires (Canvas rejects it: the value is
+deleted), after MAX_DAYS, on Disconnect, or when the server key changes.
+
+Local storage, not a cookie: Streamlit Community Cloud does not pass the browser's cookies to
+the app (tested Nov 29), and a cookie would travel with every request.
 """
 from __future__ import annotations
 
@@ -14,15 +17,37 @@ import hashlib
 import hmac
 import json
 import os
+import sys
+import types
 from typing import Optional
 
-# "__Host-": the browser refuses this cookie from any other site, sibling *.streamlit.app apps included
-# (it must be Secure, Path=/ and have no Domain).
-COOKIE = "__Host-cos_canvas"
-COOKIE_DAYS = 90                 # MIT Canvas tokens last at most 90 days
-MAX_COOKIE = 3500                # browsers drop cookies over ~4 KB
+MAX_DAYS = 90                    # MIT Canvas tokens last at most 90 days
+MAX_VALUE = 3500
+STORAGE_KEY = "semester-chief-of-staff/canvas"
 _SECRETS = ("COOKIE_SECRET", "CLIENT_HASH_SALT", "SHARED_LLM_API_KEY", "OWNER_PASSCODE")
 _LABEL = b"semester-chief-of-staff/remember-canvas/v1"
+
+# Runs in the student's browser on every page run. `want`: a sealed value to store, "" to
+# delete, null to leave as is. Reports what is stored only when the server's copy (`known`)
+# differs, so it never loops; storage that is blocked (private windows) reports "".
+_JS = """
+export default function(component) {
+  const { data, setStateValue } = component;
+  const KEY = %s;
+  let saved = "";
+  try {
+    const want = data ? data.want : null;
+    if (typeof want === "string") {
+      if (want) window.localStorage.setItem(KEY, want); else window.localStorage.removeItem(KEY);
+    }
+    saved = window.localStorage.getItem(KEY) || "";
+  } catch (e) {
+    saved = "";
+  }
+  const known = data ? data.known : null;
+  if (known !== saved) setStateValue("saved", saved);
+}
+""" % json.dumps(STORAGE_KEY)
 
 
 def _fernet():
@@ -47,17 +72,17 @@ def seal(data: dict) -> Optional[str]:
     if f is None:
         return None
     value = f.encrypt(json.dumps(data, separators=(",", ":")).encode("utf-8")).decode("ascii")
-    return value if len(value) <= MAX_COOKIE else None
+    return value if len(value) <= MAX_VALUE else None
 
 
 def unseal(value: object) -> Optional[dict]:
-    """The connection, or None (missing, tampered with, older than COOKIE_DAYS, other key)."""
+    """The connection, or None (missing, tampered with, older than MAX_DAYS, other key)."""
     f = _fernet()
-    if f is None or not isinstance(value, str) or not value or len(value) > MAX_COOKIE:
+    if f is None or not isinstance(value, str) or not value or len(value) > MAX_VALUE:
         return None
     try:
         from cryptography.fernet import InvalidToken
-        data = json.loads(f.decrypt(value.encode("ascii"), ttl=COOKIE_DAYS * 86400))
+        data = json.loads(f.decrypt(value.encode("ascii"), ttl=MAX_DAYS * 86400))
     except (InvalidToken, ValueError, UnicodeError):
         return None
     if not isinstance(data, dict) or not isinstance(data.get("u"), str) or not isinstance(data.get("t"), str):
@@ -65,20 +90,36 @@ def unseal(value: object) -> Optional[dict]:
     return data
 
 
-def request_cookie(name: str = COOKIE) -> Optional[str]:
-    """The cookie the browser sent when this page opened (Streamlit reads it once per session)."""
+def _component():
+    """Registered once per server process (app.py runs again on every click)."""
+    state = sys.modules.setdefault("_semester_chief_state", types.ModuleType("_semester_chief_state"))
+    name = "browser_memory_" + hashlib.sha256(_JS.encode()).hexdigest()[:8]
+    comp = getattr(state, name, None)
+    if comp is None:
+        import streamlit as st
+        comp = st.components.v2.component(name, js=_JS)
+        setattr(state, name, comp)
+    return comp
+
+
+KEY = "browser_memory"
+
+
+def read() -> Optional[str]:
+    """What this browser last reported it stores ("" = nothing), or None before its first
+    answer of the visit (and with no browser at all). Readable before `mount` in a run."""
     try:
         import streamlit as st
-        value = st.context.cookies.get(name)
+        state = st.session_state.get(KEY)
+        value = state.get("saved") if hasattr(state, "get") else None
     except Exception:
         return None
-    return value if isinstance(value, str) else None
+    return value if isinstance(value, str) and len(value) <= MAX_VALUE else None
 
 
-def cookie_script(value: Optional[str]) -> str:
-    """JavaScript that stores (value) or deletes (None) the cookie on this browser. The value is
-    Fernet output (URL-safe base64), so it cannot break out of the string."""
-    if value is not None and not all(c.isalnum() or c in "-_=" for c in value):
-        value = None
-    body = (f"{COOKIE}={value}; Max-Age={COOKIE_DAYS * 86400}" if value else f"{COOKIE}=; Max-Age=0")
-    return f"<script>document.cookie = {json.dumps(body + '; Path=/; Secure; SameSite=Strict')};</script>"
+def mount(want: Optional[str], known: Optional[str]) -> None:
+    """Draw the component (once per run): store `want` in the browser if it is a string."""
+    try:
+        _component()(key=KEY, data={"want": want, "known": known}, on_saved_change=lambda: None)
+    except Exception:
+        pass

@@ -253,55 +253,73 @@ def ss():
     return st.session_state
 
 
+def browser_memory() -> None:
+    """Start of every run: what this browser remembers (chief.remember). On its first answer of
+    a visit, a remembered connection opens My Canvas instead of the demo."""
+    if not PUBLIC_CONNECT:
+        return
+    saved = remember.read()
+    if saved is None:                      # no answer yet: ask now, not after the whole page
+        if not getattr(_RUN, "memory_mounted", False):
+            remember.mount(None, None)
+            _RUN.memory_mounted = True
+        return
+    if saved == ss().get("memory_seen"):   # nothing new from the browser
+        return
+    first = ss().get("memory_seen") is None
+    ss().memory_seen = ss().memory_known = saved
+    if not first or not saved:
+        return
+    if remember.unseal(saved) is None:     # too old, or another server key: delete it
+        forget_saved()
+    elif ss().canvas is None and ss().source_mode == "demo":
+        ss().source_mode = "canvas"
+        ss()["data_choice" if PUBLIC_LEAN else "data_choice_full"] = "My Canvas"   # drawn after this
+        reset_student_state(own_too=True)
+
+
+def browser_memory_sync() -> None:
+    """End of every run: store or delete what this run decided (Connect, Disconnect, a token
+    Canvas rejected), so it reaches the browser even if the student leaves right away."""
+    if PUBLIC_CONNECT and not getattr(_RUN, "memory_mounted", False):
+        remember.mount(ss().get("memory_want"), ss().get("memory_known"))
+        _RUN.memory_mounted = True
+
+
 def saved_connection() -> dict | None:
-    """The Canvas connection this browser remembers (chief.remember), or None. An unreadable one
-    (too old, another server key) is deleted from the browser."""
+    """The Canvas connection this browser remembers, or None."""
     if not PUBLIC_CONNECT or ss().get("saved_forgotten"):
         return None
-    raw = remember.request_cookie()
-    if not raw:
-        return None
-    data = remember.unseal(raw)
-    if data is None:
+    data = remember.unseal(ss().get("memory_known"))
+    if data is None and ss().get("memory_known"):
         forget_saved()
     return data
 
 
 def forget_saved() -> None:
-    """Delete the remembered connection from this browser; the browser keeps sending the old
-    cookie until the page reloads, so this session ignores it from now on."""
+    """Delete the remembered connection from this browser."""
     ss().saved_forgotten = True
-    ss().cookie_value = None
-    ss().cookie_op = "clear"
+    ss().memory_want, ss().memory_known = "", ""
 
 
 def remember_connection(data: dict) -> None:
     value = remember.seal(data)
-    if value:
-        ss().cookie_value, ss().cookie_op = value, "set"
+    if value:            # stored by the component on this run; `known` too, so it does not report back
+        ss().memory_want, ss().memory_known = value, value
 
 
 def update_saved(**changes) -> None:
     """A calendar link or short names changed after Connect: keep them with the connection."""
-    data = remember.unseal(ss().get("cookie_value"))
+    data = remember.unseal(ss().get("memory_known"))
     if data is not None:
         data.update(changes)
         remember_connection(data)
 
 
-def cookie_writer() -> None:
-    """Store or delete the remembered connection on this browser (drawn on every run, idempotent)."""
-    op = ss().get("cookie_op")
-    if op == "set" and ss().get("cookie_value"):
-        st.html(remember.cookie_script(ss().cookie_value), unsafe_allow_javascript=True)
-    elif op == "clear":
-        st.html(remember.cookie_script(None), unsafe_allow_javascript=True)
-
-
 def init_state() -> None:
     s = ss()
     s.setdefault("sid", pysecrets.token_hex(8))
-    s.setdefault("source_mode", "canvas" if _open_on_canvas() or saved_connection() else "demo")
+    s.setdefault("source_mode", "canvas" if _open_on_canvas() else "demo")
     s.setdefault("demo_anchor", DEFAULT_ANCHOR)   # fixed pretend day (the recorded AI run is for it)
     s.setdefault("demo_now_override", None)   # set when an eval case is loaded
     s.setdefault("demo_seed", DEFAULT_SEED)
@@ -1098,7 +1116,7 @@ def canvas_panel() -> None:
         first = (str(prof.get("name") or "").split() or ["you"])[0]
         names_ = list(ss().get("canvas_courses") or [])
         st.caption(f"✅ Connected as **{md(first)}** · {len(names_)} courses"
-                   + (" · remembered on this browser" if ss().get("cookie_value") else ""))
+                   + (" · remembered on this browser" if ss().get("memory_known") else ""))
         if not names_:
             st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
         short_names_editor()
@@ -2454,8 +2472,10 @@ def run_auto_ai(slot) -> None:
 
 def main() -> None:
     _RUN.auto_slot = None
+    _RUN.memory_mounted = False
     st.markdown(_CSS, unsafe_allow_html=True)
     init_state()
+    browser_memory()
     try:
         sidebar()
     except Exception as e:  # a broken snapshot must not take the whole page down
@@ -2465,7 +2485,7 @@ def main() -> None:
     for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
         with tab:
             guarded(body, f"reset_demo_{i}")
-    cookie_writer()        # in the main page: a collapsed sidebar (phones) draws nothing, scripts included
+    browser_memory_sync()
     slot, _RUN.auto_slot = getattr(_RUN, "auto_slot", None), None
     if slot is not None:
         run_auto_ai(slot)

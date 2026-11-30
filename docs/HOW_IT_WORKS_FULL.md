@@ -27,7 +27,7 @@ The model chooses which tools to call and writes the explanations. It never sets
 
 ### Safety rules built in
 
-- **GET-only Canvas calls.** A Canvas token carries your full permissions, so give it a short expiry and delete it after; it stays in this session's memory (never stored on the server, never logged); your browser keeps it in one encrypted cookie so you paste it once, until it expires or you Disconnect. Check-ins and your own deadlines also live only in your session.
+- **GET-only Canvas calls.** A Canvas token carries your full permissions, so give it a short expiry and delete it after; it stays in this session's memory (never stored on the server, never logged); your browser keeps it, encrypted, so you paste it once, until it expires or you Disconnect. Check-ins and your own deadlines also live only in your session.
 - **Untrusted text** (announcements, descriptions, syllabi) is wrapped and scanned, including text hidden from human readers. Flagging is best effort; the guarantee is structural: order, dates, links, done-state and the recipient come from code.
 - **Email** is never typed in: this site sends real email only to the addresses on its owner's allow-list, after you read the exact preview and press Send. Everyone else downloads the plan, or sets up the automatic email in their own copy. Without the owner passcode, the demo only fills an outbox.
 - **Caps** per run (model calls, tool calls, dollars, seconds), per session and per day, so no input and no visitor can run up the bill.

@@ -36,7 +36,7 @@ def test_the_cookie_holds_no_readable_token_and_only_this_server_can_open_it(mon
 
 def test_the_cookie_expires_with_the_longest_token_mit_allows(monkeypatch):
     value = remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN})
-    later = time.time() + remember.COOKIE_DAYS * 86400 + 60
+    later = time.time() + remember.MAX_DAYS * 86400 + 60
     monkeypatch.setattr(time, "time", lambda: later)
     assert remember.unseal(value) is None
 
@@ -46,12 +46,10 @@ def test_no_server_secret_means_nothing_is_remembered(monkeypatch):
     assert not remember.available() and remember.seal({"u": "x", "t": TOKEN}) is None
 
 
-def test_the_cookie_script_cannot_be_broken_out_of():
-    js = remember.cookie_script('abc"</script><script>alert(1)')
-    assert "alert" not in js and "Max-Age=0" in js               # anything odd: delete, never inject
-    ok = remember.cookie_script("gAAAA-_=")
-    assert "cos_canvas=gAAAA-_=" in ok and "Secure" in ok and "SameSite=Strict" in ok
-    assert js.count("<script>") == 1 and ok.count("<script>") == 1
+def test_the_browser_side_never_loops_and_survives_blocked_storage():
+    js = remember._JS
+    assert "if (known !== saved) setStateValue" in js           # reports only what the server lacks
+    assert "catch (e)" in js and "localStorage" in js and "cookie" not in js
 
 
 # --- the app --------------------------------------------------------------------------------
@@ -61,8 +59,24 @@ def _canvas(monkeypatch, cls=None):
     no_model(monkeypatch)
 
 
+class FakeBrowser:
+    """The student's browser storage, as chief.remember.mount sees it."""
+    def __init__(self, value=""):
+        self.value = value
+
+    def read(self):
+        return self.value
+
+    def mount(self, want, known):
+        if isinstance(want, str):
+            self.value = want
+
+
 def _browser_sends(monkeypatch, value):
-    monkeypatch.setattr(remember, "request_cookie", lambda name=remember.COOKIE: value)
+    browser = FakeBrowser(value)
+    monkeypatch.setattr(remember, "read", browser.read)
+    monkeypatch.setattr(remember, "mount", browser.mount)
+    return browser
 
 
 def _token_field(at):
@@ -80,16 +94,17 @@ def test_enter_in_the_token_field_connects(monkeypatch):
 
 def test_connect_remembers_the_connection_on_this_browser(monkeypatch):
     _canvas(monkeypatch)
+    browser = _browser_sends(monkeypatch, "")                   # a first visit: nothing stored
     at = new_app()
+    assert at.session_state["source_mode"] == "demo"
     next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
     _token_field(at).set_value(TOKEN)
     next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value("https://cal.example.com/x.ics")
     button(at, "Connect").click().run()
     assert not at.exception, [e.value for e in at.exception]
-    assert at.session_state["cookie_op"] == "set"
-    saved = remember.unseal(at.session_state["cookie_value"])
+    saved = remember.unseal(browser.value)
     assert saved["t"] == TOKEN and saved["c"] == "https://cal.example.com/x.ics"
-    assert TOKEN not in at.session_state["cookie_value"]
+    assert TOKEN not in browser.value                           # the browser holds no readable token
     assert "remembered on this browser" in texts(at)
 
 
@@ -111,9 +126,9 @@ def test_an_expired_token_is_forgotten_and_the_student_is_told(monkeypatch):
     def rejected(*a, **k):
         raise TokenRejected("Canvas rejected the token (expired, revoked, or for a different school?).")
     _canvas(monkeypatch, rejected)
-    _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
+    browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
     at = new_app()
-    assert at.session_state["canvas"] is None and at.session_state["cookie_op"] == "clear"
+    assert at.session_state["canvas"] is None and browser.value == ""
     assert "no longer works" in texts(at)
     assert any(t.label == "Canvas access token" for t in at.sidebar.text_input)
     assert not has_button(at, "Connect with my saved token")
@@ -128,41 +143,48 @@ def test_canvas_down_keeps_the_saved_token_and_offers_one_click(monkeypatch):
         calls.append(1)
         raise SourceError("Could not reach canvas.mit.edu (timed out). Try again in a minute.")
     _canvas(monkeypatch, down)
-    _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
+    browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
     at = new_app()
     assert len(calls) == 1 and "Could not reach" in " ".join(e.value for e in at.sidebar.error)
-    assert "cookie_op" not in at.session_state or at.session_state["cookie_op"] != "clear"   # kept
+    assert remember.unseal(browser.value)["t"] == TOKEN         # kept
     button(at, "Connect with my saved token").click().run()
     assert len(calls) == 2
 
 
 def test_disconnect_forgets_it_on_this_browser(monkeypatch):
     _canvas(monkeypatch)
-    _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
+    browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
     at = new_app()
     assert at.session_state["canvas"] is not None
     button(at, "Disconnect").click().run()
-    assert at.session_state["canvas"] is None and at.session_state["cookie_op"] == "clear"
-    at.run()                                                    # the browser still sends the old cookie
-    assert at.session_state["canvas"] is None                   # until the reload: never reconnects
+    assert at.session_state["canvas"] is None and browser.value == ""
+    at.run()
+    assert at.session_state["canvas"] is None                   # never reconnects by itself
 
 
-def test_an_unreadable_cookie_is_deleted_and_the_demo_opens(monkeypatch):
+def test_an_unreadable_value_is_deleted_and_the_demo_opens(monkeypatch):
     _canvas(monkeypatch)
-    _browser_sends(monkeypatch, "gAAAAA-not-a-real-cookie")
+    browser = _browser_sends(monkeypatch, "gAAAAA-not-a-real-value")
     at = new_app()
-    assert at.session_state["source_mode"] == "demo" and at.session_state["cookie_op"] == "clear"
+    assert at.session_state["source_mode"] == "demo" and browser.value == ""
+
+
+def test_without_a_browser_answer_the_app_is_the_demo_as_before(monkeypatch):
+    _canvas(monkeypatch)                                        # AppTest runs no JavaScript: the real mount
+    at = new_app()
+    assert at.session_state["source_mode"] == "demo" and at.session_state["canvas"] is None
+    assert not at.exception
 
 
 def test_short_names_and_a_late_calendar_link_are_remembered_too(monkeypatch):
     _canvas(monkeypatch)
-    _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
+    browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
     at = new_app()
     cid = at.session_state["canvas_course_rows"][0]["id"]
     at.sidebar.text_input(key="ics_url_add").set_value("https://cal.example.com/late.ics")
     button(at, "Add calendar").click().run()
     at.sidebar.text_input(key=f"short_{cid}").set_value("Mine")
     button(at, "Save names").click().run()
-    saved = remember.unseal(at.session_state["cookie_value"])
+    saved = remember.unseal(browser.value)
     assert saved["c"] == "https://cal.example.com/late.ics" and saved["s"][str(cid)] == "Mine"
     assert saved["t"] == TOKEN

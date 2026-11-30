@@ -440,8 +440,7 @@ def test_my_canvas_requires_connect_and_keeps_the_calendar_link(monkeypatch):
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("fake-token")
     next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value(
         "https://calendar.example.edu/secret.ics")
-    at.run()
-    next(b for b in at.sidebar.button if b.label == "Connect").click().run()
+    next(b for b in at.sidebar.button if b.label == "Connect").click().run()   # a form: sent with the click
     assert at.session_state["canvas"] is not None
     at.run()                                                         # any later click
     assert at.session_state["ics_link"] == "https://calendar.example.edu/secret.ics"

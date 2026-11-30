@@ -265,8 +265,7 @@ def fake_canvas_class(email="riley@example.edu"):
 def connect(at) -> AppTest:
     at.sidebar.radio[0].set_value("My Canvas").run()
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("fake-token")
-    at.run()
-    next(b for b in at.sidebar.button if b.label == "Connect").click().run()
+    next(b for b in at.sidebar.button if b.label == "Connect").click().run()   # a form: sent with the click
     assert at.session_state["canvas"] is not None
     return at
 

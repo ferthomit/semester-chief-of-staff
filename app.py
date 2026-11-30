@@ -37,7 +37,7 @@ def _fresh_modules() -> None:
                              for d in ("chief", "evals") for p in (ROOT / d).rglob("*.py")))
     except OSError:
         return
-    state = sys.modules.setdefault("_semester_chief_state", types.ModuleType("_semester_chief_state"))
+    state = _STATE
     prev = getattr(state, "stamp", None)
     if prev is not None and prev != stamp:
         for name in [m for m in list(sys.modules) if m in ("chief", "evals") or m.startswith(("chief.", "evals."))]:
@@ -45,6 +45,12 @@ def _fresh_modules() -> None:
     state.stamp = stamp
 
 
+# One lock for every session: a session must not drop chief/ modules while another session is
+# importing them (after a push, Nov 29 logs: "'NoneType' object has no attribute '__dict__'" in
+# @dataclass). Held from the module check to the end of the imports below.
+_STATE = sys.modules.setdefault("_semester_chief_state", types.ModuleType("_semester_chief_state"))
+_IMPORT_LOCK = _STATE.__dict__.setdefault("lock", threading.RLock())
+_IMPORT_LOCK.acquire()
 _fresh_modules()
 
 
@@ -62,15 +68,21 @@ def _load_secrets() -> None:
 
 _load_secrets()
 
-from chief import checkin, claims, normalize, scorer, summary  # noqa: E402
-from chief.agent import Plan, build_plan, run_agent  # noqa: E402
-from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
-from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
-from chief.llm import LLMConfig  # noqa: E402
-from chief import mailer, render, replay  # noqa: E402
-from chief.sources.base import DemoSource, SourceError  # noqa: E402
-from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
-from chief.tools import Workspace  # noqa: E402
+try:
+    from chief import checkin, claims, normalize, scorer, summary  # noqa: E402
+    from chief.agent import Plan, build_plan, run_agent  # noqa: E402
+    from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
+    from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
+    from chief.llm import LLMConfig  # noqa: E402
+    from chief import mailer, remember, render, replay  # noqa: E402
+    from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
+    from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
+    from chief.tools import Workspace  # noqa: E402
+    from chief import names as _names, checks as _checks  # noqa: E402,F401  (imported under the lock too)
+    import chief.sources.canvas_live  # noqa: E402,F401
+    import chief.sources.ics  # noqa: E402,F401
+finally:
+    _IMPORT_LOCK.release()
 
 
 # Static styles only (no data is ever put in here): a readable line length, calmer spacing,
@@ -241,10 +253,55 @@ def ss():
     return st.session_state
 
 
+def saved_connection() -> dict | None:
+    """The Canvas connection this browser remembers (chief.remember), or None. An unreadable one
+    (too old, another server key) is deleted from the browser."""
+    if not PUBLIC_CONNECT or ss().get("saved_forgotten"):
+        return None
+    raw = remember.request_cookie()
+    if not raw:
+        return None
+    data = remember.unseal(raw)
+    if data is None:
+        forget_saved()
+    return data
+
+
+def forget_saved() -> None:
+    """Delete the remembered connection from this browser; the browser keeps sending the old
+    cookie until the page reloads, so this session ignores it from now on."""
+    ss().saved_forgotten = True
+    ss().cookie_value = None
+    ss().cookie_op = "clear"
+
+
+def remember_connection(data: dict) -> None:
+    value = remember.seal(data)
+    if value:
+        ss().cookie_value, ss().cookie_op = value, "set"
+
+
+def update_saved(**changes) -> None:
+    """A calendar link or short names changed after Connect: keep them with the connection."""
+    data = remember.unseal(ss().get("cookie_value"))
+    if data is not None:
+        data.update(changes)
+        remember_connection(data)
+
+
+def cookie_writer() -> None:
+    """Store or delete the remembered connection on this browser (drawn on every run, idempotent)."""
+    op = ss().get("cookie_op")
+    if op == "set" and ss().get("cookie_value"):
+        st.html(remember.cookie_script(ss().cookie_value), unsafe_allow_javascript=True)
+    elif op == "clear":
+        st.html(remember.cookie_script(None), unsafe_allow_javascript=True)
+
+
 def init_state() -> None:
     s = ss()
     s.setdefault("sid", pysecrets.token_hex(8))
-    s.setdefault("source_mode", "canvas" if _open_on_canvas() else "demo")
+    s.setdefault("source_mode", "canvas" if _open_on_canvas() or saved_connection() else "demo")
     s.setdefault("demo_anchor", DEFAULT_ANCHOR)   # fixed pretend day (the recorded AI run is for it)
     s.setdefault("demo_now_override", None)   # set when an eval case is loaded
     s.setdefault("demo_seed", DEFAULT_SEED)
@@ -324,8 +381,8 @@ def demo_snapshot() -> dict:
 def canvas_ready() -> bool:
     """False (and says so) when 'My Canvas' is selected but no Canvas is connected."""
     if ss().source_mode == "canvas" and ss().canvas is None:
-        st.info("Connect your Canvas in the sidebar first (**»** at the top left on a phone): paste a token, "
-                "press Connect, and your week appears by itself.")
+        st.info("Connect your Canvas in the sidebar first (**»** at the top left on a phone): paste a token and "
+                "press Enter. Your week appears by itself, and this browser remembers it next time.")
         return False
     return True
 
@@ -736,7 +793,7 @@ def sidebar_lean() -> None:
         owner_panel_lean()
     st.divider()
     keep_it_sidebar()
-    st.caption(f"[Open source]({REPO_URL}) · nothing is stored")
+    st.caption(f"[Open source]({REPO_URL}) · nothing is stored on the server")
 
 
 SETUP_PROMPT = """Set up Semester chief of staff for me on this computer: my Canvas courses kept in a \
@@ -899,8 +956,8 @@ def owner_panel() -> None:
 
 
 ICS_HELP = ("Outlook on the web: Settings → Calendar → Shared calendars → Publish a calendar → copy the ICS "
-            "link (not the HTML one). Google: Settings → your calendar → Secret address in iCal format. Kept in "
-            "this session's memory only.")
+            "link (not the HTML one). Google: Settings → your calendar → Secret address in iCal format. Remembered "
+            "with your Canvas connection, encrypted, on this browser only.")
 
 
 def _course_label(c: dict) -> str:
@@ -908,8 +965,9 @@ def _course_label(c: dict) -> str:
     return names.label(c.get("course_code"), c.get("name"))
 
 
-def connect_canvas(url: str, token: str) -> None:
-    """Connect: one click after pasting (no Enter needed), rate-limited, then the plan builds itself."""
+def connect_canvas(url: str, token: str, saved: dict | None = None) -> None:
+    """Connect (Enter or a click), rate-limited, then the plan builds itself. `saved`: the
+    connection this browser remembers (a returning student pastes nothing)."""
     if not str(token or "").strip():
         st.warning("Paste your Canvas token first.")
         return
@@ -924,6 +982,14 @@ def connect_canvas(url: str, token: str) -> None:
             src = CanvasSource(url, token)
             prof = src.profile()
             courses = src.courses()
+    except TokenRejected as e:
+        if saved is not None:
+            forget_saved()
+            st.warning("The token this browser remembered no longer works (it expired or was deleted in "
+                       "Canvas). Paste a new one.")
+        else:
+            st.error(md(e))
+        return
     except SourceError as e:
         st.error(md(e))
         return
@@ -934,11 +1000,17 @@ def connect_canvas(url: str, token: str) -> None:
     ss().canvas_courses = [_course_label(c) for c in courses]
     ss().canvas_course_rows = [{"id": c.get("id"), "name": c.get("name"), "course_code": c.get("course_code")}
                                for c in courses if isinstance(c, dict)]
-    ss().short_names = {}
+    ids = {c.get("id") for c in courses if isinstance(c, dict)}
+    from chief import names
+    ss().short_names = {int(k): names.clean_short(v) for k, v in ((saved or {}).get("s") or {}).items()
+                        if str(k).isdigit() and int(k) in ids and names.clean_short(v)}
     # The Calendar link widget is not drawn once connected, so Streamlit drops its key:
     # keep the link under a key no widget owns.
-    ss().ics_link = str(ss().get("ics_url") or "").strip()
+    ss().ics_link = str((saved or {}).get("c") or "" if saved is not None else ss().get("ics_url") or "").strip()
     ss().ics_cache, ss().ics_error = None, ""
+    ss().saved_forgotten = False
+    remember_connection({"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
+                         "s": {str(k): v for k, v in ss().short_names.items()}})
     reset_student_state(own_too=True)
     if courses:
         ss().auto_plan = True       # the Priorities tab builds the plan by itself: no extra click
@@ -954,6 +1026,7 @@ def short_names_changed() -> None:
         if val:
             edits[c["id"]] = val
     ss().short_names = edits
+    update_saved(s={str(k): v for k, v in edits.items()})
     ss().deadlines_cache = None
     plan, ws = ss().get("plan"), ss().get("plan_ws")
     if plan is not None and ws is not None:
@@ -985,32 +1058,47 @@ def short_names_editor() -> None:
 def canvas_panel() -> None:
     allowed = os.environ.get("CANVAS_ALLOWED_HOSTS", "canvas.mit.edu")
     if ss().canvas is None:
-        url = st.text_input("Canvas URL", value=f"https://{allowed.split(',')[0].strip().lstrip('*.')}")
-        token = st.text_input("Canvas access token", type="password",
-                              help="Kept in this session's memory only; never stored or logged. The app only makes "
-                                   "read (GET) calls, but a token carries your full Canvas permissions: keep it in a "
-                                   "password manager, and delete it in Canvas when you stop using it.")
-        settings = https_or_none(str(url or "").strip().rstrip("/") + "/profile/settings")
-        with st.expander("How do I get a token? (1 minute)"):
-            st.markdown(f"1. Open {md_link('your Canvas settings', settings) if settings else 'Canvas → Account → Settings'} "
-                        "in a browser (the Canvas phone app can't make tokens). *Approved integrations* is near "
-                        "the bottom.\n"
-                        "2. **+ New access token**. Purpose: `chief of staff`. Expires: the end of the term.\n"
-                        "3. **Generate token**, copy it, paste it above, and press **Connect**.\n"
-                        "4. Save it in your password manager: Canvas shows it only once, and this site forgets it "
-                        "when you close the tab. Or keep it in your own Claude (bottom of this sidebar): then you "
-                        "never paste it again.")
-        st.caption("Connect builds your plan with the AI: it sends your course text (assignments, syllabi, "
-                   "announcements) and, if you add a calendar link, your event titles to the model; never the "
-                   "token. This site keeps nothing after you close the tab.")
-        st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
-        if st.button("Connect", type="primary"):      # never disabled: a pasted value counts on the click
+        saved = saved_connection()
+        if saved is not None and not ss().get("auto_connect_tried"):
+            ss().auto_connect_tried = True          # once per visit; a failure leaves a button
+            connect_canvas(saved.get("u") or "", saved.get("t") or "", saved=saved)
+            saved = saved_connection()               # forgotten if Canvas rejected the token
+        if saved is not None:
+            if st.button("Connect with my saved token", type="primary",
+                         help="This browser remembers your token (encrypted)."):
+                connect_canvas(saved.get("u") or "", saved.get("t") or "", saved=saved)
+            st.caption("Or paste a new token:")
+        # A form: Enter in any field connects, and a click sends what was just pasted.
+        with st.form("canvas_connect", border=False, enter_to_submit=True):
+            url = st.text_input("Canvas URL", value=f"https://{allowed.split(',')[0].strip().lstrip('*.')}")
+            token = st.text_input("Canvas access token", type="password",
+                                  help="Your browser remembers it, encrypted, so you paste it once (until it "
+                                       "expires or you Disconnect); the server stores nothing. The app only makes "
+                                       "read (GET) calls, but a token carries your full Canvas permissions: delete "
+                                       "it in Canvas when you stop using it.")
+            settings = https_or_none(str(url or "").strip().rstrip("/") + "/profile/settings")
+            with st.expander("How do I get a token? (1 minute)"):
+                st.markdown(f"1. Open {md_link('your Canvas settings', settings) if settings else 'Canvas → Account → Settings'} "
+                            "in a browser (the Canvas phone app can't make tokens). *Approved integrations* is near "
+                            "the bottom.\n"
+                            "2. **+ New access token**. Purpose: `chief of staff`. Expires: the end of the term.\n"
+                            "3. **Generate token**, copy it, paste it above, and press **Enter**.\n"
+                            "4. This browser remembers it until it expires. Canvas shows a token only once: for "
+                            "another browser or phone, keep it in your password manager, or keep everything in your "
+                            "own Claude (bottom of this sidebar).")
+            st.caption("Connect builds your plan with the AI: it sends your course text (assignments, syllabi, "
+                       "announcements) and, if you add a calendar link, your event titles to the model; never the "
+                       "token. Your browser remembers the connection, encrypted; this site's server keeps nothing.")
+            st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
+            go = st.form_submit_button("Connect", type="primary")
+        if go:
             connect_canvas(url, token)
     else:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
         names_ = list(ss().get("canvas_courses") or [])
-        st.caption(f"✅ Connected as **{md(first)}** · {len(names_)} courses")
+        st.caption(f"✅ Connected as **{md(first)}** · {len(names_)} courses"
+                   + (" · remembered on this browser" if ss().get("cookie_value") else ""))
         if not names_:
             st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
         short_names_editor()
@@ -1019,7 +1107,7 @@ def canvas_panel() -> None:
             if err:
                 st.warning(f"Calendar link could not be read: {md(err)}")
             else:
-                st.caption("Calendar link: connected (kept in this session's memory only).")
+                st.caption("Calendar link: connected.")
         else:
             with st.expander("Add your calendar"):
                 st.text_input("Calendar link (optional .ics)", type="password", key="ics_url_add", help=ICS_HELP)
@@ -1027,10 +1115,12 @@ def canvas_panel() -> None:
                     link = str(ss().get("ics_url_add") or "").strip()
                     if link:
                         ss().ics_link, ss().ics_cache, ss().ics_error = link, None, ""
+                        update_saved(c=link)
                         calendar_changed()
                         st.rerun()
                     st.warning("Paste the calendar link first.")
-        if st.button("Disconnect", help="Forget the token now (it is never stored anyway)."):
+        if st.button("Disconnect", help="Forget the token on this browser and in this session."):
+            forget_saved()
             ss().canvas = None
             ss().canvas_profile = None
             ss().canvas_courses = []
@@ -2375,6 +2465,7 @@ def main() -> None:
     for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
         with tab:
             guarded(body, f"reset_demo_{i}")
+    cookie_writer()        # in the main page: a collapsed sidebar (phones) draws nothing, scripts included
     slot, _RUN.auto_slot = getattr(_RUN, "auto_slot", None), None
     if slot is not None:
         run_auto_ai(slot)

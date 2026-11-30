@@ -565,7 +565,7 @@ def test_connect_my_canvas_then_plan_on_my_data(monkeypatch):
     assert "Canvas access token" in labels and "Calendar link (optional .ics)" in labels
     assert "API key" not in labels and "Owner passcode" not in labels       # still no own key, no owner box
     next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value("https://calendar.example.com/x.ics")
-    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real")   # sent with the Connect click (a form)
     button(at, "Connect").click().run()
     assert not at.exception, [e.value for e in at.exception]
     button(at, "⚡ Quick plan").click().run()
@@ -614,7 +614,7 @@ def _connect(monkeypatch):
     monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
     at = new_app()
     next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
-    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real")   # sent with the Connect click (a form)
     at.session_state["_cache_before_connect"] = len(replay.CACHE)
     button(at, "Connect").click().run()
     assert not at.exception, [e.value for e in at.exception]
@@ -717,7 +717,7 @@ def test_connect_is_rate_limited(monkeypatch):
     monkeypatch.setattr(cl, "CanvasSource", refused)
     no_model(monkeypatch)
     at = _to_my_canvas(new_app())
-    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("guess").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("guess")   # sent with the Connect click (a form)
     for _ in range(3):
         button(at, "Connect").click().run()
     assert len(tries) == 2 and "Too many connection attempts" in texts(at)
@@ -728,7 +728,7 @@ def test_zero_courses_warns_instead_of_an_all_clear(monkeypatch):
     monkeypatch.setattr(cl, "CanvasSource", _canvas_class(courses=[]))
     no_model(monkeypatch)
     at = _to_my_canvas(new_app())
-    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t")   # sent with the Connect click (a form)
     button(at, "Connect").click().run()
     assert "Canvas lists no active courses where you are a student" in texts(at)
     assert at.session_state["plan"] is None                    # no "Nothing is due" plan built
@@ -739,7 +739,7 @@ def test_one_failing_course_still_gives_the_week_and_says_so(monkeypatch):
     monkeypatch.setattr(cl, "CanvasSource", _canvas_class(fail_course=101))
     no_model(monkeypatch)
     at = _to_my_canvas(new_app())
-    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t")   # sent with the Connect click (a form)
     button(at, "Connect").click().run()
     plan = at.session_state["plan"]
     assert plan is not None and plan.week.urgent and plan.week.incomplete
@@ -772,7 +772,7 @@ def test_calendar_off_means_not_sent_and_fetched_once(monkeypatch):
     monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
     at = _to_my_canvas(new_app())
     next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value("https://cal.example.com/x.ics")
-    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t")   # sent with the Connect click (a form)
     button(at, "Connect").click().run()
     assert len(calls) == 1                                       # quick plan, AI plan, Calendar tab: one fetch
     assert at.session_state["plan_ws"].ics_events
@@ -841,7 +841,7 @@ def test_calendar_tab_says_when_a_course_did_not_load(monkeypatch):
     monkeypatch.setattr(cl, "CanvasSource", _canvas_class(fail_course=101))
     no_model(monkeypatch)
     at = _to_my_canvas(new_app())
-    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t").run()
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("t")   # sent with the Connect click (a form)
     button(at, "Connect").click().run()
     assert "Some courses could not be loaded" in texts(at)
 

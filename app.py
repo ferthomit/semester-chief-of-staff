@@ -69,18 +69,29 @@ def _load_secrets() -> None:
 _load_secrets()
 
 try:
-    from chief import checkin, claims, normalize, scorer, summary  # noqa: E402
-    from chief.agent import Plan, build_plan, run_agent  # noqa: E402
-    from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
-    from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
-    from chief.llm import LLMConfig  # noqa: E402
-    from chief import mailer, remember, render, replay  # noqa: E402
-    from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
-    from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
-    from chief.tools import Workspace  # noqa: E402
-    from chief import names as _names, checks as _checks  # noqa: E402,F401  (imported under the lock too)
-    import chief.sources.canvas_live  # noqa: E402,F401
-    import chief.sources.ics  # noqa: E402,F401
+    for _attempt in range(4):
+        try:
+            from chief import checkin, claims, normalize, scorer, summary  # noqa: E402
+            from chief.agent import Plan, build_plan, run_agent  # noqa: E402
+            from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
+            from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
+            from chief.llm import LLMConfig  # noqa: E402
+            from chief import mailer, remember, render, replay  # noqa: E402
+            from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
+            from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
+            from chief.tools import Workspace  # noqa: E402
+            from chief import names as _names, checks as _checks  # noqa: E402,F401  (imported under the lock too)
+            import chief.sources.canvas_live  # noqa: E402,F401
+            import chief.sources.ics  # noqa: E402,F401
+            break
+        except (KeyError, AttributeError, ImportError):
+            # Streamlit's own file watcher drops changed chief/ modules while a push is being
+            # pulled, even mid-import in another session (Nov 29 logs: KeyError 'chief.mailer',
+            # "'NoneType' object has no attribute '__dict__'"): wait for the pull, import again.
+            if _attempt == 3:
+                raise
+            import time as _time
+            _time.sleep(0.5)
 finally:
     _IMPORT_LOCK.release()
 

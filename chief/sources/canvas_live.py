@@ -77,6 +77,10 @@ MSG_BAD_URL = ("Canvas URL not accepted: enter the address of your school's Canv
 # Plain ASCII host names only ("canvas.school.edu"). Anything else (a pasted token,
 # backslashes, IPv6 literals...) is rejected before it can be echoed in an error message.
 _HOSTNAME_RE = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
+_QUOTES = "\"'“”‘’"   # straight and curly quotes around a pasted token
+# A web address pasted into the token box: "https://...", "www....", "canvas.mit.edu/courses".
+# Canvas tokens ("1234~AbCd...") always have a "~", so they never match.
+_URL_LIKE = re.compile(r"(?:https?:|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/|$))", re.I)
 
 
 class RequestLimitReached(SourceError):
@@ -93,9 +97,10 @@ def _env_list(name: str) -> list[str]:
 
 def _clean_token(token: object) -> str:
     """Strip and validate a pasted token. Error messages never echo the token."""
-    if not isinstance(token, str) or not token.strip():
+    # Surrounding quotes (straight or curly, e.g. copied from a note) are not part of a token.
+    t = token.strip().strip(_QUOTES).strip() if isinstance(token, str) else ""
+    if not t:
         raise SourceError("The Canvas access token is missing.")
-    t = token.strip()
     # Printable ASCII without spaces (33..126). Canvas tokens look like "1234~AbCd...";
     # this also guarantees the value is safe to put in an HTTP header.
     if len(t) > MAX_TOKEN_LEN or not all(33 <= ord(ch) <= 126 for ch in t):
@@ -103,6 +108,8 @@ def _clean_token(token: object) -> str:
             "That does not look like a Canvas access token: it should be one line of "
             "letters, digits and symbols, with no spaces."
         )
+    if _URL_LIKE.match(t):
+        raise SourceError("That looks like a web address; paste the access token instead.")
     return t
 
 

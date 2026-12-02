@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from .claims import has_claim
-from .dates import to_local
+from .dates import far_off, to_local
 from .models import Item, Ranked
 
 MAX_LINES = 5
@@ -81,12 +81,13 @@ def is_major(it: Item) -> bool:
     return it.kind in ("exam", "project") or (it.points or 0) >= 50
 
 
-def short_when(dt: Optional[datetime], tz: str, time_known: bool = True) -> str:
-    """'Wed 12/2, 1pm', 'Wed 12/2, 8:30am', 'Wed 12/2' (time not known)."""
+def short_when(dt: Optional[datetime], tz: str, time_known: bool = True, now: Optional[datetime] = None) -> str:
+    """'Wed 12/2, 1pm', 'Wed 12/2, 8:30am', 'Wed 12/2' (time not known); 'Fri 12/3/2027, 1pm'
+    when the date is more than about 6 months from `now`."""
     if dt is None:
         return "no date"
     d = to_local(dt, tz)
-    day = f"{d.strftime('%a')} {d.month}/{d.day}"
+    day = f"{d.strftime('%a')} {d.month}/{d.day}" + (f"/{d.year}" if far_off(dt, now) else "")
     return f"{day}, {clock(d)}" if time_known else day
 
 
@@ -110,7 +111,8 @@ def spoken_when(dt: Optional[datetime], tz: str, time_known: bool = True) -> str
 
 def natural_when(dt: Optional[datetime], now: datetime, tz: str, time_known: bool = True) -> str:
     """How a person says a due date: 'today at 5 PM', 'tomorrow at noon', 'Wednesday at 9 AM',
-    'Sunday night' (11:59 PM), 'Monday, December 14' (a week or more away)."""
+    'Sunday night' (11:59 PM), 'Monday, December 14' (a week or more away), 'Friday, December 3,
+    2027' (more than about 6 months away)."""
     if dt is None:
         return "with no date yet"
     d, today = to_local(dt, tz), to_local(now, tz).date()
@@ -124,7 +126,7 @@ def natural_when(dt: Optional[datetime], now: datetime, tz: str, time_known: boo
     elif gap == 7:
         day = f"next {_DAYS[d.weekday()]}"           # exactly a week out: the only unambiguous "next"
     else:
-        day = f"{_DAYS[d.weekday()]}, {_MONTHS[d.month - 1]} {d.day}"
+        day = f"{_DAYS[d.weekday()]}, {_MONTHS[d.month - 1]} {d.day}" + (f", {d.year}" if far_off(dt, now) else "")
     if not time_known:
         return day
     if d.hour == 0 and d.minute == 0:                  # 12:00 AM Friday = the end of Thursday
@@ -179,15 +181,15 @@ def _line(r: Ranked, tz: str, labels: dict[int, str], now: Optional[datetime] = 
     if it.due_utc is None:
         when, spoken = "no date in Canvas yet", "with no date in Canvas yet"
     elif r.bucket == "overdue":
-        when = f"was due {short_when(it.due_utc, tz, it.time_known)} ({'missing' if it.status == 'missing' else 'overdue'})"
+        when = f"was due {short_when(it.due_utc, tz, it.time_known, now)} ({'missing' if it.status == 'missing' else 'overdue'})"
         spoken = f"was due {natural_when(it.due_utc, now, tz, it.time_known)}"
     else:
-        when = short_when(it.due_utc, tz, it.time_known)
+        when = short_when(it.due_utc, tz, it.time_known, now)
         on = "on " if it.kind == "exam" and not natural_when(it.due_utc, now, tz, it.time_known).startswith(("today", "tomorrow", "tonight")) else ""
         spoken = f"{'' if it.kind == 'exam' else 'due '}{on}{natural_when(it.due_utc, now, tz, it.time_known)}"
         if (r.bucket == "start_now" and r.start_by_utc is not None   # big work: when to start, not only the due date
                 and (to_local(it.due_utc, tz).date() - to_local(r.start_by_utc, tz).date()).days >= 2):
-            when += f", start by {short_when(r.start_by_utc, tz, False)}"
+            when += f", start by {short_when(r.start_by_utc, tz, False, now)}"
             start = natural_when(r.start_by_utc, now, tz, False)
             spoken += "; start it today" if start == "today" or r.start_by_utc <= now else f"; start by {start}"
     tags = _tags(r)
@@ -210,7 +212,7 @@ def calendar_notes(events, now: datetime, tz: str, end_day) -> list[str]:
         if ev.start_utc < now - timedelta(hours=1) or to_local(ev.start_utc, tz).date() > end_day:
             continue
         when = (f"{to_local(ev.start_utc, tz).strftime('%a')} {to_local(ev.start_utc, tz).month}/{to_local(ev.start_utc, tz).day}"
-                if ev.all_day else short_when(ev.start_utc, tz))
+                if ev.all_day else short_when(ev.start_utc, tz, now=now))
         out.append(f"{when} · {_title(ev.title, 60)}")
         if len(out) >= 5:
             break
@@ -268,7 +270,7 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                      and r.item.due_utc <= now + timedelta(days=EXAM_WINDOW_DAYS)), key=lambda r: r.item.due_utc):
         it = r.item
         d = to_local(it.due_utc, tz)
-        when = f"{d.strftime('%a')} {d.month}/{d.day}" + (f" ({clock(d)})" if it.time_known else "")
+        when = short_when(it.due_utc, tz, False, now) + (f" ({clock(d)})" if it.time_known else "")
         label = labels.get(it.course_id) or it.course_name or ""
         cs = ((spoken_names or {}).get(it.course_id) or ("", "", ""))
         from .names import strip_course

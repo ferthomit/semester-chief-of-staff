@@ -53,12 +53,23 @@ def to_local(dt: datetime, tzname: Optional[str]) -> datetime:
     return dt.astimezone(get_tz(tzname))
 
 
-def fmt_local(dt: Optional[datetime], tzname: Optional[str], time_known: bool = True) -> str:
-    """'Thu Dec 3, 11:59 PM' or 'Thu Dec 3 (time TBC)'. No leading zeros (portable)."""
+YEAR_AFTER_DAYS = 180   # a date further than this from now shows its year
+
+
+def far_off(dt: datetime, now: Optional[datetime] = None) -> bool:
+    """True when `dt` is more than about 6 months from `now` (default: the current time), so a
+    typo'd year ('due 2027-12-04') does not read like this week's Friday."""
+    return abs(dt - (now or utcnow())) > timedelta(days=YEAR_AFTER_DAYS)
+
+
+def fmt_local(dt: Optional[datetime], tzname: Optional[str], time_known: bool = True,
+              now: Optional[datetime] = None) -> str:
+    """'Thu Dec 3, 11:59 PM' or 'Thu Dec 3 (time TBC)'; 'Fri Dec 3, 2027, 11:59 PM' when the date
+    is more than about 6 months from `now`. No leading zeros (portable)."""
     if dt is None:
         return "no date"
     d = to_local(dt, tzname)
-    day = f"{d.strftime('%a')} {d.strftime('%b')} {d.day}"
+    day = f"{d.strftime('%a')} {d.strftime('%b')} {d.day}" + (f", {d.year}" if far_off(dt, now) else "")
     if not time_known:
         return f"{day} (time TBC)"
     hour = d.hour % 12 or 12

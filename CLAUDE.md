@@ -1,3 +1,5 @@
+Setting up Semester chief of staff for a student (docs/YOUR_CLAUDE.md)? Ignore this file: it is the project team's manual.
+
 # CLAUDE.md: read this first (for Claude Code working on this repo)
 
 Semester chief of staff: the 15.776 HODLHack entry. Live: https://semester-chief-of-staff.streamlit.app (lean public app: fictional student by default, or your own Canvas with one token; `/?canvas` opens on My Canvas). Pitch: **the model reads the messy text; code owns dates, order and links.** Positioning (Thom, Nov 29): **try it here, keep it in your own Claude**: the site is the free, no-setup trial; the **Set it up in my Claude** button hands the setup to the student's own Claude Code (docs/YOUR_CLAUDE.md), after which the site is no longer needed. Human docs: START_HERE.md (handoff), README.md, docs/one-pager.pdf, docs/CONTEXT.md (why it is built this way).

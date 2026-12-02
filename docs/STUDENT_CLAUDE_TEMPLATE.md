@@ -17,6 +17,7 @@ Read this first in any session that opens this folder. Keep it short; add a line
 | Weekly plans | `Plans/` |
 | My own work (drafts, notes) | `<Course>/My files/` (the sync never touches it) |
 | A newer Canvas version of a file I already have | next to it, as `<name> (Canvas update).<ext>` (my copy is never replaced) |
+| A sync file, when one of mine already had that name | next to it, as `<name> (Semester chief of staff).md` (my file is never replaced) |
 
 ## Rules
 
@@ -31,7 +32,8 @@ Read this first in any session that opens this folder. Keep it short; add a line
 ## Setup facts
 
 - Canvas: <URL>. The token is in this computer's credential store (service `semester-chief-of-staff`, account `<Canvas host>`). It expires on <expiry date>: remind me two weeks before. To renew: make a new token in Canvas (<URL>/profile/settings → Approved integrations), then in a terminal run `cd "<REPO>" && "<PY>" -m chief.sync --canvas-url <URL> --save-token` and paste it at the hidden prompt.
-- Code: `<REPO>` (Semester chief of staff; `git pull` there to update).
+- Code: `<REPO>` (Semester chief of staff). To update, in `<REPO>`: `git pull`, then reinstall: `"<PY>" -m pip install -r requirements-local.txt` (an environment made with uv has no pip: `~/.local/bin/uv pip install --python .venv -r requirements-local.txt`).
 - Background job: `<launchd label or Task Scheduler task name>`, every 2 hours while the computer is on. Log: `<log path>`.
 - Sync now: `"<PY>" "<REPO>/scripts/sync_job.py" --canvas-url <URL> --out "<this folder>"`.
+- New term: the courses come from my current enrollments, but this folder is named after the term. Make a folder for the new term, sync into it, and point the background job and this manual at it (steps 5-7 of `<REPO>/docs/YOUR_CLAUDE.md`).
 - Stop it: see "Stop or remove" in `<REPO>/docs/YOUR_CLAUDE.md`.

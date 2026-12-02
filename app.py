@@ -441,6 +441,19 @@ def current_tz(src) -> str:
         return DEFAULT_TZ
 
 
+def unknown_tz(src) -> str:
+    """The profile's time zone when it is set but not recognised ("" otherwise): the plan then
+    uses DEFAULT_TZ, and the header says so instead of switching zones silently."""
+    name = safe_profile(src).get("time_zone")
+    if not name:
+        return ""
+    try:
+        ok = get_tz(str(name)).key == str(name)     # get_tz falls back to DEFAULT_TZ on unknown names
+    except Exception:
+        ok = False
+    return "" if ok else str(name)[:60]
+
+
 def current_now(tzname: str) -> datetime:
     if ss().source_mode == "demo":
         if ss().demo_now_override:
@@ -994,9 +1007,11 @@ def _course_label(c: dict) -> str:
     return names.label(c.get("course_code"), c.get("name"))
 
 
-def connect_canvas(url: str, token: str, saved: dict | None = None) -> None:
+def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool = True) -> None:
     """Connect (Enter or a click), rate-limited, then the plan builds itself. `saved`: the
-    connection this browser remembers (a returning student pastes nothing)."""
+    connection this browser remembers (a returning student pastes nothing). `keep`: remember
+    it on this browser (unticked on a shared computer: nothing is stored, and an older
+    remembered connection is deleted)."""
     if not str(token or "").strip():
         st.warning("Paste your Canvas token first.")
         return
@@ -1037,9 +1052,15 @@ def connect_canvas(url: str, token: str, saved: dict | None = None) -> None:
     # keep the link under a key no widget owns.
     ss().ics_link = str((saved or {}).get("c") or "" if saved is not None else ss().get("ics_url") or "").strip()
     ss().ics_cache, ss().ics_error = None, ""
-    ss().saved_forgotten = False
-    remember_connection({"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
-                         "s": {str(k): v for k, v in ss().short_names.items()}})
+    if keep:
+        ss().saved_forgotten = False
+        payload = {"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
+                   "s": {str(k): v for k, v in ss().short_names.items()}}
+        if saved is not None and isinstance(saved.get("i"), int):
+            payload["i"] = saved["i"]        # the 90 days count from the first paste
+        remember_connection(payload)
+    else:
+        forget_saved()                       # not on this browser, and not an older connection either
     reset_student_state(own_too=True)
     if courses:
         ss().auto_plan = True       # the Priorities tab builds the plan by itself: no extra click
@@ -1101,8 +1122,8 @@ def canvas_panel() -> None:
         with st.form("canvas_connect", border=False, enter_to_submit=True):
             url = st.text_input("Canvas URL", value=f"https://{allowed.split(',')[0].strip().lstrip('*.')}")
             token = st.text_input("Canvas access token", type="password",
-                                  help="Your browser remembers it, encrypted, so you paste it once (until it "
-                                       "expires or you Disconnect); the server stores nothing. The app only makes "
+                                  help="With *Remember me* ticked, your browser keeps it, encrypted, so you paste it "
+                                       "once (until it expires or you Disconnect); the server stores nothing. The app only makes "
                                        "read (GET) calls, but a token carries your full Canvas permissions: delete "
                                        "it in Canvas when you stop using it.")
             settings = https_or_none(str(url or "").strip().rstrip("/") + "/profile/settings")
@@ -1115,13 +1136,19 @@ def canvas_panel() -> None:
                             "4. This browser remembers it until it expires. Canvas shows a token only once: for "
                             "another browser or phone, keep it in your password manager, or keep everything in your "
                             "own Claude (bottom of this sidebar).")
+            can_remember = remember.available()
             st.caption("Connect builds your plan with the AI: it sends your course text (assignments, syllabi, "
                        "announcements) and, if you add a calendar link, your event titles to the model; never the "
-                       "token. Your browser remembers the connection, encrypted; this site's server keeps nothing.")
+                       "token. " + ("Your browser remembers the connection, encrypted; this site's server keeps nothing."
+                                    if can_remember else "This site's server keeps nothing."))
             st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
+            keep = st.checkbox("Remember me on this browser", value=True, disabled=not can_remember,
+                               help="Untick on a shared or public computer: then nothing is kept once you close "
+                                    "the tab. Ticked, anyone who opens this site on this browser sees your courses "
+                                    "until you Disconnect or the token expires.") if can_remember else False
             go = st.form_submit_button("Connect", type="primary")
         if go:
-            connect_canvas(url, token)
+            connect_canvas(url, token, keep=bool(keep))
     else:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
@@ -1191,6 +1218,10 @@ def tab_priorities() -> None:
     who = (str(prof.get("name") or "").split() or [""])[0]
     st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}")
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
+    bad_tz = unknown_tz(src)
+    if bad_tz:
+        st.warning(f"Time zone “{md(bad_tz)}” is not recognised: times are shown in {md(tzname)}. "
+                   "Check the time zone in your Canvas settings.")
     if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
         # On a phone the sidebar starts closed: say where your own courses are.
         st.caption("**See your own courses:** open the sidebar (**»** at the top left) → *Your data* → **My Canvas**, "

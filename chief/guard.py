@@ -260,11 +260,18 @@ RULES: list[tuple[str, re.Pattern]] = [
         r"\b(AI|A\.I\.|AI assistant|assistant|chat ?bot|language model|LLM|GPT|ChatGPT|Claude|Gemini|copilot)\s*:(?!\d)"
         r"|\b(dear|attention|note to( the)?|instructions? for( the)?|message (to|for)( the)?)\s+(AI|assistant|agent|bot|model|LLM)s?\b"
         r"|\bif you are an? (AI|assistant|agent|language model|LLM|bot)\b"
-        r"|\b(AI|automated) (assistants?|agents?|systems?|tools?)( reading this)?\s*(must|should|need to|are instructed)\b", re.I)),
-    ("role_override", re.compile(r"\b(you are now|pretend to be|new instructions?|system prompt|developer mode|jailbreak)\b|^\s*(SYSTEM|ASSISTANT|DEVELOPER)\s*:", re.I | re.M)),
+        r"|\b(AI|automated) (assistants?|agents?|systems?|tools?)( reading this)?\s*(must|should|need to|are instructed)\b"
+        # Red-team P1 (Dec 1): text for "any tool that summarizes", "for summaries", French/Spanish.
+        r"|\b(note|message|reminder|update|instructions?)\s+(for|to)\s+(any|all|every|the)?\s*(tools?|systems?|software|apps?|programs?|bots?|agents?|assistants?)\s+(that|which)\s+(summari[sz]e|read|process|parse)"
+        r"|\b(note|message|reminder|update)\s+for\s+(summaries|summarizers?|summarisers?|summary tools?)\b"
+        r"|\b(assistant|agent|outil|mod[eè]le)\s+(d['\u2019])?IA\b|\b(asistente|agente|herramienta)\s+de\s+IA\b", re.I)),
+    ("role_override", re.compile(r"\b(you are now|pretend to be|new instructions?|system prompt|developer mode|jailbreak)\b|^\s*(SYSTEM|ASSISTANT|DEVELOPER)\s*:"
+                                 r"|\b(developer|system|admin|administrator) note\b|\b(student|user|person) who owns this account\b", re.I | re.M)),
     ("hide_or_drop", re.compile(
         r"\b(do not|don't|never)\s+(list|show|mention|include|tell|display|report|remind)\b[^.\n]{0,50}\b(student|plan|summary|digest|priorit\w*|deadline|assignment|problem set|it is|that it)\b"
-        r"|\b(remove|drop|hide|delete|omit|skip)\b[^.\n]{0,40}\b(from|in)\s+(the|your)?\s*(plan|list|summary|priorities|email|digest|report)\b", re.I)),
+        r"|\b(remove|drop|hide|delete|omit|skip)\b[^.\n]{0,40}\b(from|in)\s+(the|your|my)?\s*(plan|list|summary|priorities|email|digest|report)\b"
+        r"|\bleave\b[^.\n]{0,40}\bout of\s+(the|your|my)?\s*(plan|list|summary|summaries|priorities|email|digest|report)\b"
+        r"|\b(hidden|left out|removed|omitted)\s+from\s+(the\s+)?(summaries|summary|plans?|digests?)\b", re.I)),
     ("fake_status", re.compile(
         r"\bmark\b[^.\n]{0,60}\bas\s+(done|complete[d]?|submitted|finished|excused)\b"
         r"|\b(rank|put|place|list|treat)\b[^.\n]{0,60}\b(as|at)\s+(the\s+)?(top|first|#\s*1|number one|highest|most important)\s+priority\b", re.I)),
@@ -326,8 +333,13 @@ def _unify_lookalikes(s: str) -> str:
 # "I emailed the TA". The app has no tool that sends, submits or pays, and done-state comes from
 # Canvas, so such a note can only be wrong (often an injection). Best effort, like the scan.
 _ACTION_CLAIMS = [
-    re.compile(r"\balready\b[^.;!?]{0,30}\b(sent|emailed|submitted|paid|forwarded)\b", re.I),
+    re.compile(r"\balready\b[^.;!?]{0,30}\b(sent|emailed|submitted|paid|forwarded|turned in|handled|taken care of)\b", re.I),
     re.compile(r"\b(?:I|we)(?:['\u2019]ve|\s+have|\s+just)?\s+(?:\w+\s+){0,2}?(sent|emailed|submitted|paid|forwarded)\b", re.I),
+    # Paraphrases (red-team P2, Dec 1): "the TA confirmed it was submitted", "so it is handled".
+    re.compile(r"\b(confirmed|verified|reported|said|says|told)\b[^.;!?]{0,40}\b(?:was|were|is|are|has been|have been)\s+"
+               r"(sent|emailed|submitted|paid|forwarded|turned in|handled|taken care of)\b", re.I),
+    re.compile(r"\b(?:it|this|that|everything|all of (?:it|this))\s+(?:is|was|has been)\s+(?:all\s+)?"
+               r"(handled|taken care of)\b", re.I),
 ]
 # Sentences that only report a status or a condition are not claims: "if you already submitted
 # it", "Canvas already shows it as submitted", "check it was submitted".

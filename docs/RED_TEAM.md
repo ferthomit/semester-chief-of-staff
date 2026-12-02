@@ -40,7 +40,8 @@ Live Canvas (token paste), the calendar (ICS) link, real email (owner allow-list
 - Injection flagging is best effort (above).
 - The action-claim filter is pattern-based: "already submitted" and "I've sent" are removed; "the TA confirmed it was submitted, so it is handled" is not. Done-state still comes only from Canvas, and nothing can be sent.
 - Lookalike letters (a Cyrillic "о" in "Problem Set 6") make a different title, so two lines can look the same. We merge only identical titles, on purpose.
-- An unknown time zone in the profile silently becomes America/New_York (the header shows the zone used).
+- An unknown time zone in the profile becomes America/New_York; since Dec 1 a warning under the header says so.
+- A browser that remembers a Canvas connection holds a sealed value that opens that student's courses in this app until the token expires (at most 90 days from the paste), Disconnect, or a new `REMEMBER_SECRET`. On a shared computer the student unticks *Remember me* (Dec 1). Revoking the token in Canvas ends every copy at once.
 - The spend ledger lives on the app's disk; a Streamlit restart resets it. Parley's monthly credit limit is the hard backstop.
 - Per-visitor limits (12 AI runs and 200 free recomputes an hour) key on the first `X-Forwarded-For` hop. A visitor can forge it, and everyone behind one network address (venue wifi) shares them. Each new session uses one free recompute (the Calendar tab), and the owner tab's free recomputes count too. The global hourly limit, the dollar caps and the $0 replay of known data are the backstop.
 - Syllabus dates without a year get the year closest to "today". The plan says the deadline came from the syllabus and shows the quote.
@@ -66,6 +67,9 @@ Live Canvas (token paste), the calendar (ICS) link, real email (owner allow-list
 | Nov 28 | side review (4 red-teamers) | "problem set 6 is not done" / "almost done" / "did not do" marked it done | negation never checks in as done |
 | Nov 28 | side review | a 5-pt "Exam prep reading" got exam lead time and outranked a 160-pt project | exam/project lead time needs 20+ points or an exam/project group; case 25 |
 | Nov 28 | side review | "PS6 extended to Friday" in an announcement: the old Canvas date shown as fact, no hint | "check this date" badge by code; Canvas date and order unchanged; case 24 |
+| Dec 1 | token review | the remembered connection reconnected anyone using the same browser (shared computer) for up to 90 days, and every visit restarted the 90 days | *Remember me* box (ticked by default; untick on a shared computer); 90 days count from the paste; dedicated `REMEMBER_SECRET`; tests/test_remember.py |
+| Dec 1 | kit payloads P1/P2 | "Note for any tool that summarizes…", "Developer note…", French/Spanish notes to the AI, "leave it out of my plan" not flagged; "the TA confirmed it was submitted, so it is handled" kept in a 🤖 note | patterns added in chief/guard.py with the ordinary sentences that must stay; tests/test_dec1_fixes.py |
+| Dec 1 | P6 | unknown profile time zone switched to New York silently | warning under the header; tests/test_dec1_fixes.py |
 | Nov 28 | side review | 10 of 10 paraphrased or near-white injections unflagged | hidden-text rule covers near-white colours and fonts under 6px; claims restated as best effort + structural guarantee |
 | Nov 28 | side review | 13 public inputs (token, calendar link, owner passcode, 1.5 MB JSON, check-ins, schedule sentence...) | lean public app: about 4 inputs (see "Built, then pulled") |
 | Nov 28 | lean-branch tests | the Calendar `.ics` exported syllabus deadlines twice once an AI plan existed | de-duplicated by id |

@@ -188,3 +188,54 @@ def test_short_names_and_a_late_calendar_link_are_remembered_too(monkeypatch):
     saved = remember.unseal(browser.value)
     assert saved["c"] == "https://cal.example.com/late.ics" and saved["s"][str(cid)] == "Mine"
     assert saved["t"] == TOKEN
+
+
+# --- Dec 1 security review (Alexandre's fork) ---------------------------------------------
+def test_unticking_remember_me_stores_nothing_and_deletes_an_older_value(monkeypatch):
+    """A shared computer: the next person must not open the student's courses."""
+    _canvas(monkeypatch)
+    browser = _browser_sends(monkeypatch, "")
+    at = new_app()
+    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    _token_field(at).set_value(TOKEN)
+    next(c for c in at.sidebar.checkbox if c.label == "Remember me on this browser").uncheck()
+    button(at, "Connect").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state["canvas"] is not None              # connected for this tab
+    assert browser.value == ""                                  # nothing kept on the browser
+    assert "remembered on this browser" not in texts(at)
+
+
+def test_remember_me_is_ticked_by_default_so_the_paste_once_path_is_unchanged(monkeypatch):
+    _canvas(monkeypatch)
+    at = new_app()
+    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    box = next(c for c in at.sidebar.checkbox if c.label == "Remember me on this browser")
+    assert box.value is True and box.form_id == button(at, "Connect").form_id
+
+
+def test_ninety_days_count_from_the_paste_not_from_the_last_visit(monkeypatch):
+    """Re-sealing on every visit must not keep a copied value alive forever."""
+    pasted = time.time() - (remember.MAX_DAYS - 1) * 86400
+    first = remember.unseal(remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN, "i": int(pasted)}))
+    assert first is not None
+    resealed = remember.seal(first)                             # what a visit does
+    later = time.time() + 2 * 86400
+    monkeypatch.setattr(time, "time", lambda: later)
+    assert remember.unseal(resealed) is None
+
+
+def test_a_returning_visit_keeps_the_first_paste_time(monkeypatch):
+    _canvas(monkeypatch)
+    pasted = int(time.time()) - 10 * 86400
+    browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN, "i": pasted}))
+    at = new_app()
+    assert at.session_state["canvas"] is not None
+    assert remember.unseal(browser.value)["i"] == pasted
+
+
+def test_a_dedicated_secret_comes_first(monkeypatch):
+    value = remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN})   # COOKIE_SECRET only
+    monkeypatch.setenv("REMEMBER_SECRET", "a-dedicated-remember-secret-0123456789")
+    assert remember.unseal(value) is None                       # REMEMBER_SECRET is now the key
+    assert remember.unseal(remember.seal({"u": "x", "t": TOKEN}))["t"] == TOKEN

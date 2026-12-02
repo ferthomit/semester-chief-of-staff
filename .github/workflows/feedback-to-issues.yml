@@ -1,0 +1,37 @@
+# Classmate feedback -> GitHub issues (docs/FEEDBACK.md): six times an hour, new answers from
+# the feedback form's published answers-only tab become issues labelled "feedback".
+# Runs only in ferthomit/semester-chief-of-staff; in copies made from this template the job
+# is skipped (delete this file in your copy). Remove after the feedback window (CLAUDE.md).
+name: Feedback to issues
+
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"   # off the top of the hour, when GitHub delays or drops runs
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: feedback-to-issues
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Post new answers
+    if: github.repository == 'ferthomit/semester-chief-of-staff'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/feedback_sync.py
+          sparse-checkout-cone-mode: false
+      - name: Post new answers as issues
+        env:
+          FEEDBACK_CSV_URL: ${{ secrets.FEEDBACK_CSV_URL }}
+          FEEDBACK_SINCE: ${{ vars.FEEDBACK_SINCE }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/feedback_sync.py

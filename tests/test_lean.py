@@ -103,7 +103,17 @@ def tab_labels(at) -> list[str]:
     return [t.label for t in at.tabs]
 
 
+def open_info(at) -> AppTest:
+    """The ⓘ window next to the title (lean app since Dec 1): How it works, Checks, Evals,
+    Trace and, on the demo, the Demo data editor."""
+    if not any(t.label == "How it works" for t in at.tabs):
+        button(at, "ⓘ").click().run()
+        assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
 def apply_json(at, snap) -> AppTest:
+    open_info(at)
     ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
     ta.set_value(json.dumps(snap))
     button(at, "Apply JSON").click().run()
@@ -112,6 +122,7 @@ def apply_json(at, snap) -> AppTest:
 
 
 def add_announcement(at, body="<p>Problem Set 6 has moved.</p>") -> AppTest:
+    open_info(at)
     ta = next(t for t in at.text_area if t.label == "Message (HTML allowed)")
     ta.set_value(body)
     button(at, "Add").click().run()
@@ -132,7 +143,7 @@ def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
+    assert top == [] and has_button(at, "ⓘ")                      # one page since Dec 1: the rest is behind ⓘ
     labels = [str(t.label) for t in at.text_input] + [str(t.label) for t in at.sidebar.text_input]
     for hidden in ("API key", "Model", "Canvas URL", "Canvas access token", "Calendar link (optional .ics)",
                    "Owner passcode", "Check in", "What", "When should it email you?"):
@@ -417,7 +428,7 @@ def test_full_app_explains_the_full_app(monkeypatch):
 
 def test_a_huge_integer_in_the_json_editor_is_refused_cleanly(monkeypatch):
     no_model(monkeypatch)
-    at = new_app()
+    at = open_info(new_app())
     ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
     ta.set_value('{"a": ' + "1" * 5000 + "}")
     button(at, "Apply JSON").click().run()
@@ -436,7 +447,7 @@ def test_the_pretend_date_stays_in_range(monkeypatch):
 
 def test_evals_tab_separates_held_out_and_shows_the_blind_run_and_baseline(monkeypatch):
     no_model(monkeypatch)
-    at = new_app()
+    at = open_info(new_app())
     t = texts(at)
     assert "Only the held-out rates measure quality" in t
     assert "Held-out, blind (Nov 28)" in t and "Regression (added after a fix)" in t
@@ -526,7 +537,7 @@ def test_the_owner_gets_nothing_else(monkeypatch):
     no_model(monkeypatch)
     at = unlock(owner_app(monkeypatch))
     top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
+    assert top == [] and has_button(at, "ⓘ")                      # one page since Dec 1: the rest is behind ⓘ
     assert at.session_state["llm_mode"] == "shared"                    # the owner key is never used on the lean app
     pid = at.session_state["plan"].plan_id
     at.checkbox(key=f"confirm_{pid}_0").check().run()
@@ -608,12 +619,14 @@ def test_how_it_works_page_follows_the_connector_switch():
     assert "<!--" not in on and "<!--" not in off
 
 
-def _connect(monkeypatch):
+def _connect(monkeypatch, auto_ai=False):
     import chief.sources.canvas_live as cl
     from tests.test_redteam_app import fake_canvas_class
     monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
     at = new_app()
     next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    if auto_ai:
+        at.sidebar.checkbox(key="auto_ai").check().run()          # off by default since Dec 1
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real")   # sent with the Connect click (a form)
     at.session_state["_cache_before_connect"] = len(replay.CACHE)
     button(at, "Connect").click().run()
@@ -621,10 +634,10 @@ def _connect(monkeypatch):
     return at
 
 
-def test_connect_builds_the_ai_plan_with_no_extra_click(monkeypatch):
+def test_connect_with_auto_ai_builds_the_ai_plan_with_no_extra_click(monkeypatch):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
     scripted(monkeypatch)
-    at = _connect(monkeypatch)
+    at = _connect(monkeypatch, auto_ai=True)
     plan = at.session_state["plan"]
     assert plan is not None and plan.mode == "agent"           # Connect -> quick plan -> AI plan, no click
     assert len(Scripted.made) == 1                              # exactly one AI run
@@ -636,7 +649,7 @@ def test_connect_builds_the_ai_plan_with_no_extra_click(monkeypatch):
 
 def test_connect_without_a_model_still_shows_the_week(monkeypatch):
     no_model(monkeypatch)
-    at = _connect(monkeypatch)
+    at = _connect(monkeypatch, auto_ai=True)
     plan = at.session_state["plan"]
     assert plan is not None and plan.mode == "scorer_only" and plan.week.urgent
     assert "syllabus-only deadlines are missing" in texts(at)
@@ -749,7 +762,7 @@ def test_one_failing_course_still_gives_the_week_and_says_so(monkeypatch):
 def test_auto_ai_runs_after_every_tab_is_drawn(monkeypatch):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
     scripted(monkeypatch)
-    at = _connect(monkeypatch)
+    at = _connect(monkeypatch, auto_ai=True)
     assert at.session_state["plan"].mode == "agent"
     assert not any("Connect your Canvas in the sidebar first" in i.value for i in at.info)   # Calendar tab drawn
     assert "auto_ai_pending" not in at.session_state
@@ -850,10 +863,12 @@ def test_week_is_minimal_and_under_the_hood_opens_on_how_it_works(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     assert "The AI's overview" not in " ".join(str(e.label) for e in at.expander)
+    assert not tab_labels(at)                                                      # nothing until ⓘ is pressed
+    at = open_info(at)
     hood = [lab for lab in tab_labels(at) if lab in ("How it works", "Checks on your data", "Evals", "Trace", "Demo data")]
-    assert hood[:2] == ["How it works", "Checks on your data"]
+    assert hood == ["How it works", "Checks on your data", "Evals", "Trace", "Demo data"]
     t = texts(at)
-    assert "agent = loop + prompt + tools" in t and "chief/agent.py" in t          # the code map, live
+    assert "How a plan is made" in t and "agent = loop" not in t                  # this project only (Dec 1)
     assert "Past deadlines Canvas marks missing:" in t                             # checks on the demo data
     assert "8 places" not in t                                                     # general wording
 

@@ -76,7 +76,7 @@ try:
             from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
             from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
             from chief.llm import LLMConfig  # noqa: E402
-            from chief import mailer, remember, render, replay  # noqa: E402
+            from chief import lastplan, mailer, remember, render, replay  # noqa: E402
             from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
             from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
             from chief.tools import Workspace  # noqa: E402
@@ -269,6 +269,9 @@ def browser_memory() -> None:
     a visit, a remembered connection opens My Canvas instead of the demo."""
     if not PUBLIC_CONNECT:
         return
+    last = lastplan.read()                 # the last AI plan this browser keeps (chief.lastplan)
+    if last is not None and last != ss().get("lastplan_seen"):     # a new answer from the browser
+        ss().lastplan_seen = ss().lastplan_known = last
     saved = remember.read()
     if saved is None:                      # no answer yet: ask now, not after the whole page
         if not getattr(_RUN, "memory_mounted", False):
@@ -295,6 +298,9 @@ def browser_memory_sync() -> None:
     if PUBLIC_CONNECT and not getattr(_RUN, "memory_mounted", False):
         remember.mount(ss().get("memory_want"), ss().get("memory_known"))
         _RUN.memory_mounted = True
+    if PUBLIC_CONNECT:
+        known = ss().get("lastplan_known")
+        lastplan.mount(ss().pop("lastplan_want", None), None if known is None else lastplan.fingerprint(known))
 
 
 def saved_connection() -> dict | None:
@@ -308,9 +314,49 @@ def saved_connection() -> dict | None:
 
 
 def forget_saved() -> None:
-    """Delete the remembered connection from this browser."""
+    """Delete the remembered connection from this browser, and the last AI plan with it."""
     ss().saved_forgotten = True
     ss().memory_want, ss().memory_known = "", ""
+    forget_last_plan()
+
+
+def forget_last_plan() -> None:
+    ss().lastplan_want, ss().lastplan_known = "", ""
+
+
+def canvas_owner() -> str:
+    return lastplan.owner_of(str(getattr(ss().get("canvas"), "base_url", "") or ""), ss().get("canvas_profile") or {})
+
+
+def keep_last_plan(tape: dict, turns: list, plan: Plan, ws: Workspace, cfg: LLMConfig) -> None:
+    """After an AI plan on live Canvas: keep it on this browser (only if the connection itself
+    is remembered there), so the next visit within 24 h can show it again at $0."""
+    if not ss().get("memory_known") or plan.mode != "agent":
+        return
+    try:
+        payload = lastplan.pack(tape=tape, turns=turns, plan=plan, ws=ws, cfg=cfg, owner=canvas_owner(),
+                                hidden_courses=getattr(ss().get("canvas"), "hidden_courses", None))
+        value = lastplan.seal(payload)
+    except Exception:
+        value = None
+    if value:
+        ss().lastplan_want = ss().lastplan_known = value
+
+
+def restore_last_plan() -> bool:
+    """Show this browser's last AI plan again if it is recent (chief.lastplan). False if there
+    is none, it is too old, or the code no longer makes exactly that plan."""
+    if ss().source_mode != "canvas" or ss().get("canvas") is None:
+        return False
+    payload = lastplan.unseal(ss().get("lastplan_known"), canvas_owner())
+    if payload is None:
+        return False
+    got = lastplan.restore(payload)
+    if got is None:
+        return False
+    ss().plan, ss().plan_ws = got
+    ss().deadlines_cache = None
+    return True
 
 
 def remember_connection(data: dict) -> None:
@@ -341,6 +387,7 @@ def init_state() -> None:
     s.setdefault("ics_url", "")               # owned by the Calendar link widget (gone once connected)
     s.setdefault("ics_link", "")              # the link kept after Connect (no widget owns this key)
     s.setdefault("plan", None)
+    s.setdefault("auto_ai", False)            # run the AI plan by itself after Connect (off: Dec 1)
     s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
     s.setdefault("llm_mode", "shared" if SHARED_KEY else "own")
@@ -439,19 +486,6 @@ def current_tz(src) -> str:
         return get_tz(str(name)).key
     except Exception:  # e.g. OSError for a 300-character "zone name"
         return DEFAULT_TZ
-
-
-def unknown_tz(src) -> str:
-    """The profile's time zone when it is set but not recognised ("" otherwise): the plan then
-    uses DEFAULT_TZ, and the header says so instead of switching zones silently."""
-    name = safe_profile(src).get("time_zone")
-    if not name:
-        return ""
-    try:
-        ok = get_tz(str(name)).key == str(name)     # get_tz falls back to DEFAULT_TZ on unknown names
-    except Exception:
-        ok = False
-    return "" if ok else str(name)[:60]
 
 
 def current_now(tzname: str) -> datetime:
@@ -787,7 +821,8 @@ def handle_checkin(text: str) -> tuple[str, str]:
 # Sidebar
 # ---------------------------------------------------------------------------
 def demo_controls() -> None:
-    st.caption("Jordan Lee: 8 fictional courses with planted traps (see *Under the hood → Checks on your data*).")
+    st.caption("Jordan Lee: 8 fictional courses with planted traps (see **ⓘ** next to the title → *Checks on your data*)."
+               if PUBLIC_LEAN else "Jordan Lee: 8 fictional courses with planted traps (see *Under the hood → Checks on your data*).")
     lo, hi = DEMO_DATE_MIN, DEMO_DATE_MAX
     if not (lo <= ss().demo_anchor <= hi):          # never reachable through the widget; belt and braces
         ss().demo_anchor = DEFAULT_ANCHOR
@@ -1054,8 +1089,10 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
     ss().ics_cache, ss().ics_error = None, ""
     if keep:
         ss().saved_forgotten = False
+        if saved is not None and "a" in saved:
+            ss().auto_ai = bool(saved.get("a"))       # before the box is drawn on this run
         payload = {"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
-                   "s": {str(k): v for k, v in ss().short_names.items()}}
+                   "s": {str(k): v for k, v in ss().short_names.items()}, "a": bool(ss().get("auto_ai"))}
         if saved is not None and isinstance(saved.get("i"), int):
             payload["i"] = saved["i"]        # the 90 days count from the first paste
         remember_connection(payload)
@@ -1105,6 +1142,19 @@ def short_names_editor() -> None:
                        + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "") + ".")
 
 
+def _auto_ai_changed() -> None:
+    update_saved(a=bool(ss().get("auto_ai")))
+
+
+def auto_ai_box() -> None:
+    """Off by default (Dec 1): Connect shows the last AI plan if it is under 24 h old, else a
+    free Quick plan; the student presses ✨ AI plan when they want a new one."""
+    st.checkbox("Run the AI plan automatically when I connect", key="auto_ai", on_change=_auto_ai_changed,
+                help="Off: you see your last AI plan if it is less than 24 hours old (free), otherwise a free "
+                     "Quick plan from Canvas; press ✨ AI plan when you want a new one. On: each connection "
+                     "also reads your syllabi with the AI (about a minute).")
+
+
 def canvas_panel() -> None:
     allowed = os.environ.get("CANVAS_ALLOWED_HOSTS", "canvas.mit.edu")
     if ss().canvas is None:
@@ -1137,9 +1187,9 @@ def canvas_panel() -> None:
                             "another browser or phone, keep it in your password manager, or keep everything in your "
                             "own Claude (bottom of this sidebar).")
             can_remember = remember.available()
-            st.caption("Connect builds your plan with the AI: it sends your course text (assignments, syllabi, "
-                       "announcements) and, if you add a calendar link, your event titles to the model; never the "
-                       "token. " + ("Your browser remembers the connection, encrypted; this site's server keeps nothing."
+            st.caption("Connect shows your week from Canvas. The ✨ AI plan sends your course text (assignments, "
+                       "syllabi, announcements) and, if you add a calendar link, your event titles to the model; never "
+                       "the token. " + ("Your browser remembers the connection, encrypted; this site's server keeps nothing."
                                     if can_remember else "This site's server keeps nothing."))
             st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
             keep = st.checkbox("Remember me on this browser", value=True, disabled=not can_remember,
@@ -1149,6 +1199,7 @@ def canvas_panel() -> None:
             go = st.form_submit_button("Connect", type="primary")
         if go:
             connect_canvas(url, token, keep=bool(keep))
+        auto_ai_box()
     else:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
@@ -1157,6 +1208,7 @@ def canvas_panel() -> None:
                    + (" · remembered on this browser" if ss().get("memory_known") else ""))
         if not names_:
             st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
+        auto_ai_box()
         short_names_editor()
         if ss().get("ics_link"):
             err = ss().get("ics_error")
@@ -1216,12 +1268,22 @@ def tab_priorities() -> None:
     tzname = current_tz(src)
     now = current_now(tzname)
     who = (str(prof.get("name") or "").split() or [""])[0]
-    st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}")
+    title = f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}"
+    if PUBLIC_LEAN:
+        # How the plan is made, the checks, evals, trace (and the demo editor) sit behind one
+        # small button, not in a tab of their own (Dec 1).
+        h1, h2 = st.columns([14, 1], vertical_alignment="center")
+        h1.markdown(title)
+        if h2.button("ⓘ", key="info", type="tertiary",
+                     help="How this plan is made · Checks on your data · Evals · Trace"
+                          + (" · Demo data" if ss().source_mode == "demo" else "")):
+            info_dialog()
+    else:
+        st.markdown(title)
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
-    bad_tz = unknown_tz(src)
+    bad_tz = tz_warning(src, tzname)       # also in the plan's warnings (demo); here it is never folded away
     if bad_tz:
-        st.warning(f"Time zone “{md(bad_tz)}” is not recognised: times are shown in {md(tzname)}. "
-                   "Check the time zone in your Canvas settings.")
+        st.warning(md(bad_tz))
     if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
         # On a phone the sidebar starts closed: say where your own courses are.
         st.caption("**See your own courses:** open the sidebar (**»** at the top left) → *Your data* → **My Canvas**, "
@@ -1253,6 +1315,15 @@ def tab_priorities() -> None:
     if run_ai or run_quick:
         ss().pop("auto_ai_pending", None)                  # the student took over
     auto = live and bool(ss().pop("auto_plan", False)) and not (run_ai or run_quick)
+    auto_ai = bool(ss().get("auto_ai"))
+    if run_ai or run_quick:
+        ss().pop("restore_pending", None)
+    elif live and ss().get("restore_pending") and ss().get("lastplan_known") is not None:
+        # The browser's answer came after the Quick plan was drawn: switch to the saved AI plan.
+        ss().pop("restore_pending", None)
+        plan_now = ss().get("plan")
+        if plan_now is None or plan_now.mode == "scorer_only":
+            restore_last_plan()
     resume = (live and bool(ss().get("auto_ai_pending")) and not (run_ai or run_quick)
               and ss().plan is not None and ss().plan.mode == "scorer_only")   # a click stopped it: go on
     progress = st.container()
@@ -1266,12 +1337,16 @@ def tab_priorities() -> None:
             make_quick_plan()
         except SourceError as e:
             st.error(md(e))
+    elif auto and not auto_ai and restore_last_plan():
+        pass                                               # the last AI plan, under 24 h old, at $0
     elif auto and allow_free_compute():
         try:
             make_quick_plan()
         except SourceError as e:
             st.error(md(e))
-    if (auto and ss().plan is not None) or resume:
+        if not auto_ai and ss().get("lastplan_known") is None:
+            ss().restore_pending = True                    # the browser has not answered yet
+    if (auto and auto_ai and ss().plan is not None) or resume:
         if cfg is None:
             ss().pop("auto_ai_pending", None)
             st.caption("The AI step isn't available right now, so syllabus-only deadlines are missing from this plan.")
@@ -1414,6 +1489,10 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
         except SourceError as e:
             st.error(md(e))
             return
+        tape = None
+        if ss().source_mode == "canvas":
+            tape = lastplan.TapeRecorder(ws.source)   # what Canvas answered, to show this plan again later
+            ws.source = tape
 
         def budget_check(cost_so_far: float):
             if not shared:
@@ -1457,6 +1536,8 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                 ss().replay_failed.discard(key)     # the fresh recording is served from now on
             except Exception:
                 pass
+        if tape is not None:
+            keep_last_plan(tape.tape, recorder.turns, plan, ws, cfg)
         try:
             if apply_checkins(ws):   # work the student already checked in as done stays out
                 plan = rebuilt(ws, plan)
@@ -1615,7 +1696,10 @@ def show_plan(plan: Plan) -> None:
     more = list(getattr(plan, "more", None) or [])
     made = {"agent": "AI plan", "scorer_only": "Quick plan (code only, no syllabus reading)",
             "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
-    if u.get("replayed"):
+    if u.get("restored_made"):
+        made = (f"Your last AI plan, made {lastplan.age_text(int(u['restored_made']))} and shown again at $0. "
+                "⚡ Quick plan reads Canvas again (free); ✨ AI plan makes a new one")
+    elif u.get("replayed"):
         made = (f"Recorded AI run ({md(u.get('model'))}, {md(str(u.get('recorded_at') or '')[:10])}), replayed through "
                 "the real tools and scorer · Cost now: $0")
     elif plan.mode == "agent":
@@ -1624,6 +1708,15 @@ def show_plan(plan: Plan) -> None:
               or getattr(plan, "summary_from_model", False))
     st.caption(f"{made}." + (" 🤖 AI explanation; dates, order and links are set by code." if has_ai
                              else " Order, dates and links are set by code."))
+    if u.get("restored_made"):
+        ws = ss().get("plan_ws")
+        passed = sum(1 for e in plan.entries if ws is not None and e.ranked.item.due_utc
+                     and ws.now < e.ranked.item.due_utc <= utcnow())
+        if passed:
+            st.warning(f"{passed} deadline{'s' if passed > 1 else ''} in this plan passed since it was made: "
+                       "press ⚡ Quick plan for your week as it is now.")
+    elif plan.mode == "scorer_only" and ss().source_mode == "canvas" and llm_config() is not None:
+        st.caption("Syllabus-only deadlines (exams, cases, milestones Canvas doesn't list) appear with ✨ AI plan.")
 
     week = getattr(plan, "week", None)
     if week is not None:
@@ -2434,7 +2527,7 @@ def tab_checks() -> None:
                "ask: is this what I would have done?")
     plan, ws = ss().get("plan"), ss().get("plan_ws")
     if ws is None:
-        st.info("Make a plan first (Your week tab).")
+        st.info("Make a plan first.")
         return
     hidden = getattr(ss().canvas, "hidden_courses", None) if ss().source_mode == "canvas" else None
     for c in checks.report(ws, plan, hidden_courses=hidden):
@@ -2469,6 +2562,27 @@ def tab_about() -> None:
     st.markdown(text.replace("{{CODE_MAP}}", code_map_md()))
 
 
+INFO_SECTIONS = [("How it works", "tab_about"), ("Checks on your data", "tab_checks"), ("Evals", "tab_evals"),
+                 ("Trace", "tab_trace")]
+
+
+def info_body() -> None:
+    """The ⓘ window (lean app): what is specific to this project, the checks on the data on
+    screen, the evals and the trace; the demo editor too while the demo student is shown."""
+    sections = [(name, globals()[fn]) for name, fn in INFO_SECTIONS]
+    if ss().source_mode == "demo":
+        sections.append(("Demo data", tab_demo))
+    subtabs = st.tabs([name for name, _ in sections])
+    for j, (sub, (_, body)) in enumerate(zip(subtabs, sections)):
+        with sub:
+            guarded(body, f"reset_demo_i{j}")
+
+
+@st.dialog("How this plan is made", width="large", on_dismiss="rerun")
+def info_dialog() -> None:
+    info_body()
+
+
 def tab_hood() -> None:
     hood = LEAN_HOOD_TABS if PUBLIC_LEAN else HOOD_TABS
     subtabs = st.tabs([name for name, _ in hood])
@@ -2483,7 +2597,7 @@ LEAN_HOOD_TABS = [("How it works", tab_about), ("Checks on your data", tab_check
                   ("Trace", tab_trace), ("Demo data", tab_demo)]
 TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Make it automatic", tab_automatic),
         ("Under the hood", tab_hood)]
-LEAN_TABS = [("Your week", tab_priorities), ("Under the hood", tab_hood)]   # one tab for the week (Nov 29)
+LEAN_TABS = [("Your week", tab_priorities)]   # one page since Dec 1: the rest is behind the ⓘ button
 
 
 def guarded(body, reset_key: str) -> None:
@@ -2523,10 +2637,13 @@ def main() -> None:
     except Exception as e:  # a broken snapshot must not take the whole page down
         st.sidebar.error(f"The sidebar could not be shown ({type(e).__name__}).")
     shown = LEAN_TABS if PUBLIC_LEAN else TABS
-    tabs = st.tabs([name for name, _ in shown])
-    for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
-        with tab:
-            guarded(body, f"reset_demo_{i}")
+    if len(shown) == 1:
+        guarded(shown[0][1], "reset_demo_0")        # one page: no tab bar
+    else:
+        tabs = st.tabs([name for name, _ in shown])
+        for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
+            with tab:
+                guarded(body, f"reset_demo_{i}")
     browser_memory_sync()
     slot, _RUN.auto_slot = getattr(_RUN, "auto_slot", None), None
     if slot is not None:

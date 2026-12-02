@@ -1,5 +1,5 @@
 """Fixes from the Dec 1 review (Alexandre's fork): the known red-team gaps P1 (paraphrased
-injection), P2 (paraphrased action claim) and P6 (an unknown time zone switched silently).
+injection), P2 (paraphrased action claim) and P6 (an unknown time zone was only named in the folded Warnings, and not at all on live Canvas).
 Each test uses the attack's exact text, plus the sentences that must stay untouched."""
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 import pytest
 
 from chief import guard
-from tests.test_lean import button, lean_env, new_app, texts  # noqa: F401 (lean_env: the public app)
+from tests.test_lean import button, lean_env, new_app, open_info, texts  # noqa: F401 (lean_env: the public app)
 
 
 # --- P1: injection worded for "any tool", in French or Spanish (docs/ITERATION_LOG.md) --------
@@ -65,6 +65,7 @@ def test_ordinary_first_steps_are_kept(text):
 
 # --- P6: an unknown time zone is said, not silently replaced -------------------------------
 def _apply(at, snap):
+    open_info(at)
     next(t for t in at.text_area if t.label == "Snapshot JSON").input(json.dumps(snap))
     button(at, "Apply JSON").click().run()
     assert not at.exception, [e.value for e in at.exception]
@@ -72,8 +73,8 @@ def _apply(at, snap):
 
 def test_an_unknown_time_zone_is_shown_with_the_zone_used():
     at = new_app()
-    assert "is not recognised" not in texts(at)
+    assert "Unknown time zone" not in texts(at)
     snap = copy.deepcopy(at.session_state["demo_snapshot"])
     snap["profile"]["time_zone"] = "Mars/Olympus"
     _apply(at, snap)
-    assert "Time zone “Mars/Olympus” is not recognised: times are shown in America/New_York" in texts(at)
+    assert "Unknown time zone 'Mars/Olympus' in the data: dates are shown in America/New_York." in texts(at)

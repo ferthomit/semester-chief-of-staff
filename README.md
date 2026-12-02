@@ -37,6 +37,16 @@ The public URL runs a deliberately small version, so that what red-teamers can r
 
 ## Run it locally
 
+One command (Mac or Linux; it makes `.venv`, installs once, writes a git-ignored `.streamlit/secrets.toml`, then opens http://localhost:8501, which reloads when you save a file):
+
+```bash
+./run_local.sh            # the public (lean) app
+./run_local.sh --full     # the full app
+./run_local.sh --test     # offline tests + free evals: what must pass before a merge
+```
+
+By hand:
+
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/streamlit run app.py                    # the public (lean) app
@@ -71,7 +81,7 @@ PARLEY_API_KEY=... .venv/bin/python -m evals.baseline              # plain-model
 | Prompt injection | Untrusted text wrapped and scanned (best effort); order, dates, links and done-state set by code, so following an injection cannot change them; announcements that claim a change get a "check this date" badge from code, never a new date; model text that claims an action was taken is removed (best effort); model-written warnings are marked 🤖 |
 | Irreversible actions | None on the public app: email goes to a demo outbox behind the real gate (exact preview, confirm, one Send per plan). The model has no tool that sends anything |
 | Cost / latency blow-up | Per run: 14 model calls, 45 tool calls, $0.10, 150 s. Shared key: $5/day, $10 total, each run reserves its cap up front; 6 runs/hour per session, 12 per visitor, 40 overall. Known data replays at $0. The owner's unlocked session skips the daily/total caps and the AI-run rate limits; per-run caps and the free-recompute limits stay |
-| Credentials and privacy | The public app stores nothing but anonymous spend/rate counters. *My Canvas*: the token (full-access in Canvas; the app only makes GET calls, to allow-listed hosts) and the calendar link live in session memory, never stored on the server, logged or traced; the student's own browser keeps them in its local storage, encrypted and signed with a server-only key (Fernet), so they paste the token once (it ends when Canvas rejects the token, after 90 days, or on Disconnect; a copied value gives no token); runs on real data are never recorded for replay; the AI plan sends course text, never the token, to the model. The owner passcode: 20+ characters, constant-time compare, cleared from the session at once. In the full app, a Canvas token (full-access: the app only makes GET calls) and API keys live in session memory only, never stored, logged or traced |
+| Credentials and privacy | The public app stores nothing but anonymous spend/rate counters. *My Canvas*: the token (full-access in Canvas; the app only makes GET calls, to allow-listed hosts) and the calendar link live in session memory, never stored on the server, logged or traced; the student's own browser keeps them in its local storage, encrypted and signed with a server-only key (Fernet), so they paste the token once (it ends when Canvas rejects the token, 90 days after the paste, or on Disconnect; a copied value gives no token, but opens that student's courses in this app until then, so *Remember me* can be unticked on a shared computer; the key is `REMEMBER_SECRET`); runs on real data are never recorded for replay; the AI plan sends course text, never the token, to the model. The owner passcode: 20+ characters, constant-time compare, cleared from the session at once. In the full app, a Canvas token (full-access: the app only makes GET calls) and API keys live in session memory only, never stored, logged or traced |
 | Rendering attacks | All data escaped before display; bidi controls and zero-width characters stripped from titles and text; demo links stay plain text; the read-aloud text is JSON-escaped (no `<` or `>` reaches the page) |
 
 Details: [docs/RED_TEAM.md](docs/RED_TEAM.md). Our iteration-hour playbook: [docs/ITERATION_LOG.md](docs/ITERATION_LOG.md). Attacking another team: [docs/RED_TEAM_KIT.md](docs/RED_TEAM_KIT.md). Design decisions and history: [docs/CONTEXT.md](docs/CONTEXT.md). The plan on one page: [docs/one-pager.pdf](docs/one-pager.pdf).

@@ -124,6 +124,7 @@ def lean_app(tmp_path, monkeypatch):
 
 def test_the_app_shows_the_badge_on_the_named_item(lean_app):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    at.query_params["demo"] = ""                    # the lean app opens on My Canvas since Dec 2
     at.run()
     snap = at.session_state["demo_snapshot"]
     cid = str(snap["courses"][0]["id"])

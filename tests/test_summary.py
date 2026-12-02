@@ -147,6 +147,7 @@ def lean(monkeypatch, tmp_path):
 
 def test_priorities_tab_is_minimal(lean):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    at.query_params["demo"] = ""                    # the lean app opens on My Canvas since Dec 2
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     md = [m.value for m in at.markdown]
@@ -164,6 +165,7 @@ def test_priorities_tab_is_minimal(lean):
 
 def test_one_week_card_whose_lines_open_their_details(lean):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    at.query_params["demo"] = ""                    # the lean app opens on My Canvas since Dec 2
     at.run()
     md = [m.value.replace("\\", "") for m in at.markdown]
     first = at.session_state["plan"].week.urgent[0].text

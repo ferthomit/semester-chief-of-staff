@@ -123,9 +123,14 @@ PUBLIC_CONNECT = os.environ.get("PUBLIC_CONNECT", "1").strip().lower() not in {"
 
 
 def _open_on_canvas() -> bool:
-    """?canvas in the link: open on My Canvas with the sidebar open (a link to share)."""
+    """?canvas in the link: open on My Canvas with the sidebar open (a link to share). The lean
+    app opens there anyway since Dec 2 (the demo is behind ⓘ), unless the link says ?demo."""
     try:
-        return PUBLIC_CONNECT and "canvas" in st.query_params
+        if not PUBLIC_CONNECT:
+            return False
+        if PUBLIC_LEAN:
+            return "demo" not in st.query_params
+        return "canvas" in st.query_params
     except Exception:
         return False
 
@@ -288,7 +293,8 @@ def browser_memory() -> None:
         forget_saved()
     elif ss().canvas is None and ss().source_mode == "demo":
         ss().source_mode = "canvas"
-        ss()["data_choice" if PUBLIC_LEAN else "data_choice_full"] = "My Canvas"   # drawn after this
+        if not PUBLIC_LEAN:
+            ss()["data_choice_full"] = "My Canvas"   # drawn after this (the lean app has no such radio)
         reset_student_state(own_too=True)
 
 
@@ -820,8 +826,38 @@ def handle_checkin(text: str) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 # Sidebar
 # ---------------------------------------------------------------------------
+def switch_data(mode: str) -> None:
+    """Demo student <-> My Canvas (from the ⓘ window, or Connect while the demo is shown)."""
+    if mode == ss().source_mode:
+        return
+    ss().source_mode = mode
+    reset_student_state(own_too=True)
+    if mode == "canvas" and ss().get("canvas") is not None:
+        ss().auto_plan = True       # back to a connected Canvas: rebuild the week (last AI plan or Quick plan)
+
+
+def demo_switch_tab() -> None:
+    """ⓘ → Demo student: show the fictional student (and its editor), or go back."""
+    if ss().source_mode != "demo":
+        st.markdown("See the app on **Jordan Lee**, a fictional student: 8 courses with planted traps "
+                    "(a deadline only in a syllabus, a duplicate, text aimed at an AI, a past \"missing\" item…). "
+                    "Nothing of yours is used.")
+        if st.button("Show the demo student", type="primary", key="to_demo"):
+            switch_data("demo")
+            st.rerun()
+        return
+    if PUBLIC_CONNECT:
+        if st.button("← Back to my Canvas" if ss().get("canvas") is not None else "← Leave the demo",
+                     key="to_canvas"):
+            switch_data("canvas")
+            st.rerun()
+    demo_controls()
+    st.divider()
+    tab_demo()
+
+
 def demo_controls() -> None:
-    st.caption("Jordan Lee: 8 fictional courses with planted traps (see **ⓘ** next to the title → *Checks on your data*)."
+    st.caption("Jordan Lee: 8 fictional courses with planted traps (see *Checks on your data*)."
                if PUBLIC_LEAN else "Jordan Lee: 8 fictional courses with planted traps (see *Under the hood → Checks on your data*).")
     lo, hi = DEMO_DATE_MIN, DEMO_DATE_MAX
     if not (lo <= ss().demo_anchor <= hi):          # never reachable through the widget; belt and braces
@@ -835,6 +871,8 @@ def demo_controls() -> None:
     if d != ss().demo_anchor:
         ss().demo_anchor = d
         set_snapshot(None, None)
+        if PUBLIC_LEAN:
+            st.rerun()          # in the ⓘ window: close it and show the week on that date
     if ss().demo_now_override:
         st.info(f"Eval case loaded: now = {md(fmt_local(ss().demo_now_override, current_tz(current_source())))}")
         if st.button("Back to the generated demo"):
@@ -845,18 +883,9 @@ def demo_controls() -> None:
 def sidebar_lean() -> None:
     st.caption("Every deadline, even the ones only in a syllabus, ranked for this week.")
     if PUBLIC_CONNECT:
-        mode = st.radio("Your data", ["Demo student", "My Canvas"],
-                        index=0 if ss().source_mode == "demo" else 1, horizontal=True, key="data_choice")
-        new_mode = "demo" if mode.startswith("Demo") else "canvas"
-        if new_mode != ss().source_mode:
-            ss().source_mode = new_mode
-            reset_student_state(own_too=True)
+        canvas_panel()              # the demo student is behind ⓘ since Dec 2
     else:
         st.markdown("**Demo student (fictional)**")
-    if ss().source_mode == "demo":
-        demo_controls()
-    else:
-        canvas_panel()
     st.toggle("Show my calendar events", key="show_calendar", value=True, on_change=calendar_changed,
               help="Your own calendar (the demo student's, or your Outlook / Google link): interviews and "
                    "other events in the week and the day-by-day view.")
@@ -1047,6 +1076,8 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
     connection this browser remembers (a returning student pastes nothing). `keep`: remember
     it on this browser (unticked on a shared computer: nothing is stored, and an older
     remembered connection is deleted)."""
+    if saved is None and PUBLIC_LEAN:
+        switch_data("canvas")       # Connect pressed while the demo student was shown
     if not str(token or "").strip():
         st.warning("Paste your Canvas token first.")
         return
@@ -1260,7 +1291,22 @@ def _make_quick_plan() -> None:
     ss().plan_ws = ws
 
 
+def info_button() -> None:
+    if st.button("ⓘ", key="info", type="tertiary",
+                 help="How this plan is made · Demo student · Checks on your data · Evals · Trace"):
+        info_dialog()
+
+
 def tab_priorities() -> None:
+    if PUBLIC_LEAN and ss().source_mode == "canvas" and ss().canvas is None:
+        h1, h2 = st.columns([14, 1], vertical_alignment="center")
+        h1.markdown("#### Your week")
+        with h2:
+            info_button()
+        st.info("**Connect your Canvas** in the sidebar (**»** at the top left on a phone): paste a token, "
+                "press Connect. Your week appears at once.\n\nJust looking? **ⓘ** → *Demo student* shows the "
+                "app on a fictional student.")
+        return
     if not canvas_ready():
         return
     src = current_source()
@@ -1274,10 +1320,8 @@ def tab_priorities() -> None:
         # small button, not in a tab of their own (Dec 1).
         h1, h2 = st.columns([14, 1], vertical_alignment="center")
         h1.markdown(title)
-        if h2.button("ⓘ", key="info", type="tertiary",
-                     help="How this plan is made · Checks on your data · Evals · Trace"
-                          + (" · Demo data" if ss().source_mode == "demo" else "")):
-            info_dialog()
+        with h2:
+            info_button()
     else:
         st.markdown(title)
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
@@ -1286,8 +1330,8 @@ def tab_priorities() -> None:
         st.warning(md(bad_tz))
     if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
         # On a phone the sidebar starts closed: say where your own courses are.
-        st.caption("**See your own courses:** open the sidebar (**»** at the top left) → *Your data* → **My Canvas**, "
-                   "paste a Canvas token, Connect. Your week appears by itself.")
+        st.caption("**Fictional demo student.** Your own courses: open the sidebar (**»** at the top left), paste "
+                   "a Canvas token, Connect. **ⓘ** → *Demo student* changes the date or the data.")
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
@@ -1631,20 +1675,35 @@ def _line_label(i: int, ln) -> str:
     return f"{i}. {ln.text}" + ("  ⚠️ check date" if ln.tags else "")
 
 
+BRIEF_CHARS = 220
+
+
+def brief(text: str | None, limit: int = BRIEF_CHARS) -> str:
+    """One or two sentences of untrusted text, cut at a sentence (or word) end."""
+    from chief import guard
+    t = guard.plain(text or "", limit=2000)
+    if len(t) <= limit:
+        return t
+    cut = t[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:end + 1] if end >= limit // 3 else cut.rsplit(" ", 1)[0] + "…"
+
+
 def item_details(plan: Plan, r, entry) -> None:
+    """What opens under a priority (Dec 2): the 🤖 reason, the instructions as Canvas (or the
+    syllabus) gives them, and the link. Score, bucket and first step are left out."""
     it = r.item
     claim_badge(plan, it)
-    if entry is not None:
+    if entry is not None and entry.why:
         st.markdown(("🤖 " if entry.from_model else "") + md(entry.why))
-        st.markdown(f"→ *First step:* {md(entry.first_step)}")
-    st.caption(f"Why this rank (score {r.score}): " + "; ".join(md(x) for x in r.reasons))
-    if it.evidence:
-        st.caption(f"Syllabus quote: “{md(it.evidence)}”")
-    pts = f" · {it.points:g} pts" if it.points else ""
-    course = (getattr(plan, "labels", None) or {}).get(it.course_id) or it.course_name
-    st.caption(f"{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(pts)} · {md(course)} · "
-               f"{item_link('open in Canvas', it.url) if live_links() else 'source: ' + md(it.source)}"
-               + ("" if entry is None or entry.from_model else " · note written by code"))
+    if "suspicious_text" in (it.flags or []):
+        st.caption("📝 Instructions not shown: they contain text aimed at an AI (see **ⓘ** → *Checks on your data*).")
+    elif it.description and brief(it.description):
+        st.caption(f"📝 {md(brief(it.description))}")
+    elif it.evidence:
+        st.caption(f"📄 Syllabus: “{md(brief(it.evidence))}”")
+    if live_links() and it.url:
+        st.caption(md_link("Open in Canvas ↗", it.url))
 
 
 def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
@@ -2570,8 +2629,7 @@ def info_body() -> None:
     """The ⓘ window (lean app): what is specific to this project, the checks on the data on
     screen, the evals and the trace; the demo editor too while the demo student is shown."""
     sections = [(name, globals()[fn]) for name, fn in INFO_SECTIONS]
-    if ss().source_mode == "demo":
-        sections.append(("Demo data", tab_demo))
+    sections.insert(1, ("Demo student", demo_switch_tab))
     subtabs = st.tabs([name for name, _ in sections])
     for j, (sub, (_, body)) in enumerate(zip(subtabs, sections)):
         with sub:
@@ -2650,4 +2708,15 @@ def main() -> None:
         run_auto_ai(slot)
 
 
-main()
+def _under_streamlit() -> bool:
+    """True under `streamlit run` and AppTest; False when a test imports this file for its
+    helpers (bare mode). Drawing the page in bare mode left an open form behind (Dec 2)."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        return get_script_run_ctx() is not None
+    except Exception:
+        return True
+
+
+if _under_streamlit():
+    main()

@@ -44,8 +44,7 @@ def _canvas(monkeypatch):
 
 
 def _first_visit(monkeypatch, browser, remember_me=True):
-    at = new_app()
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    at = new_app(demo=False)
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value(TOKEN)
     if not remember_me:
         next(c for c in at.sidebar.checkbox if c.label == "Remember me on this browser").uncheck()
@@ -113,7 +112,7 @@ def test_a_recent_ai_plan_is_shown_again_at_no_cost(monkeypatch):
     assert browser.plan and TOKEN not in browser.plan and "Riley" not in browser.plan   # encrypted
 
     no_model(monkeypatch)                                       # the next visit must not call the model
-    at = new_app()                                              # a new visit, same browser
+    at = new_app(demo=False)                                              # a new visit, same browser
     plan = at.session_state["plan"]
     assert at.session_state["canvas"] is not None and plan.mode == "agent"
     assert plan.usage.get("restored_made") and plan.usage["cost_usd"] == 0
@@ -133,7 +132,7 @@ def test_an_old_ai_plan_gives_way_to_a_fresh_quick_plan(monkeypatch):
     monkeypatch.setattr(time, "time", real)
     assert browser.plan
     no_model(monkeypatch)
-    at = new_app()
+    at = new_app(demo=False)
     assert at.session_state["plan"].mode == "scorer_only"
 
 
@@ -162,6 +161,6 @@ def test_the_auto_ai_choice_is_remembered_with_the_connection(monkeypatch):
     at.sidebar.checkbox(key="auto_ai").check().run()
     assert remember.unseal(browser.conn)["a"] is True
     Scripted.made.clear()
-    at = new_app()                                              # next visit: connects and runs the AI itself
+    at = new_app(demo=False)                                              # next visit: connects and runs the AI itself
     assert at.sidebar.checkbox(key="auto_ai").value is True
     assert at.session_state["plan"].mode == "agent" and len(Scripted.made) == 1

@@ -78,3 +78,21 @@ def test_an_unknown_time_zone_is_shown_with_the_zone_used():
     snap["profile"]["time_zone"] = "Mars/Olympus"
     _apply(at, snap)
     assert "Unknown time zone 'Mars/Olympus' in the data: dates are shown in America/New_York." in texts(at)
+
+
+# --- Dec 2: what opens under a priority ----------------------------------------------------
+def test_a_priority_opens_on_its_reason_instructions_and_link_only():
+    at = new_app()
+    t = texts(at)
+    assert "First step:" not in t and "Why this rank" not in t and "(score " not in t
+    assert "📝 Upload one PDF." in t or "📝 Read the case" in t                 # Canvas instructions, short
+    assert "📄 Syllabus: “" in t                                                 # a syllabus-only exam: its line
+    assert "Open in Canvas" not in t                                            # the demo's links are fictional
+
+
+def test_instructions_are_cut_at_a_sentence():
+    from app import brief
+    long = "Upload one PDF on Gradescope. " + "Show every step of the derivation clearly. " * 10
+    out = brief(long)
+    assert out.startswith("Upload one PDF on Gradescope.") and out.endswith(".") and len(out) <= 220
+    assert brief("<b>hi</b>​ there") == "<b>hi</b> there"                   # zero-width dropped; md() escapes at display

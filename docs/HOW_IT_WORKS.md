@@ -20,7 +20,7 @@ Your deadlines are spread over Canvas assignments, syllabi, announcements and ca
 
 ### Your data and limits
 
-- <!-- connect -->A fictional student by default. *My Canvas* is optional: paste a token once and, with *Remember me* ticked, your browser keeps the connection (and your last AI plan, for 24 hours), encrypted with a key only this server has, until the token expires or you press Disconnect; the server stores nothing, and the app only reads (GET) from Canvas. The Quick plan runs on this server only; the AI plan sends your course text (never the token) to the model.<!-- /connect --><!-- locked -->The demo uses fictional data only; your edits stay in your session.<!-- /locked --> No email is ever sent.
+- <!-- connect -->**My Canvas** in the sidebar, or a fictional student (**ⓘ** → *Demo student*). Paste a Canvas token once and, with *Remember me* ticked, your browser keeps the connection (and your last AI plan, for 24 hours), encrypted with a key only this server has, until the token expires or you press Disconnect; the server stores nothing, and the app only reads (GET) from Canvas. The Quick plan runs on this server only; the AI plan sends your course text (never the token) to the model.<!-- /connect --><!-- locked -->The demo uses fictional data only; your edits stay in your session.<!-- /locked --> No email is ever sent.
 - **Caps** on every AI run (model calls, tool calls, dollars, time) and on the app's shared key per day. Data someone already ran replays at $0. If the AI fails or hits a cap, you still get the plan computed by code.
 
 ### Try it here, keep it in your own Claude

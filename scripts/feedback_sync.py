@@ -14,7 +14,7 @@ Every answer is text from an anonymous stranger, and the issues are public. So:
   dropped), capped, wrapped, and put in a code block it cannot close, so it cannot ping
   anyone (@name), link, embed an image or format anything;
 - the bot locks each issue it opens, so strangers cannot comment (teammates still can);
-- the hidden id on each issue is a hash of what is shown, never of what was removed;
+- the hidden id on each issue is keyed with a secret, so nobody can guess back what was removed;
 - at most MAX_PER_RUN issues per run and MAX_PER_DAY per day: a flood waits in the Sheet;
 - standard library only, no repository code imported; it reads one URL (the published CSV)
   and talks to the GitHub API, nothing else.
@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -39,9 +40,10 @@ import re
 import sys
 import textwrap
 import time
+import unicodedata
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
@@ -77,16 +79,22 @@ _TS = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$")
 _MARKER = re.compile(r"^<!-- feedback-id: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d) ([0-9a-f]{12}) -->$")
 _WATERMARK = re.compile(r"^<!-- feedback-watermark: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)((?: [0-9a-f]{12})*) -->$")
 
-# Control, zero-width and direction-changing characters: they hide or reorder text.
-_HIDDEN = re.compile(
-    "[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160"
-    "\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f"
-    "\ufeff\uffa0\ufff0-\ufffb]"
-)
+# Characters that hide or reorder text: every control, format (zero-width, direction, the
+# invisible "tag" letters used to smuggle instructions), private-use and unassigned character,
+# plus blank fillers and variation selectors.
+_HIDDEN_CATEGORIES = {"Cc", "Cf", "Co", "Cn", "Cs"}
+_HIDDEN_EXTRA = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
+
+
+def drop_hidden(text: str) -> str:
+    text = _HIDDEN_EXTRA.sub("", text.replace("\u2028", "\n").replace("\u2029", "\n"))
+    return "".join(c for c in text if c == "\n" or unicodedata.category(c) not in _HIDDEN_CATEGORIES)
 # Links go first: calendar feeds (Google's "secret address", Outlook's published link, Canvas
 # feeds) carry their secret in the path, and nobody triaging should open a stranger's link.
 _LINK = re.compile(r"(?i)\b(?:https?|webcal|ftp)://([^\s/?#]+)\S*")
-_BARE_LINK = re.compile(r"(?i)(?<![\w@.\-])(?:[a-z0-9\-]+\.)+[a-z]{2,}/\S+")
+_TLDS = ("com|net|org|edu|gov|mil|int|io|ai|co|me|app|dev|ly|gl|gg|so|to|tv|cc|biz|info|xyz|site|online|link|"
+         "us|uk|ca|au|de|fr|it|es|nl|ch|se|no|fi|dk|be|at|ie|pt|pl|cz|ru|cn|jp|kr|in|br|mx|sg|hk|tw|il|nz|za|eu")
+_BARE_LINK = re.compile(rf"(?i)(?<![\w@.\-])(?:[a-z0-9\-]+\.)+(?:{_TLDS})/\S+")   # not "syllabus.pdf/.docx"
 _SECRETS = (
     (re.compile(r"(?<!\d)\d+~[A-Za-z0-9]{20,}"), "[removed: looked like a Canvas token]"),
     (re.compile(r"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"), "[removed: looked like a GitHub token]"),
@@ -99,6 +107,8 @@ _SECRETS = (
 )
 _EMAIL = re.compile(r"(?<![\w.+%\-])[\w.+\-]+(?:@|%40)[\w\-]+(?:\.[\w\-]+)+")
 _PHONE = re.compile(r"(?<![\d\w])(?:\+\d{1,3}[\s.\-]?)?\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}(?![\d\w])")
+_INTL_PHONE = re.compile(r"(?<![\w+])\+\d[\d\s().\-]{6,20}\d(?!\w)")          # "+33 6 12 34 56 78"
+_NATIONAL_PHONE = re.compile(r"(?<![\w.:/\-])(?:0[1-9](?:([ .\-]?)\d{2})(?:\1\d{2}){3}|0\d{4}[ \-]?\d{6})(?![\w.:/\-])")
 
 
 class SyncError(Exception):
@@ -113,13 +123,16 @@ class Answer:
     broke: str        # raw text, as typed (capped)
     rating: Optional[int]
     good: str
+    key: str = field(default="", repr=False, compare=False)
 
     @property
     def id(self) -> str:
-        """A hash of what the issue shows, never of the raw text: the id is public, and a hash
-        of a removed email or password could be brute-forced back."""
-        raw = "\n".join((self.ts, ",".join(self.tried), clean(self.broke), str(self.rating), clean(self.good)))
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+        """Public, so keyed: an HMAC with a key only the workflow has (the CSV link, which
+        already gives the raw answers). A plain hash would let anyone brute-force a removed
+        email or password back; a hash of the cleaned text would change whenever clean()
+        does, and the bot would post the answer again."""
+        raw = "\n".join((self.ts, ",".join(self.tried), self.broke, str(self.rating), self.good))
+        return hmac.new(self.key.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()[:12]
 
     @property
     def marker(self) -> str:
@@ -139,7 +152,7 @@ def check_url(url: str) -> str:
     return url
 
 
-def parse_csv(text: str) -> list[Answer]:
+def parse_csv(text: str, key: str = "") -> list[Answer]:
     """The published tab -> answers. Refuses a tab that is not the answers-only one."""
     rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
     if not rows:
@@ -164,10 +177,10 @@ def parse_csv(text: str) -> list[Answer]:
             continue
         if not _TS.match(ts.strip()):
             raise SyncError(f"Row {i}: the timestamp must look like 2026-12-01 19:10:41 "
-                            "(TEXT(...;\"yyyy-mm-dd hh:mm:ss\") in the published tab).")
+                            "(TEXT(...;\"yyyy-mm-dd HH:mm:ss\") in the published tab).")
         answers.append(Answer(ts=ts.strip().replace("T", " "), tried=tried_words(tried),
                               broke=broke[: 4 * MAX_ANSWER], rating=parse_rating(rating),
-                              good=good[: 4 * MAX_ANSWER]))
+                              good=good[: 4 * MAX_ANSWER], key=key))
     return sorted(answers, key=lambda a: a.ts)
 
 
@@ -192,13 +205,15 @@ def clean(text: str) -> str:
     capped. Cut first, so no pattern ever runs on a huge cell."""
     text = (text or "")[: 4 * MAX_ANSWER]
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
-    text = _HIDDEN.sub("", text)
+    text = drop_hidden(text)
     text = _LINK.sub(_host, text)
     text = _BARE_LINK.sub("[link removed]", text)
     for pattern, note in _SECRETS:
         text = pattern.sub(note, text)
     text = _EMAIL.sub("[email removed]", text)
     text = _PHONE.sub("[phone removed]", text)
+    text = _INTL_PHONE.sub(lambda m: "[phone removed]" if sum(c.isdigit() for c in m.group(0)) >= 8 else m.group(0), text)
+    text = _NATIONAL_PHONE.sub("[phone removed]", text)
     text = "\n".join(line.rstrip() for line in text.strip().split("\n"))
     text = re.sub(r"\n{3,}", "\n\n", text)
     if len(text) > MAX_ANSWER:
@@ -281,7 +296,7 @@ def posted_state(issues: list[dict], now: datetime) -> State:
         if issue.get("pull_request") or (issue.get("user") or {}).get("login") != BOT:
             continue
         last = _last_line(issue)
-        if SUMMARY_LABEL in _labels(issue) or _WATERMARK.match(last):
+        if _WATERMARK.match(last) or (issue.get("title") == SUMMARY_TITLE and not _MARKER.match(last)):
             if issue.get("state") == "open":
                 boards.append(issue)
             w = _WATERMARK.match(last)
@@ -335,7 +350,7 @@ def summary_body(answers: list[Answer], watermark: Optional[str], at_watermark: 
     lines += ["", "_Kept up to date by scripts/feedback_sync.py. Don't edit: its last line is the "
               "bot's memory. Triage: docs/FEEDBACK.md._"]
     if watermark:   # the newest timestamp posted, and the ids posted at that very second
-        ids = "".join(f" {i}" for i in sorted(at_watermark)[:50])
+        ids = "".join(f" {i}" for i in sorted(at_watermark)[:2000])
         lines += [f"<!-- feedback-watermark: {watermark.replace(' ', 'T')}{ids} -->"]
     return "\n".join(lines)
 
@@ -414,7 +429,8 @@ def run(env: dict, dry_run: bool, fetch: Callable[[str], str] = fetch_csv, api: 
     since = (env.get("FEEDBACK_SINCE") or "").strip().replace("T", " ")
     if since and not _TS.match(since):
         raise SyncError("FEEDBACK_SINCE must look like 2026-12-01 21:00:00 (Sheet time).")
-    answers = [a for a in parse_csv(fetch(env["FEEDBACK_CSV_URL"])) if not since or a.ts >= since]
+    url = env["FEEDBACK_CSV_URL"].strip()
+    answers = [a for a in parse_csv(fetch(url), key=url) if not since or a.ts >= since]
     state = posted_state(list_issues(api, repo, token), now)
     todo, older = pending(answers, state)
     room = max(0, min(MAX_PER_RUN, MAX_PER_DAY - state.today))
@@ -422,19 +438,24 @@ def run(env: dict, dry_run: bool, fetch: Callable[[str], str] = fetch_csv, api: 
     say(f"{len(answers)} answers in the Sheet, {len(state.ids)} already posted, {len(new)} to post now"
         + (f", {waiting} waiting for the next run (limits: {MAX_PER_RUN}/run, {MAX_PER_DAY}/day)" if waiting else "")
         + (f", {older} older than the newest posted answer and skipped" if older else "") + ".")
-    posted = dict(state.posted)
-    for i, a in enumerate(new):
-        if dry_run:
-            say(f"\n--- would open: {title(a)}\n{issue_body(a)}")
-            continue
-        if i:
-            pause(PAUSE)
-        made = api("POST", f"/repos/{repo}/issues", token, {"title": title(a), "body": issue_body(a), "labels": [LABEL]})
-        posted[a.id] = a.ts
-        _lock(api, repo, token, (made or {}).get("number"), say)
+    posted, failed = dict(state.posted), None
+    try:
+        for i, a in enumerate(new):
+            if dry_run:
+                say(f"\n--- would open: {title(a)}\n{issue_body(a)}")
+                continue
+            if i:
+                pause(PAUSE)
+            made = api("POST", f"/repos/{repo}/issues", token, {"title": title(a), "body": issue_body(a), "labels": [LABEL]})
+            posted[a.id] = a.ts
+            _lock(api, repo, token, (made or {}).get("number"), say)
+    except SyncError as e:          # remember what did get posted before failing the run
+        failed = e
     watermark = max([state.newest or ""] + list(posted.values())) or None
     at_watermark = tuple(i for i, ts in posted.items() if ts == watermark)
     sync_summary(api, repo, token, answers, state.scoreboard, watermark, at_watermark, dry_run, say)
+    if failed:
+        raise failed
     return 0
 
 

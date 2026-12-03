@@ -557,7 +557,8 @@ SYNC_NOW = datetime(2026, 11, 30, 15, tzinfo=timezone.utc)
 
 
 def _files_under(out: Path) -> list[Path]:
-    return sorted(p for p in out.rglob("*") if p.is_file())
+    """Every file in the mirror except the sync's own record of what it downloaded."""
+    return sorted(p for p in out.rglob("*") if p.is_file() and p != out / sync.STATE_DIR / sync.MANIFEST_FILE)
 
 
 def test_canvas_files_none_when_denied():

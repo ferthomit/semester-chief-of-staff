@@ -241,8 +241,12 @@ def test_sync_never_replaces_a_file_the_student_annotated(tmp_path):
     sync.run_sync(ta.make_source(ta.FakeCanvas()), out, deadlines=False, notes=False, now=ta.SYNC_NOW)
     assert notes.read_bytes() == b"my annotations"
     update = out / ta.C1 / sync._with_id("notes.txt", "Canvas update")
-    assert update.read_bytes() == b"no"                         # Canvas's version, next to it
-    again = ta.FakeCanvas()
+    assert not update.exists()                                  # Canvas did not change: no copy
+    changed = ta.FakeCanvas(bodies={14: b"new version"})        # the instructor replaced it
+    sync.run_sync(ta.make_source(changed), out, deadlines=False, notes=False, now=ta.SYNC_NOW)
+    assert notes.read_bytes() == b"my annotations"
+    assert update.read_bytes() == b"new version"                # Canvas's version, next to it
+    again = ta.FakeCanvas(bodies={14: b"new version"})
     sync.run_sync(ta.make_source(again), out, deadlines=False, notes=False, now=ta.SYNC_NOW)
     assert not again.got("/files/14/download")                  # not downloaded every 2 hours
 

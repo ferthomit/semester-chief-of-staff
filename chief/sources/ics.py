@@ -19,6 +19,7 @@ import hashlib
 import ipaddress
 import math
 import re
+import sys
 import time
 import zlib
 from datetime import date, datetime, time as dtime, timedelta, timezone, tzinfo
@@ -74,6 +75,61 @@ _MAX_TEXT_CHARS = 5_000_000
 
 _UTC = ZoneInfo("UTC")
 _EVENT_FIELDS = set(getattr(CalendarEvent, "__dataclass_fields__", {}))
+
+# A rule that never matches ("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30": every February 30th)
+# has no occurrence in the window, so the budget above lets it through, but dateutil keeps
+# looking for its next date until the year 9999: about 2 seconds of CPU per series, and
+# hundreds fit in the demo data anyone can edit. So expansion also gets a CPU-time limit
+# (this thread's CPU, so a busy server does not cut off a normal calendar), checked by a
+# trace function: dateutil is pure Python, so it runs on every step. A calendar that hit
+# the limit is remembered by its hash and refused at once on the next rerun.
+_EXPAND_CPU_SECONDS = 3.0
+_TOO_COMPLEX = "That calendar is too complex to read."
+_too_complex_digests: dict[str, None] = {}   # insertion-ordered; the oldest go first
+_MAX_REMEMBERED = 256
+
+
+class _ExpansionTimeout(BaseException):
+    """Raised by the trace function. BaseException, so a library's `except Exception`
+    (recurring_ical_events skips bad series that way) cannot swallow it."""
+
+
+def _digest(text: Any, cpu_seconds: float) -> str:
+    if isinstance(text, str):
+        text = text.encode("utf-8", "surrogatepass")
+    if not isinstance(text, bytes):
+        return ""
+    return f"{hashlib.sha256(text).hexdigest()}:{cpu_seconds}"
+
+
+def _remember_too_complex(digest: str) -> None:
+    if not digest:
+        return
+    _too_complex_digests[digest] = None
+    while len(_too_complex_digests) > _MAX_REMEMBERED:
+        try:
+            _too_complex_digests.pop(next(iter(_too_complex_digests)), None)
+        except (StopIteration, RuntimeError):  # another session changed it meanwhile
+            break
+
+
+def _between_with_limit(query: Any, lo: datetime, hi: datetime, seconds: float) -> list:
+    deadline = time.thread_time() + seconds
+    calls = 0
+
+    def tracer(frame: Any, event: str, arg: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if not calls & 255 and time.thread_time() > deadline:
+            raise _ExpansionTimeout
+        return None  # no per-line tracing: only calls (and generator resumes) are counted
+
+    previous = sys.gettrace()
+    sys.settrace(tracer)
+    try:
+        return query.between(lo, hi)
+    finally:
+        sys.settrace(previous)
 
 
 class IcsError(Exception):
@@ -434,12 +490,18 @@ def parse_ics(
     *,
     default_tz: str = "America/New_York",
     max_events: int = 500,
+    cpu_seconds: float = _EXPAND_CPU_SECONDS,
 ) -> list[CalendarEvent]:
     """Events (recurrences expanded) that overlap [start_utc, end_utc), sorted by start,
     at most `max_events`. Raises IcsError("Couldn't read that calendar file.") on
-    malformed text. Individual broken events are skipped rather than failing the file."""
+    malformed text. Individual broken events are skipped rather than failing the file.
+    Expanding the recurrences may take at most `cpu_seconds` of CPU, else
+    IcsError("That calendar is too complex to read.")."""
     if isinstance(text, (str, bytes)) and len(text) > _MAX_TEXT_CHARS:
         raise IcsError(f"That calendar is too large (over {_size_label(_MAX_TEXT_CHARS)}).")
+    digest = _digest(text, cpu_seconds)
+    if digest and digest in _too_complex_digests:
+        raise IcsError(_TOO_COMPLEX)
     try:
         cal = icalendar.Calendar.from_ical(text)
     except Exception:
@@ -459,7 +521,10 @@ def parse_ics(
     _drop_expensive_series(cal, lo, hi)
     try:
         query = recurring_ical_events.of(cal, skip_bad_series=True, calendar_query=_TolerantQuery)
-        occurrences = query.between(lo, hi)
+        occurrences = _between_with_limit(query, lo, hi, cpu_seconds)
+    except _ExpansionTimeout:
+        _remember_too_complex(digest)
+        raise IcsError(_TOO_COMPLEX) from None
     except Exception:
         raise IcsError(_UNREADABLE) from None
 

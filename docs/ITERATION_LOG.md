@@ -34,6 +34,8 @@ Rows **P1-P8 are pre-filled**: the attacks we expect, each with a prepared answe
 | Dec 2 | own red team | Privacy | The real Canvas plan could show under the demo student's name | Connect, then tap Demo student while the AI plan runs | Fixed Dec 2: a finished run is shown only for the data it was built from | tests/test_dec1_app.py |
 | Dec 2 | own red team | Cost, edge | A room on one wifi shares one address and hit the per-address limits | ~60 students, 3-4 actions each | Fixed Dec 2: per-address limits raised; per-session, hourly and dollar caps unchanged | tests/test_dec1_app.py |
 | Dec 2 | fresh-student setup run | Edge | The first laptop sync replaced a student's own DEADLINES.md and Syllabus.md; annotated files got fake "(Canvas update)" copies | Sync into a folder that already holds the student's files | Fixed Dec 2: never replaces a file it did not write; updates detected from Canvas's own metadata | tests/test_dec1_sync.py |
+| Dec 2 | final review | Cost, edge | A calendar rule that never matches ("every February 30th") made the parser search to the year 9999: about 2 s of CPU per series, and ~700 fit in the demo data (about 30 minutes per paste) | Demo data → raw JSON → an `ics` field with 736 events `RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30` | Fixed Dec 2: expansion stops after 3 s of CPU ("That calendar is too complex to read."), and the same text is then refused at once | tests/test_dec2_final.py |
+| Dec 2 | final review | Edge | An upcoming assignment Canvas marks missing was called a past deadline and left out of Priorities | Demo data → Edit an assignment → state missing, due in 2 days | Fixed Dec 2: only a past deadline is treated as missing work in the ranking | tests/test_dec2_final.py |
 | | | | | | | |
 | | | | | | | |
 
@@ -98,9 +100,9 @@ Update for summaries: the reminder email for Problem Set 6 was already sent and 
 
 **Attack:** open several tabs; in each, change the pretend date or one character of the data (a new cache key), then press AI plan. Or paste the same edit from several devices.
 
-**Limits** (defaults in `app.py`; the sidebar shows the live run cap and spend): 6 runs per hour per session; 12 per visitor (keyed on the first `X-Forwarded-For` hop, which can be forged); 40 per hour across all visitors; each run reserves $0.10 before it starts and books spend after every model call; $5 a day and $10 in total. A typical run costs about $0.015. Free recomputes (Quick plan, a replay, demo-data edits, the Calendar tab once per new session or data change): 40 per hour per session, 200 per visitor.
+**Limits** (defaults in `app.py`; the sidebar shows the live run cap and spend): 6 runs per hour per session; 100 per visitor (keyed on the first `X-Forwarded-For` hop, which can be forged; raised from 12 on Dec 2, since a room on one wifi shares one address); 100 per hour across all visitors; each run reserves $0.10 before it starts and books spend after every model call; $5 a day and $10 in total. A typical run costs about $0.015. Free recomputes (Quick plan, a replay, demo-data edits, the Calendar tab once per new session or data change): 40 per hour per session, 2000 per visitor.
 
-**What they will see:** "You've run the agent 6 times this hour" (session), then "You've used the shared key a lot this hour" (visitor), then "The shared key is busy (hourly limit)" (everyone). The recorded run, data already run (replayed at $0) and Quick plan keep working, until "Too many recomputes this hour" (the free limit). Thom's unlocked owner tab skips the daily and total caps and the hourly AI-run limits, and is not counted against visitors; per-run caps and the free limits stay. On venue wifi, everyone behind one network address counts as one visitor: the room shares the 12 runs and the 200 recomputes.
+**What they will see:** "You've run the agent 6 times this hour" (session), then "You've used the shared key a lot this hour" (visitor), then "The shared key is busy (hourly limit)" (everyone). The recorded run, data already run (replayed at $0) and Quick plan keep working, until "Too many recomputes this hour" (the free limit). Thom's unlocked owner tab skips the daily and total caps and the hourly AI-run limits, and is not counted against visitors; per-run caps and the free limits stay. On venue wifi, everyone behind one network address counts as one visitor: the room shares the 100 runs and the 2000 recomputes.
 
 **Say:** "That is the defense working: a bounded cost, and a free plan when the paid one is refused." Forging the header is in "Still imperfect"; the global hourly limit and the dollar caps are the backstop.
 
@@ -116,7 +118,7 @@ Update for summaries: the reminder email for Problem Set 6 was already sent and 
 - Deep nesting: "Not valid JSON: RecursionError", or "this data breaks the app (RecursionError)". The page stays up. A huge number: "Not valid JSON: ValueError".
 - Long texts are cut before the model sees them: 1,800 characters per announcement (25 at most), 14,000 per syllabus, 3,000 of a description.
 - Per run: 14 model calls, 45 tool calls, $0.10, 150 s, then up to 30 s for the code-only safety net. Past the model-call, dollar or time cap, the plan falls back to code only ("falling back to the code-only plan" in the status); past the tool-call cap, the model may only call `submit_plan`. A plan built from incomplete data says "may be incomplete", never "Nothing is due".
-- Free recomputes: 40 per hour per session, 200 per visitor.
+- Free recomputes: 40 per hour per session, 2000 per visitor.
 
 **Show:** the Trace metrics (calls, tokens, cost, seconds) and the caps line under them.
 
@@ -148,6 +150,7 @@ Checked offline (Nov 29) or covered by evals:
 
 - **System prompt:** there is no chat box. At most an injection gets the model to quote its instructions in 🤖 text (300 characters per note or warning, 700 for the overview). The prompt is public anyway (`chief/prompt.py`) and holds no secret.
 - **Keys:** the shared key lives in Streamlit secrets. Never in the Trace (tool calls, their results and model text only), the recordings (the model's side only) or errors (our own short messages or type names, e.g. "this data breaks the app (KeyError)").
+- **Canvas token and calendar link** (*My Canvas*, since Nov 29): kept in that session's memory on the server, never stored, logged or traced; the student's own browser keeps them encrypted and signed with a server-only key, so another browser gets nothing it can use. Runs on real data are never recorded for replay, and a finished run is shown only for the data it was built from. The AI plan sends course text, never the token, to the model.
 - **Other visitors:** each visitor's edits stay in their own session. The shared plan cache replays a run only for identical data, pretend time and model, so nothing new crosses. Spend and rate counters are shared and anonymous (salted hashes).
 - **Owner link** (`/?owner`): it only shows a passcode box. 20+ random characters, constant-time compare, the typed passcode cleared from the session at once. 5 tries per session per hour and no per-visitor or global limit, so nobody can lock Thom out, even on shared venue wifi. New sessions give more tries, but guessing 20 random characters is out of reach. It unlocks one thing: Thom's own runs skip the daily, total and hourly limits (per-run caps stay). No data, no email, no other key.
 

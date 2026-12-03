@@ -64,3 +64,16 @@ For Alexandre, who is improving the priorities. Covers the website and the scori
 - Points can be NaN, Infinity or 400 digits long in odd data: normalize, the scorer and the laptop sync treat them as unknown (PR #2).
 - When two test suites run at once they share `~/.semester-chief/ledger.json`: give each `CHIEF_DATA_DIR=<its own temp folder>`, or rate-limit tests fail at random.
 - Full write-ups in Thom's Drive (ask him; not in the repo): "Student deadline agent landscape" (competitors, what students use) and "Streamlit app robustness attacks".
+
+## 8. Next feature idea (Thom, Dec 2): a chat on the right
+
+- **What:** a chat panel on the right where the student asks about their priorities and anything in the documents the site already reads (syllabus PDFs, assignment instructions, announcements, course files), with answers that link to the right Canvas page or file.
+- **Why, with a real example:** on Dec 2 Thom could not find the hackathon submission deadline. It is only in the instructions PDF ("Deliverables — 11:59pm, Thursday 3 December": app URL and video, submitted on Canvas), not in a Canvas assignment, so a Canvas-based deadline list shows only "Fri Dec 4 (time TBC) Hackathon" from the syllabus. A chat that reads course files would answer in seconds. It also shows that deadlines hide in files other than the syllabus, which today's syllabus-only extraction does not scan.
+- **How it could fit the current design (suggestions, not built):**
+  - Reuse the agent's read-only tools (assignments, syllabus text, announcements) and the PDF/DOCX text extraction `chief/sources/canvas_live.py` already has for syllabi, extended to course files.
+  - Every answer carries a verbatim quote that code checks against the source text (the same check as syllabus deadlines), and links built only from Canvas data (the item's or file's own Canvas URL), never from model text.
+  - Dates and order still come from code: the chat explains and points, it does not re-rank.
+  - Course text is untrusted: the same hidden-text stripping and flags as the agent; no send or write tools.
+  - Cost: the same caps as AI plan (per run, per session, per hour, per day).
+  - Layout: Streamlit has no right-hand sidebar; a right column on desktop, and the chat input under the week (or in a popover) on phones.
+  - CLAUDE.md's feature freeze applies: after Friday unless the team decides otherwise.

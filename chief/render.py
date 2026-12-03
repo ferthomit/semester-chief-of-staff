@@ -87,20 +87,9 @@ def _unlisted_claims(plan: Plan) -> list:
     return out
 
 
-def _first_steps(plan: Plan) -> list[tuple[str, str]]:
-    """(title, first step) for the urgent lines that have one from the model."""
-    by_id = {e.ranked.item.id: e for e in plan.entries}
-    out = []
-    for ln in (plan.week.urgent if plan.week else []):
-        e = by_id.get(ln.item_id)
-        if e is not None and e.from_model and e.first_step:
-            out.append((e.ranked.item.title, e.first_step))
-    return out
-
-
 def plan_text(plan: Plan, footer: str = "") -> str:
-    """The email: the week in the student's weekly-plan format, the AI's first steps for the
-    urgent items, then the warnings. Short on purpose."""
+    """The email: the week in the student's weekly-plan format, then the warnings. Short on purpose.
+    (The model's "first steps" are not shown since Dec 3: generic, made-up advice.)"""
     lines = [f"{APP_NAME}: {date_range(plan)}", ""]
     if plan.week and plan.week.incomplete:
         lines += ["Some courses could not be loaded, so this list may be incomplete.", ""]
@@ -127,11 +116,6 @@ def plan_text(plan: Plan, footer: str = "") -> str:
     if unlisted:
         lines += ["Check these dates (an announcement may change them): "
                   + "; ".join(f"{defang(it.course_name)}: {defang(it.title)}" for it in unlisted), ""]
-    steps = _first_steps(plan)
-    if steps:
-        lines.append("FIRST STEPS (written by the AI; dates and order are set by code)")
-        lines += [f"- {defang(t)}: {defang(s)}" for t, s in steps]
-        lines.append("")
     if plan.flags or plan.warnings:
         lines.append("WARNINGS")
         for ref, fs in _group(plan.flags).items():
@@ -159,7 +143,7 @@ def plan_markdown(plan: Plan) -> str:
     # Past deadlines Canvas marks missing are only the "check it" line above, never row 1.
     entries = [e for e in plan.entries if e.ranked.bucket != "overdue"]
     if entries:
-        md += ["## Details", "", "| # | When | Course | Item | Why | First step |", "|---|---|---|---|---|---|"]
+        md += ["## Details", "", "| # | When | Course | Item | Why |", "|---|---|---|---|---|"]
         for i, e in enumerate(entries, 1):
             it = e.ranked.item
             due = fmt_local(it.due_utc, plan.tzname, it.time_known, plan.generated_utc) if it.due_utc else "no date"
@@ -171,7 +155,7 @@ def plan_markdown(plan: Plan) -> str:
             if it.source == "syllabus":
                 due += f" ({SYLLABUS_ONLY})"
             md.append(f"| {i} | {due} | {_mdesc(defang(it.course_name))} | {title} | "
-                      f"{_mdesc(defang(e.why))} | {_mdesc(defang(e.first_step))} |")
+                      f"{_mdesc(defang(e.why))} |")
     more = _more_line(plan)
     if more:
         md += ["", _mdesc(more)]
@@ -206,11 +190,6 @@ def plan_html(plan: Plan, footer: str = "") -> str:
     if unlisted:
         blocks.append('<p style="color:#b54708">Check these dates (an announcement may change them): '
                       + esc("; ".join(f"{defang(it.course_name)}: {defang(it.title)}" for it in unlisted)) + "</p>")
-    steps = _first_steps(plan)
-    if steps:
-        blocks.append('<h3 style="margin:14px 0 4px">First steps <span style="font-weight:400;color:#667085;font-size:12px">'
-                      '(written by the AI; dates and order are set by code)</span></h3><ul style="margin:0;padding-left:22px">'
-                      + "".join(f"<li>{esc(defang(t))}: {esc(defang(s))}</li>" for t, s in steps) + "</ul>")
     warn = "".join(
         f"<li>{esc(defang(fs[0]['course']))}: <code>{esc(defang(ref))}</code> contains text aimed at an AI "
         f"({esc(', '.join(sorted({f['rule'].replace('_', ' ') for f in fs})))}). Ignored.</li>"

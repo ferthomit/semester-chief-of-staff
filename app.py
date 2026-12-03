@@ -1677,9 +1677,8 @@ def _line_label(i: int, ln) -> str:
 def item_details(plan: Plan, r, entry) -> None:
     it = r.item
     claim_badge(plan, it)
-    if entry is not None:
+    if entry is not None:   # the model's "first step" is not shown (Dec 3): it was generic, made-up advice
         st.markdown(("🤖 " if entry.from_model else "") + md(entry.why))
-        st.markdown(f"→ *First step:* {md(entry.first_step)}")
     st.caption(f"Why this rank (score {r.score}): " + "; ".join(md(x) for x in r.reasons))
     if it.source == "syllabus":
         st.caption("📄 **Only in the syllabus, not posted in Canvas.** Syllabus dates are often out of date: "
@@ -2851,7 +2850,7 @@ def chat_panel() -> None:
     plan, ws = ss().get("plan"), ss().get("plan_ws")
     turns = chat_turns()
     # Scrolls to the newest answer; empty, it stays short (on a phone it comes after the whole plan).
-    box = st.container(height=440 if turns else None, border=True)
+    box = st.container(height=440 if turns else "content", border=True)
     with box:
         if not turns:
             st.caption(CHAT_EXAMPLES)

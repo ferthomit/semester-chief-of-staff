@@ -296,3 +296,17 @@ def test_syllabus_only_deadlines_are_labelled_wherever_they_show(monkeypatch):
     from chief import render
     plan = at.session_state["plan"]
     assert "only in the syllabus" in render.plan_markdown(plan) and "only in the syllabus" in render.plan_text(plan)
+
+
+def test_no_first_step_anywhere(monkeypatch):
+    # Dec 3 (Thom): the model's "first step" was generic, made-up advice; it is no longer shown.
+    no_model(monkeypatch)
+    at = new_app()
+    plan = at.session_state["plan"]
+    assert any(e.from_model and e.first_step for e in plan.entries)      # the recorded run still has them
+    shown = all_text(at) + "\n".join(e.label for e in at.expander)
+    assert "First step" not in shown and "first step" not in shown.lower()
+    from chief import render
+    for out in (render.plan_markdown(plan), render.plan_text(plan), render.plan_html(plan)):
+        assert "first step" not in out.lower()
+        assert not any(e.first_step and e.first_step in out for e in plan.entries)

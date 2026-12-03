@@ -394,7 +394,10 @@ def restore_last_plan() -> bool:
     got = lastplan.restore(payload)
     if got is None:
         return False
-    ss().plan, ss().plan_ws = got
+    plan, ws = got
+    if apply_checkins(ws):                   # ignored or checked-in work stays out
+        plan = rebuilt(ws, plan)
+    ss().plan, ss().plan_ws = plan, ws
     ss().deadlines_cache = None
     return True
 
@@ -435,7 +438,8 @@ def init_state() -> None:
     s.setdefault("ics_url", "")               # owned by the Calendar link widget (gone once connected)
     s.setdefault("ics_link", "")              # the link kept after Connect (no widget owns this key)
     s.setdefault("plan", None)
-    s.setdefault("auto_ai", False)            # run the AI plan by itself after Connect (off: Dec 1)
+    s.setdefault("auto_ai", False)
+    s.setdefault("ignored", {})               # mode -> {item id: {"label", "status"}}: overdue work given up            # run the AI plan by itself after Connect (off: Dec 1)
     s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
     s.setdefault("llm_mode", "shared" if SHARED_KEY else "own")
@@ -738,9 +742,24 @@ def _workspaces() -> list[Workspace]:
     return out
 
 
+MAX_IGNORED = 80
+
+
+def ignored_now() -> dict:
+    """Overdue work the student chose to ignore, for the data on screen (demo or Canvas)."""
+    return ss().setdefault("ignored", {}).setdefault(ss().source_mode, {})
+
+
 def apply_checkins(ws: Workspace) -> bool:
-    """Mark the items the student checked in as done (they leave the plan). True if any changed."""
+    """Mark the items the student checked in as done, or ignored (they leave the plan). True if any changed."""
     changed = False
+    for iid, info in list(ignored_now().items()):
+        it = ws.items.get(iid)
+        if it is not None and "ignored_by_student" not in it.flags:
+            info.setdefault("status", it.status)
+            it.status = "submitted"           # off the ranking, like work handed in
+            it.flags.append("ignored_by_student")
+            changed = True
     for iid in dict(ss().get("done_ids") or {}):
         it = ws.items.get(iid)
         if it is not None and not it.done:
@@ -804,6 +823,39 @@ def _undo_done(iid: str) -> None:
             it.flags.remove("checked_in_done")
             it.status = str(info.get("status") or "open")
     refresh_plan()
+
+
+def save_ignored() -> None:
+    """Keep the ignored items with the connection this browser remembers (ids only; the oldest
+    go first if the sealed value would be too long). Nothing is kept without Remember me."""
+    if ss().source_mode != "canvas":
+        return
+    data = remember.unseal(ss().get("memory_known"))
+    if data is None:
+        return
+    ids = list(ignored_now())[-MAX_IGNORED:]
+    while ids and remember.seal({**data, "x": ids}) is None:
+        ids.pop(0)
+    update_saved(x=ids)
+
+
+def ignore_item(iid: str, label: str) -> None:
+    ignored_now()[iid] = {"label": label[:200]}
+    for ws in _workspaces():
+        apply_checkins(ws)
+    refresh_plan()
+    save_ignored()
+
+
+def unignore_item(iid: str) -> None:
+    info = ignored_now().pop(iid, None) or {}
+    for ws in _workspaces():
+        it = ws.items.get(iid)
+        if it is not None and "ignored_by_student" in it.flags:
+            it.flags.remove("ignored_by_student")
+            it.status = str(info.get("status") or "open")
+    refresh_plan()
+    save_ignored()
 
 
 def _choose(iid: str, label: str) -> None:
@@ -1214,12 +1266,18 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
     # keep the link under a key no widget owns.
     ss().ics_link = str((saved or {}).get("c") or "" if saved is not None else ss().get("ics_url") or "").strip()
     ss().ics_cache, ss().ics_error = None, ""
+    # Overdue work ignored before: from the remembered connection (a returning browser), or kept
+    # from the one this paste replaces (a new token for the same student).
+    old = saved if saved is not None else (remember.unseal(ss().get("memory_known")) or {})
+    ss().setdefault("ignored", {})["canvas"] = {str(i): {"label": ""} for i in (old.get("x") or [])
+                                                if isinstance(i, str)}
     if keep:
         ss().saved_forgotten = False
         if saved is not None and "a" in saved:
             ss().auto_ai = bool(saved.get("a"))       # before the box is drawn on this run
         payload = {"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
-                   "s": {str(k): v for k, v in ss().short_names.items()}, "a": bool(ss().get("auto_ai"))}
+                   "s": {str(k): v for k, v in ss().short_names.items()}, "a": bool(ss().get("auto_ai")),
+                   "x": list(ss()["ignored"]["canvas"])[-MAX_IGNORED:]}
         if saved is not None and isinstance(saved.get("i"), int):
             payload["i"] = saved["i"]        # the 90 days count from the first paste
         remember_connection(payload)
@@ -1364,6 +1422,7 @@ def canvas_panel() -> None:
                         st.rerun()
         if st.button("Disconnect", help="Forget the token on this browser and in this session."):
             forget_saved()
+            ss().setdefault("ignored", {})["canvas"] = {}
             ss().canvas = None
             ss().canvas_profile = None
             ss().canvas_courses = []
@@ -1949,8 +2008,32 @@ def show_plan(plan: Plan) -> None:
             for r in rest:
                 tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
                 course = (getattr(plan, "labels", None) or {}).get(r.item.course_id) or r.item.course_name
-                st.markdown(f"- {md(_due(r, plan.tzname))}: {md(course)}: {item_link(r.item.title, r.item.url)}"
-                            f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
+                line = (f"- {md(_due(r, plan.tzname))}: {md(course)}: {item_link(r.item.title, r.item.url)}"
+                        f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
+                if r.bucket != "overdue":
+                    st.markdown(line)
+                    continue
+                c1, c2 = st.columns([8, 1], vertical_alignment="center")
+                c1.markdown(line)
+                c2.button("Ignore", key=f"ignore_{r.item.id}", type="tertiary", on_click=ignore_item,
+                          args=(r.item.id, f"{course}: {r.item.title}"),
+                          help="Given up for good: off your plan and the missing line. "
+                               + ("Remembered on this browser." if ss().get("memory_known") else "For this session."))
+    ignored = ignored_now()
+    if ignored:
+        titles = {}
+        for ws in _workspaces():
+            for iid in ignored:
+                it = ws.items.get(iid)
+                if it is not None:
+                    titles[iid] = f"{(getattr(plan, 'labels', None) or {}).get(it.course_id) or it.course_name}: {it.title}"
+        shown = [iid for iid in ignored if iid in titles or ignored[iid].get("label")]
+        if shown:
+            with st.expander(f"Ignored ({len(shown)})"):
+                for iid in shown:
+                    c1, c2 = st.columns([8, 1], vertical_alignment="center")
+                    c1.markdown(f"- {md(titles.get(iid) or ignored[iid].get('label'))}")
+                    c2.button("Restore", key=f"unignore_{iid}", type="tertiary", on_click=unignore_item, args=(iid,))
     if not PUBLIC_LEAN and plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))

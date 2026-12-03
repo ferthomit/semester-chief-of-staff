@@ -20,6 +20,7 @@ Everything needed for submission is built and live. Deliverables: **app URL + 2-
 - **AI plan on request.** After Connect: the last AI plan this browser keeps (under 24 h, replayed at $0 from what Canvas answered then; chief/lastplan.py), else the Quick plan; "Run the AI plan automatically when I connect" (off by default, remembered) brings back the Nov 29 behavior.
 - **Priority details:** the 🤖 reason, the instructions in one or two sentences (or the syllabus line) and Open in Canvas; no first step, score or "Why this rank".
 - **Token storage reviewed:** "Remember me" (untick on a shared computer), 90 days counted from the paste, dedicated `REMEMBER_SECRET` (set it in Streamlit Secrets: every remembered browser then pastes its token once more). Red-team P1/P2/P6 fixed (tests/test_dec1_fixes.py). `./run_local.sh` runs the app locally (`--test` before a pull request).
+- **Ignore overdue work** (second pull request): "Ignore" on an overdue line in *Everything else* takes it off the plan, the missing line and the read-aloud; *Ignored (n)* → Restore. With Remember me the ids are kept in the remembered connection ("x", encrypted, oldest dropped if too long); Disconnect forgets them. tests/test_ignore.py.
 - docs/VIDEO_SCRIPT.md still shows the old screens: re-walk it on `?demo`.
 
 ## Do these, in this order (each line: what, why, done when)

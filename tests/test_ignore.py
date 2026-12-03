@@ -93,3 +93,20 @@ def test_without_remember_me_the_list_lasts_for_the_session_only(monkeypatch):
     iid = str(btn.key)[len("ignore_"):]
     btn.click().run()
     assert iid not in ranked_ids(at) and browser.value == ""
+
+
+def test_the_missing_count_drops_with_each_ignore(monkeypatch):
+    import re
+    _canvas(monkeypatch)
+    at = _connect(monkeypatch, FakeBrowser(""))
+
+    def count():
+        m = re.search(r"Canvas marks (\d+) past deadline", texts(at))
+        return int(m.group(1)) if m else 0
+
+    n = count()
+    assert n >= 1 and len(overdue_buttons(at)) == n               # every missing line can be ignored
+    for k in range(1, min(n, 3) + 1):
+        overdue_buttons(at)[0].click().run()
+        assert not at.exception, [e.value for e in at.exception]
+        assert count() == n - k

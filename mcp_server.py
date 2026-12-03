@@ -2,13 +2,21 @@
 same read-only tools the app uses. Your Claude does the reasoning; this server only reads
 Canvas and runs the deterministic scorer. No LLM key needed here.
 
-Runs locally over stdio, with YOUR token in YOUR environment (never sent anywhere else):
+Runs locally over stdio. It reads CANVAS_URL and CANVAS_TOKEN from its environment (no
+token: the demo data); the token goes only to your Canvas:
 
     # demo data (no credentials):
     claude mcp add semester-chief -- python /path/to/mcp_server.py
-    # your Canvas:
-    claude mcp add semester-chief -e CANVAS_URL=https://canvas.mit.edu -e CANVAS_TOKEN=... \
-        -- python /path/to/mcp_server.py
+    # your Canvas: in the repo, save the token once in this computer's credential store
+    # (hidden prompt)...
+    python -m chief.sync --canvas-url https://canvas.mit.edu --save-token
+    # ...then a shell reads it from there each time the server starts (that Python also
+    # needs `keyring`, from requirements-local.txt):
+    claude mcp add semester-chief -e CANVAS_URL=https://canvas.mit.edu -- sh -c \\
+        'CANVAS_TOKEN="$(python -m keyring get semester-chief-of-staff canvas.mit.edu)" exec python /path/to/mcp_server.py'
+
+Never pass the token itself with `-e CANVAS_TOKEN=...`: Claude Code would keep it in plain text
+in ~/.claude.json.
 
 Then ask Claude: "What should I work on this week?"
 

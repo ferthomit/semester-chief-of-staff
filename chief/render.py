@@ -26,9 +26,9 @@ def _safe_url(u: str | None) -> str | None:
 
 
 def _mdesc(s: str) -> str:
-    """Escape text for a Markdown file: no raw HTML, links, images or table breaks."""
+    """Escape text for a Markdown file: no raw HTML, links, images, strikethrough or table breaks."""
     s = html.escape(str(s or ""), quote=False).replace("|", "/").replace("\n", " ")
-    return re.sub(r"([\\`*_\[\]!#])", r"\\\1", s)
+    return re.sub(r"([\\`*_\[\]!#~])", r"\\\1", s)
 
 
 def _more_line(plan: Plan) -> str:
@@ -156,7 +156,7 @@ def plan_markdown(plan: Plan) -> str:
         md += ["## Details", "", "| # | When | Course | Item | Why | First step |", "|---|---|---|---|---|---|"]
         for i, e in enumerate(plan.entries, 1):
             it = e.ranked.item
-            due = fmt_local(it.due_utc, plan.tzname, it.time_known) if it.due_utc else "no date"
+            due = fmt_local(it.due_utc, plan.tzname, it.time_known, plan.generated_utc) if it.due_utc else "no date"
             title = _mdesc(defang(it.title))
             if _safe_url(it.url):
                 title = f"[{title}]({it.url.replace('(', '%28').replace(')', '%29')})"

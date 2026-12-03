@@ -33,7 +33,7 @@ BUCKET_LABEL = {
     "this_week": "Due in the next 7 days",
     "start_now": "Start now (big, due later)",
     "later": "Later",
-    "no_date": "Graded, no date in Canvas",
+    "no_date": "Counts for a grade, no due date in Canvas",
 }
 PLAN_BUCKETS = ("overdue", "today", "this_week", "start_now")
 PLAN_LIMIT = 12             # priorities shown, beyond the Canvas work that is always shown
@@ -44,9 +44,15 @@ MISSING_GIVE_UP_DAYS = 21   # missing work older than this is shown but not boos
 MAJOR_LOOKAHEAD_DAYS = 14   # exams, projects and 50+ point items due within this window are 'start now'
 
 
+def known_points(item: Item) -> Optional[float]:
+    """The item's points, or None when unknown. NaN or infinite points (bad data) count as unknown."""
+    p = item.points
+    return p if p is None or math.isfinite(p) else None
+
+
 def lead_days(item: Item) -> float:
     """How many days before the due date this kind of work should be started."""
-    p = item.points or 0.0
+    p = known_points(item) or 0.0
     k = item.kind
     if k == "exam":
         return 5.0
@@ -63,9 +69,10 @@ def lead_days(item: Item) -> float:
 
 def weight(item: Item) -> float:
     w = KIND_WEIGHT.get(item.kind, 0.3)
-    if item.points:
-        w += min(item.points / 100.0, 1.0) * 0.5
-    elif item.points == 0 or item.kind in ("reading", "case_prep"):
+    pts = known_points(item)
+    if pts:
+        w += min(pts / 100.0, 1.0) * 0.5
+    elif pts == 0 or item.kind in ("reading", "case_prep"):
         w *= 0.8   # ungraded
     said = item.title or ""
     if item.source == "syllabus" and item.kind not in ("exam", "project"):
@@ -87,10 +94,11 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
             continue
         reasons: list[str] = []
         w = weight(it)
-        if it.points:
-            reasons.append(f"{it.points:g} points")
+        pts = known_points(it)
+        if pts:
+            reasons.append(f"{pts:g} points")
         if it.due_utc is None:
-            if (it.points or 0) > 0 or it.kind in ("exam", "project"):
+            if (pts or 0) > 0 or it.kind in ("exam", "project"):
                 out.append(Ranked(it, round(5 + 10 * w, 1), "no_date", None,
                                   reasons + ["graded but no due date in Canvas: check the syllabus or ask"]))
             continue
@@ -110,25 +118,25 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
 
         if it.status == "missing":
             days_late = -hours_left / 24.0
-            reasons.insert(0, f"MISSING: was due {fmt_local(it.due_utc, tzname, it.time_known)} ({humanize_delta(it.due_utc, now)})")
+            reasons.insert(0, f"MISSING: was due {fmt_local(it.due_utc, tzname, it.time_known, now)} ({humanize_delta(it.due_utc, now)})")
             if days_late <= MISSING_GIVE_UP_DAYS:
-                score += 40.0 * min(1.0, max(0.25, (it.points or 25) / 100.0))
+                score += 40.0 * min(1.0, max(0.25, (pts or 25) / 100.0))
             else:
                 reasons.append("very late: check whether it can still be submitted")
             bucket = "overdue"
         else:
-            reasons.insert(0, f"due {fmt_local(it.due_utc, tzname, it.time_known)} ({humanize_delta(it.due_utc, now)})")
+            reasons.insert(0, f"due {fmt_local(it.due_utc, tzname, it.time_known, now)} ({humanize_delta(it.due_utc, now)})")
             if local_day(it.due_utc, tzname) == today:
                 bucket = "today"
             elif it.due_utc <= horizon:
                 bucket = "this_week"
             elif start_by <= now + timedelta(days=2) or (
                     it.due_utc <= now + timedelta(days=MAJOR_LOOKAHEAD_DAYS)
-                    and (it.kind in ("exam", "project") or (it.points or 0) >= 50)):
+                    and (it.kind in ("exam", "project") or (pts or 0) >= 50)):
                 # Major work due within two weeks belongs in this week's plan even if its
                 # nominal start date is a few days away (found by held-out eval case 08).
                 bucket = "start_now"
-                reasons.append(f"{it.kind.replace('_', ' ')} needs ~{lead:g} days: start by {fmt_local(start_by, tzname, False).replace(' (time TBC)', '')}")
+                reasons.append(f"{it.kind.replace('_', ' ')} needs ~{lead:g} days: start by {fmt_local(start_by, tzname, False, now).replace(' (time TBC)', '')}")
             else:
                 bucket = "later"
         if not it.time_known:

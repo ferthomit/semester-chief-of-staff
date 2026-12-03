@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import bisect
 import hashlib
+import math
 import re
 from datetime import date, datetime
 from typing import Any, Iterable, Optional
@@ -142,7 +143,9 @@ def assignment_item(raw: dict[str, Any], course: Course, now: datetime) -> Optio
     pts = raw.get("points_possible")
     try:
         pts = float(pts) if pts is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):   # OverflowError: a 400-digit integer
+        pts = None
+    if pts is not None and not math.isfinite(pts):   # NaN / Infinity (non-standard JSON): unknown
         pts = None
     visible, hidden = guard.to_text(raw.get("description"), 20000)
     flags = []

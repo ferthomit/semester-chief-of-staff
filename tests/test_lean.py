@@ -181,7 +181,8 @@ def test_default_student_opens_on_the_recorded_ai_run_at_no_cost(monkeypatch):
 def test_changed_data_needs_the_shared_key_and_then_is_cached_for_everyone(monkeypatch):
     no_model(monkeypatch)
     at = add_announcement(new_app())
-    assert at.session_state["plan"] is None
+    plan = at.session_state["plan"]                                   # the new week at once, code only (Dec 1)
+    assert plan.mode == "scorer_only" and not plan.usage.get("replayed")
     assert button(at, "✨ AI plan").disabled                          # no shared key, no recording: Quick plan only
 
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
@@ -401,7 +402,8 @@ def test_pretend_date_changes_take_effect_every_time(monkeypatch):
     at = new_app()
     w = at.sidebar.date_input(key="demo_anchor_input")
     w.set_value(date(2026, 12, 4)).run()
-    assert at.session_state["demo_anchor"] == date(2026, 12, 4) and at.session_state["plan"] is None
+    assert at.session_state["demo_anchor"] == date(2026, 12, 4)
+    assert at.session_state["plan"].mode == "scorer_only"            # the new day's week at once (Dec 1)
     at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 3)).run()
     assert at.session_state["demo_anchor"] == date(2026, 12, 3)
     assert at.session_state["plan"] is not None and at.session_state["plan"].usage.get("replayed")
@@ -422,7 +424,7 @@ def test_a_huge_integer_in_the_json_editor_is_refused_cleanly(monkeypatch):
     ta.set_value('{"a": ' + "1" * 5000 + "}")
     button(at, "Apply JSON").click().run()
     assert not at.exception
-    assert any("Not valid JSON" in e.value for e in at.error)
+    assert [e.value for e in at.error] == ["Not applied: one of the numbers is too long."]
     assert not any("could not be shown" in e.value for e in at.error)
 
 
@@ -831,7 +833,8 @@ def test_a_finished_ai_run_survives_a_click(monkeypatch):
     at = _connect(monkeypatch)
     done = _copy.copy(at.session_state["plan"])
     done.mode = "agent"
-    at.session_state["agent_box"] = {"done": (done, at.session_state["plan_ws"])}
+    at.session_state["agent_box"] = {"done": (done, at.session_state["plan_ws"]),
+                                     "for": ("canvas", at.session_state["conn_id"])}   # the data it was built for
     at.run()
     assert at.session_state["plan"].mode == "agent"
 

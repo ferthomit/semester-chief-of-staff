@@ -67,9 +67,9 @@ class FakeBrowser:
     def read(self):
         return self.value
 
-    def mount(self, want, known):
-        if isinstance(want, str):
-            self.value = want
+    def mount(self, want, known, expect=None):
+        if isinstance(want, str) and (not isinstance(expect, str) or self.value == expect):
+            self.value = want                                   # like the real JS: compare-and-swap
 
 
 def _browser_sends(monkeypatch, value):
@@ -188,3 +188,36 @@ def test_short_names_and_a_late_calendar_link_are_remembered_too(monkeypatch):
     saved = remember.unseal(browser.value)
     assert saved["c"] == "https://cal.example.com/late.ics" and saved["s"][str(cid)] == "Mine"
     assert saved["t"] == TOKEN
+
+
+def test_a_new_connection_reaches_the_browser_before_the_slow_work(monkeypatch):
+    """Dec 2 (Thom: "it asks for my token again"): the save used to be sent at the END of the run
+    after Connect, i.e. after Canvas loading and the AI plan; a student who left or whose phone
+    slept in that minute was never remembered. It is now sent at the start of that run."""
+    _canvas(monkeypatch)
+    browser = _browser_sends(monkeypatch, "")
+    events = []
+    real_mount = browser.mount
+
+    def mount(want, known, expect=None):
+        events.append(("mount", want))
+        real_mount(want, known, expect)
+    monkeypatch.setattr(remember, "mount", mount)
+    import chief.tools as tools
+    real_load = tools.Workspace.load_assignments
+
+    def load(self, cid):
+        events.append(("canvas", cid))
+        return real_load(self, cid)
+    monkeypatch.setattr(tools.Workspace, "load_assignments", load)
+    at = new_app()
+    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    _token_field(at).set_value(TOKEN)
+    events.clear()
+    button(at, "Connect").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    saves = [i for i, (kind, want) in enumerate(events) if kind == "mount" and isinstance(want, str) and want]
+    loads = [i for i, (kind, _) in enumerate(events) if kind == "canvas"]
+    assert saves and loads, events
+    assert saves[0] < loads[0], events                          # sent before the plan loads Canvas
+    assert remember.unseal(browser.value)["t"] == TOKEN

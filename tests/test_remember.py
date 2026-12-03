@@ -67,9 +67,9 @@ class FakeBrowser:
     def read(self):
         return self.value
 
-    def mount(self, want, known):
-        if isinstance(want, str):
-            self.value = want
+    def mount(self, want, known, expect=None):
+        if isinstance(want, str) and (not isinstance(expect, str) or self.value == expect):
+            self.value = want                                   # like the real JS: compare-and-swap
 
 
 def _browser_sends(monkeypatch, value):

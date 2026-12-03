@@ -293,6 +293,10 @@ def browser_memory() -> None:
     a visit, a remembered connection opens My Canvas instead of the demo."""
     if not PUBLIC_CONNECT:
         return
+    want = ss().get("memory_want")
+    if isinstance(want, str) and want != ss().get("memory_sent"):
+        browser_memory_sync()              # a save or delete still on its way: send it before the slow
+        #                                    work below (Canvas loading, the AI plan), so leaving early keeps it
     saved = remember.read()
     if saved is None:                      # no answer yet: ask now, not after the whole page
         if not getattr(_RUN, "memory_mounted", False):
@@ -1181,8 +1185,9 @@ def canvas_panel() -> None:
         with st.form("canvas_connect", border=False, enter_to_submit=True):
             url = st.text_input("Canvas URL", value=f"https://{allowed.split(',')[0].strip().lstrip('*.')}")
             token = st.text_input("Canvas access token", type="password",
-                                  help="Your browser remembers it, encrypted, so you paste it once (until it "
-                                       "expires or you Disconnect); the server stores nothing. The app only makes "
+                                  help="This browser remembers it, encrypted, so you paste it once here (until it "
+                                       "expires or you Disconnect; other browsers and private windows ask again); "
+                                       "the server stores nothing. The app only makes "
                                        "read (GET) calls, but a token carries your full Canvas permissions: delete "
                                        "it in Canvas when you stop using it.")
             settings = https_or_none(str(url or "").strip().rstrip("/") + "/profile/settings")
@@ -1192,9 +1197,10 @@ def canvas_panel() -> None:
                             "the bottom.\n"
                             "2. **+ New access token**. Purpose: `chief of staff`. Expires: the end of the term.\n"
                             "3. **Generate token**, copy it, paste it above, and press **Enter**.\n"
-                            "4. This browser remembers it until it expires. Canvas shows a token only once: for "
-                            "another browser or phone, keep it in your password manager, or keep everything in your "
-                            "own Claude (bottom of this sidebar).")
+                            "4. This browser remembers it, encrypted, until it expires or you Disconnect. Another "
+                            "browser, your phone or a private window asks again, and Canvas shows a token only once: "
+                            "keep it in your password manager (e.g. Apple Passwords, as a password for your Canvas "
+                            "site), or keep everything in your own Claude (bottom of this sidebar).")
             st.caption("Connect builds your plan with the AI: it sends your course text (assignments, syllabi, "
                        "announcements) and, if you add a calendar link, your event titles to the model; never the "
                        "token. Your browser remembers the connection, encrypted; this site's server keeps nothing.")

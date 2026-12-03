@@ -8,6 +8,7 @@ font = "sans serif"
 
 [server]
 maxUploadSize = 2
+maxMessageSize = 10                 # MB (default 200); the app sends at most a few hundred KB (demo JSON box: 200 KB)
 
 [browser]
 gatherUsageStats = false

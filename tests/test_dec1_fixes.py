@@ -168,3 +168,20 @@ def test_a_section_exam_is_still_a_deadline_of_its_course():
     ev = normalize.calendar_event(_raw_event(title="Midterm exam (Section A)", effective_context_code="course_38621"), {})
     it = normalize.event_item(ev, {38621: Course(id=38621, name="15.433 FinMkts", code="15.433")})
     assert it is not None and it.course_id == 38621
+
+
+# --- Dec 3: plan.md follows what the app shows ---------------------------------------------
+def test_plan_md_has_the_week_and_the_details_the_app_shows():
+    from chief import render
+    at = new_app()
+    plan = at.session_state["plan"]
+    md = render.plan_markdown(plan, links=False)
+    assert md.startswith("# Plan for ") and "AI plan" in md
+    for part in ("## Priorities by ", "## Important, not urgent", "## From your calendar", "## On the horizon",
+                 "Canvas marks 1 past deadline as missing", "## Details"):
+        assert part in md, part
+    assert "### FIN 556 DFE: Midterm exam" in md and "📄 Syllabus: “Thursday, December 10: Midterm exam" in md
+    assert "🤖 " in md and "📝 Upload one PDF." in md
+    assert "First step" not in md and "| Why |" not in md and "score" not in md.lower()
+    assert "](https://" not in md                                   # the demo's links are made up
+    assert "Open in Canvas" in render.plan_markdown(plan, links=True)

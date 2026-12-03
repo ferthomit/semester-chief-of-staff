@@ -134,3 +134,37 @@ def test_tests_never_read_a_local_secrets_file():
     from tests.conftest import NO_SECRETS_FILE
     files = config.get_option("secrets.files")
     assert files == [NO_SECRETS_FILE] and not any(os.path.exists(f) for f in files)
+
+
+# --- Dec 3: section lectures are classes of their course; hidden parent events are not shown ---
+def _raw_event(**kw):
+    base = {"id": 1, "title": "15.433/15.4331 Financial Markets (Section A)", "start_at": "2026-12-03T13:30:00Z",
+            "end_at": "2026-12-03T15:00:00Z", "context_code": "course_section_901"}
+    base.update(kw)
+    return base
+
+
+def test_a_section_lecture_belongs_to_its_course():
+    from chief import normalize
+    ev = normalize.calendar_event(_raw_event(effective_context_code="course_38621"), {})
+    assert ev is not None and ev.course_id == 38621
+    ev = normalize.calendar_event(_raw_event(all_context_codes="course_section_901,course_38621"), {})
+    assert ev is not None and ev.course_id == 38621
+    ev = normalize.calendar_event(_raw_event(), {})                  # no course given at all: still shown
+    assert ev is not None and ev.course_id is None
+
+
+def test_a_hidden_course_event_with_section_children_is_not_shown():
+    from chief import normalize
+    parent = _raw_event(id=2, title="15.433/15.4331 Financial Markets", context_code="course_38621",
+                        all_day=True, all_day_date="2026-12-03", hidden=True)
+    assert normalize.calendar_event(parent, {}) is None
+    assert normalize.calendar_event({**parent, "hidden": False}, {}) is not None
+
+
+def test_a_section_exam_is_still_a_deadline_of_its_course():
+    from chief import normalize
+    from chief.models import Course
+    ev = normalize.calendar_event(_raw_event(title="Midterm exam (Section A)", effective_context_code="course_38621"), {})
+    it = normalize.event_item(ev, {38621: Course(id=38621, name="15.433 FinMkts", code="15.433")})
+    assert it is not None and it.course_id == 38621

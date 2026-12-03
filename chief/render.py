@@ -15,7 +15,7 @@ from .agent import Plan
 from .claims import NOTE as CLAIM_NOTE, has_claim
 from .summary import horizon_text, more_line, past_line
 from .dates import fmt_local, to_local
-from .guard import defang
+from .guard import defang, plain
 from .scorer import BUCKET_LABEL
 
 APP_NAME = "Semester chief of staff"
@@ -43,7 +43,7 @@ def _more_line(plan: Plan) -> str:
         what = f"{len(more)} more due this week or to start soon"
     else:
         what = f"{len(more)} more to start soon"
-    return f"{what} (not shown here; see the Calendar tab in the app, or the attached calendar file)."
+    return f"{what} (not shown here; see the app, or the calendar file)."
 
 
 def _group(flags: list[dict]) -> dict[str, list[dict]]:
@@ -143,31 +143,84 @@ def plan_text(plan: Plan, footer: str = "") -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def plan_markdown(plan: Plan) -> str:
-    md = [f"# Plan for {date_range(plan)}", ""]
+BRIEF_CHARS = 220
+
+
+def brief(text: str | None, limit: int = BRIEF_CHARS) -> str:
+    """One or two sentences of untrusted text, cut at a sentence (or word) end."""
+    t = plain(text or "", limit=2000)
+    if len(t) <= limit:
+        return t
+    cut = t[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return cut[:end + 1] if end >= limit // 3 else cut.rsplit(" ", 1)[0] + "…"
+
+
+def _ranked_by_id(plan: Plan) -> dict:
+    out = {}
+    for r in ([e.ranked for e in plan.entries] + list(getattr(plan, "more", None) or [])
+              + list(getattr(plan, "later", None) or []) + list(getattr(plan, "no_date", None) or [])):
+        out.setdefault(r.item.id, r)
+    return out
+
+
+def plan_markdown(plan: Plan, links: bool = True) -> str:
+    """The week as the app shows it, to keep or share (Dec 3): the summary card, then what opens
+    under each priority: the reason (🤖 when the AI wrote it), the instructions in one or two
+    sentences (or the syllabus line the date came from) and the link. `links`: False for the
+    demo student, whose Canvas links are made up."""
+    made = fmt_local(plan.generated_utc, plan.tzname)
+    how = "AI plan" if plan.mode == "agent" else "Quick plan (code only, no syllabus reading)"
+    md = [f"# Plan for {date_range(plan)}", "",
+          f"_{_mdesc(f'Made {made} ({plan.tzname}) · {how}. Dates, order and links are set by code; 🤖 marks text written by the AI.')}_", ""]
+    w = plan.week
+    if w and w.incomplete:
+        md += ["Some courses could not be loaded, so this list may be incomplete.", ""]
     for heading, items in _week_lines(plan):
         md.append(f"## {_mdesc(heading)}")
         md += [f"{i}. {_mdesc(defang(ln.text))}" + (f" ({_mdesc(_tag_text(ln.tags))})" if ln.tags else "")
                for i, ln in enumerate(items, 1)] or ["Nothing here."]
+        if w is not None and items is w.urgent and w.more_urgent:
+            md.append(_mdesc(defang(more_line(w))))
         md.append("")
-    if plan.week and plan.week.exams:
-        md += [f"**Exam dates:** {_mdesc(defang(', '.join(plan.week.exams)))}", ""]
-    if plan.entries:
-        md += ["## Details", "", "| # | When | Course | Item | Why | First step |", "|---|---|---|---|---|---|"]
-        for i, e in enumerate(plan.entries, 1):
-            it = e.ranked.item
-            due = fmt_local(it.due_utc, plan.tzname, it.time_known, plan.generated_utc) if it.due_utc else "no date"
-            title = _mdesc(defang(it.title))
-            if _safe_url(it.url):
-                title = f"[{title}]({it.url.replace('(', '%28').replace(')', '%29')})"
+    if w and w.calendar:
+        md += ["## From your calendar"] + [f"- {_mdesc(defang(c))}" for c in w.calendar] + [""]
+    if w and w.horizon:
+        md += ["## On the horizon"] + [f"- {_mdesc(defang(horizon_text(ln)))}" for ln in w.horizon] + [""]
+    if w and w.exams:
+        md += [f"**Exam dates:** {_mdesc(defang(', '.join(w.exams)))}", ""]
+    if w and w.past:
+        md += [_mdesc(defang(past_line(w))), ""]
+
+    ranked, entries = _ranked_by_id(plan), {e.ranked.item.id: e for e in plan.entries}
+    details = []
+    for _, items in _week_lines(plan):
+        for ln in items:
+            r = ranked.get(ln.item_id)
+            if r is None:
+                continue
+            it, e = r.item, entries.get(ln.item_id)
+            block = [f"### {_mdesc(defang(ln.text))}"]
+            if e is not None and e.why:
+                block.append(("🤖 " if e.from_model else "") + _mdesc(defang(e.why)))
+            if "suspicious_text" in (it.flags or []):
+                block.append("📝 Instructions not shown: they contain text aimed at an AI.")
+            elif it.description and brief(it.description):
+                block.append(f"📝 {_mdesc(defang(brief(it.description)))}")
+            elif it.evidence:
+                block.append(f"📄 Syllabus: “{_mdesc(defang(brief(it.evidence)))}”")
             if has_claim(it):
-                due += f" ⚠️ {CLAIM_NOTE}"
-            md.append(f"| {i} | {due} | {_mdesc(defang(it.course_name))} | {title} | "
-                      f"{_mdesc(defang(e.why))} | {_mdesc(defang(e.first_step))} |")
+                block.append(f"⚠️ {_mdesc(CLAIM_NOTE)}")
+            url = _safe_url(it.url) if links else None
+            if url:
+                block.append(f"[Open in Canvas]({url.replace('(', '%28').replace(')', '%29')})")
+            details.append("\n\n".join(block))
+    if details:
+        md += ["## Details", ""] + [d + "\n" for d in details]
     more = _more_line(plan)
     if more:
-        md += ["", _mdesc(more)]
-    return "\n".join(md) + "\n"
+        md += [_mdesc(more)]
+    return "\n".join(md).rstrip() + "\n"
 
 
 def plan_html(plan: Plan, footer: str = "") -> str:

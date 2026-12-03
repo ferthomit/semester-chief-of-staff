@@ -1818,18 +1818,7 @@ def _line_label(i: int, ln) -> str:
     return f"{i}. {ln.text}" + ("  ⚠️ check date" if ln.tags else "")
 
 
-BRIEF_CHARS = 220
-
-
-def brief(text: str | None, limit: int = BRIEF_CHARS) -> str:
-    """One or two sentences of untrusted text, cut at a sentence (or word) end."""
-    from chief import guard
-    t = guard.plain(text or "", limit=2000)
-    if len(t) <= limit:
-        return t
-    cut = t[:limit]
-    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
-    return cut[:end + 1] if end >= limit // 3 else cut.rsplit(" ", 1)[0] + "…"
+brief = render.brief      # one or two sentences of untrusted text (shared with the plan.md download)
 
 
 def item_details(plan: Plan, r, entry) -> None:
@@ -1987,7 +1976,7 @@ def exports(plan: Plan, more: list) -> None:
         del ss()[old]                         # one calendar file per session: the plan on screen
     ss()[key] = ics_text
     try:
-        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown",
+        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan, links=live_links()), file_name="plan.md", mime="text/markdown",
                            on_click="ignore")
     except Exception:
         d2.caption("The plan could not be exported.")

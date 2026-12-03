@@ -123,3 +123,14 @@ def test_reading_titles_with_ai_colon_are_not_flagged(text):
 ])
 def test_ai_colon_still_flagged_when_it_opens_a_sentence_or_gives_an_order(text):
     assert guard.scan(text), text
+
+
+def test_tests_never_read_a_local_secrets_file():
+    """./run_local.sh writes .streamlit/secrets.toml (a REMEMBER_SECRET, maybe an API key): the
+    tests must give the same results with or without it, and never spend from a local key."""
+    import os
+
+    from streamlit import config
+    from tests.conftest import NO_SECRETS_FILE
+    files = config.get_option("secrets.files")
+    assert files == [NO_SECRETS_FILE] and not any(os.path.exists(f) for f in files)

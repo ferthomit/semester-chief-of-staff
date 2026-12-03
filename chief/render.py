@@ -11,7 +11,7 @@ import html
 import re
 from datetime import timedelta
 
-from .agent import Plan
+from .agent import OVERDUE_STEP, Plan
 from .claims import NOTE as CLAIM_NOTE, has_claim
 from .summary import horizon_text, more_line, past_line
 from .dates import fmt_local, to_local
@@ -87,14 +87,25 @@ def _unlisted_claims(plan: Plan) -> list:
 
 
 def _first_steps(plan: Plan) -> list[tuple[str, str]]:
-    """(title, first step) for the urgent lines that have one from the model."""
+    """(title, first step) for the urgent lines that have one from the model. build_plan keeps a
+    model-written step only when it quotes the item's instructions, so nothing else gets here."""
     by_id = {e.ranked.item.id: e for e in plan.entries}
     out = []
     for ln in (plan.week.urgent if plan.week else []):
         e = by_id.get(ln.item_id)
-        if e is not None and e.from_model and e.first_step:
+        if e is not None and e.from_model and e.first_step and e.first_step != OVERDUE_STEP:
             out.append((e.ranked.item.title, e.first_step))
     return out
+
+
+def entry_step(e) -> str:
+    """The entry's one first-step line, as the app shows it: the step (the model's, kept only when
+    it quotes the instructions, or the code's overdue step), else a verbatim sentence of the
+    instructions, else ""."""
+    if e.first_step:
+        return e.first_step
+    instr = getattr(e, "instructions", "")
+    return f"From the instructions: “{instr}”" if instr else ""
 
 
 def plan_text(plan: Plan, footer: str = "") -> str:
@@ -163,7 +174,7 @@ def plan_markdown(plan: Plan) -> str:
             if has_claim(it):
                 due += f" ⚠️ {CLAIM_NOTE}"
             md.append(f"| {i} | {due} | {_mdesc(defang(it.course_name))} | {title} | "
-                      f"{_mdesc(defang(e.why))} | {_mdesc(defang(e.first_step))} |")
+                      f"{_mdesc(defang(e.why))} | {_mdesc(defang(entry_step(e)))} |")
     more = _more_line(plan)
     if more:
         md += ["", _mdesc(more)]

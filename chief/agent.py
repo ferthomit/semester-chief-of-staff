@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Callable, Optional
 
-from . import scorer
+from . import quotes, scorer
 from .budget import RunLimits
 from .dates import fmt_local
 from .llm import LLMConfig, LLMError, make_provider
@@ -35,8 +35,10 @@ SAFETY_NET_SECONDS = 30.0
 class PlanEntry:
     ranked: Ranked
     why: str
-    first_step: str
+    first_step: str                # the model's step (kept only when it quotes the instructions), the
+                                   # code's overdue step, or "" (then `instructions` is shown, if any)
     from_model: bool
+    instructions: str = ""         # a verbatim sentence of the item's instructions, picked by code
 
 
 @dataclass
@@ -67,23 +69,37 @@ class Plan:
     # True when `summary` is the model's own text (else it was written by code).
     summary_from_model: bool = False
     labels: dict = field(default_factory=dict)         # {course id: "15.456 Fin Eng"}
+    # {item id: the syllabus line giving that kind of work's weight ("Problem sets 30%")}: verbatim, code-matched.
+    grading: dict = field(default_factory=dict)
+
+
+OVERDUE_STEP = "Check whether late submission is still possible, then submit what you have."
 
 
 def _default_note(r: Ranked) -> tuple[str, str]:
-    it = r.item
+    """The code's note: the scorer's first two reasons, and a first step only where code knows
+    one that fits (overdue work). The generic per-kind steps ("Open it, skim every question...")
+    are gone: the same sentence on every line told the student nothing. The entry shows a
+    sentence of the item's own instructions instead (`quotes.instruction_line`)."""
     why = "; ".join(r.reasons[:2])
-    step = {
-        "exam": "List the topics covered and do one practice problem per topic.",
-        "project": "Open the brief, list the deliverables, and agree who does what with your team.",
-        "assignment": "Open it, skim every question, and do the first one now.",
-        "quiz": "Review the slides for the topics it covers.",
-        "case_prep": "Read the case questions first, then skim the case for the numbers you need.",
-        "reading": "Skim the headings and the conclusion first.",
-        "event": "Put it in your calendar.",
-    }.get(it.kind, "Open it and decide the first concrete step.")
-    if r.bucket == "overdue":
-        step = "Check whether late submission is still possible, then submit what you have."
-    return why, step
+    return why, OVERDUE_STEP if r.bucket == "overdue" else ""
+
+
+def _grading_lines(ws: Workspace, ranked: list[Ranked]) -> dict[str, str]:
+    """{item id: syllabus grading line} for the ranked items whose course syllabus was read."""
+    by_course: dict[int, list[str]] = {}
+    out: dict[str, str] = {}
+    for r in ranked:
+        it = r.item
+        text = (getattr(ws, "syllabus_text", None) or {}).get(it.course_id)
+        if not text:
+            continue
+        if it.course_id not in by_course:
+            by_course[it.course_id] = quotes.grading_lines(text)
+        line = quotes.grading_line(it, by_course[it.course_id])
+        if line:
+            out[it.id] = line
+    return out
 
 
 def _hidden_plan_items(ranked: list[Ranked], shown: list[Ranked]) -> list[Ranked]:
@@ -106,12 +122,16 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
     entries = []
     for r in shown:
         note: Optional[PlanNote] = ws.notes.get(r.item.id)
+        instr = quotes.instruction_line(r.item)
         if note and (note.why or note.first_step):
             d_why, d_step = _default_note(r)
-            entries.append(PlanEntry(r, note.why or d_why, note.first_step or d_step, True))
+            # A model-written step is kept only if it quotes the instructions (4+ words in a row):
+            # otherwise it may be invented, and the entry shows the instructions line instead.
+            step = note.first_step if note.first_step and quotes.grounded(note.first_step, r.item.description) else ""
+            entries.append(PlanEntry(r, note.why or d_why, step or d_step, bool(note.why or step), instr))
         else:
             why, step = _default_note(r)
-            entries.append(PlanEntry(r, why, step, False))
+            entries.append(PlanEntry(r, why, step, False, instr))
     # Plan-bucket items that did not fit: kept on the Plan (the app lists them, the email
     # and plan.md say "N more due this week"), never dropped silently.
     more = _hidden_plan_items(ws.ranked, shown)
@@ -151,6 +171,8 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         week=summarize(ws.ranked, ws.now, ws.tzname, ws.labels(),
                        incomplete=ws.incomplete, calendar=ws.calendar, spoken_names=ws.spoken_names()),
         labels=ws.labels(),
+        grading=_grading_lines(ws, [e.ranked for e in entries] + list(more)
+                               + [r for r in ws.ranked if r.bucket in ("later", "no_date")]),
     )
 
 

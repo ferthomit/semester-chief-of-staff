@@ -13,7 +13,7 @@ from datetime import timedelta
 
 from .agent import Plan
 from .claims import NOTE as CLAIM_NOTE, has_claim
-from .summary import horizon_text, more_line, past_line
+from .summary import SYLLABUS_ONLY, horizon_text, more_line, past_line
 from .dates import fmt_local, to_local
 from .guard import defang
 from .scorer import BUCKET_LABEL
@@ -71,7 +71,8 @@ def _week_lines(plan: Plan) -> list[tuple[str, list]]:
 
 
 def _tag_text(tags: list[str]) -> str:
-    named = {"check this date": CLAIM_NOTE, "check the syllabus date": "the syllabus date may be wrong: check it"}
+    named = {"check this date": CLAIM_NOTE, "check the syllabus date": "the syllabus date may be wrong: check it",
+             SYLLABUS_ONLY: "only in the syllabus, not in Canvas: the date may be wrong, check it"}
     return ", ".join(named.get(t, t) for t in tags)
 
 
@@ -113,7 +114,8 @@ def plan_text(plan: Plan, footer: str = "") -> str:
     if plan.week and plan.week.calendar:
         lines += ["From your calendar"] + [f"- {defang(c)}" for c in plan.week.calendar] + [""]
     if plan.week and plan.week.horizon:
-        lines += ["On the horizon"] + [f"- {defang(horizon_text(ln))}" for ln in plan.week.horizon] + [""]
+        lines += ["On the horizon"] + [f"- {defang(horizon_text(ln))}" + (f" ({_tag_text(ln.tags)})" if ln.tags else "")
+                                       for ln in plan.week.horizon] + [""]
     if plan.week and plan.week.exams:
         lines += ["Exam dates: " + defang(", ".join(plan.week.exams)), ""]
     if plan.week and plan.week.past:
@@ -166,6 +168,8 @@ def plan_markdown(plan: Plan) -> str:
                 title = f"[{title}]({it.url.replace('(', '%28').replace(')', '%29')})"
             if has_claim(it):
                 due += f" ⚠️ {CLAIM_NOTE}"
+            if it.source == "syllabus":
+                due += f" ({SYLLABUS_ONLY})"
             md.append(f"| {i} | {due} | {_mdesc(defang(it.course_name))} | {title} | "
                       f"{_mdesc(defang(e.why))} | {_mdesc(defang(e.first_step))} |")
     more = _more_line(plan)

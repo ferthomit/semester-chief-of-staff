@@ -559,7 +559,7 @@ def test_raw_json_editor_never_shows_truncated_json():
     ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
     ta.set_value(compact)
     button(at, "Apply JSON").click().run()
-    assert any(s.value.startswith("Applied\\.") for s in at.success)   # + what Your week now shows
+    assert any(s.value.startswith("Applied\\.") for s in at.success)   # + what the Plan tab now shows
     shown = next(t for t in at.text_area if t.label == "Snapshot JSON").value
     assert json.loads(shown) == snap                                 # complete, valid JSON
     button(at, "Apply JSON").click().run()                           # re-applying unedited works

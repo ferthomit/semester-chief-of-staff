@@ -9,6 +9,7 @@ Deploy:        Streamlit Community Cloud (see README).
 """
 from __future__ import annotations
 
+import contextlib
 import hmac
 import logging
 import json
@@ -77,12 +78,13 @@ try:
             from chief.agent import Plan, build_plan, run_agent  # noqa: E402
             from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
             from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
-            from chief.llm import LLMConfig  # noqa: E402
+            from chief.llm import LLMConfig, LLMError  # noqa: E402
             from chief import mailer, netguard, remember, render, replay  # noqa: E402
             from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
             from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
             from chief.tools import Workspace  # noqa: E402
             from chief import names as _names, checks as _checks  # noqa: E402,F401  (imported under the lock too)
+            from chief import chat as chatbot  # noqa: E402
             import chief.sources.canvas_live  # noqa: E402,F401
             import chief.sources.ics  # noqa: E402,F401
             break
@@ -109,6 +111,12 @@ _CSS = """
 h4 {margin-bottom: 0 !important;}
 button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
 input:focus-visible, textarea:focus-visible {outline: 3px solid #A31F34 !important; outline-offset: 2px;}
+</style>
+"""
+# With the chat on the right, the page is wider so the plan keeps about its width.
+_CSS_CHAT = """
+<style>
+[data-testid="stMainBlockContainer"], .block-container {max-width: 1440px;}
 </style>
 """
 
@@ -159,6 +167,16 @@ SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 100)   # a class trying it 
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
 FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 2000)   # a room on one wifi: one visitor
 # clicking fast must not lock out the others (the per-session limit stops a single tab)
+# The chat on the right (Dec 3): questions about the data the plan read, answered by one model call
+# with sources. One secret switches it off: PUBLIC_CHAT = "0". Its questions count against the same
+# daily and total dollar caps as the AI plan. The ledger keeps 500 events per limit, so no limit
+# above 500 can work (they are capped there).
+CHAT_ON = PUBLIC_LEAN and os.environ.get("PUBLIC_CHAT", "1").strip().lower() not in {"0", "false", "no", "off"}
+CHAT_PER_SESSION = min(500, env_int("CHAT_PER_SESSION_PER_HOUR", 20))
+CHAT_PER_CLIENT = min(500, env_int("CHAT_PER_CLIENT_PER_HOUR", 200))   # a room on one wifi shares an address
+CHAT_PER_HOUR = min(500, env_int("CHAT_PER_HOUR", 200))
+CHAT_PER_DAY = min(500, env_int("CHAT_PER_DAY", 500))    # about $3 a day at most, inside the $5 daily cap
+CHAT_CAP = env_float("CHAT_CAP_USD", 0.03)               # reserved per question (a typical one costs ~$0.006)
 MAX_JSON_DEPTH = 32              # demo data editor: the generated student nests 6 levels deep
 REPO_URL = os.environ.get("REPO_URL", "https://github.com/ferthomit/semester-chief-of-staff")
 MAX_SNAPSHOT_BYTES = 200_000     # demo data editor: compact JSON (the default student is ~90 KB)
@@ -406,6 +424,8 @@ def reset_student_state(own_too: bool = False) -> None:
     ss().pop("auto_ai_pending", None)
     ss().pop("auto_ai_tries", None)
     ss().pop("demo_changed", None)
+    ss().pop("chat", None)                            # the chat's answers were about the old data
+    ss().pop("chat_index", None)
     (ss().get("agent_box") or {}).pop("done", None)   # an AI run a click stopped belongs to the old data
     if own_too:
         ss().own_deadlines = []
@@ -470,7 +490,7 @@ def canvas_ready() -> bool:
     """False (and says so) when 'My Canvas' is selected but no Canvas is connected."""
     if ss().source_mode == "canvas" and ss().canvas is None:
         st.info("Connect your Canvas in the sidebar first (**»** at the top left on a phone): paste a token and "
-                "press Enter. Your week appears by itself, and this browser remembers it next time.")
+                "press Enter. Your plan appears by itself, and this browser remembers it next time.")
         return False
     return True
 
@@ -855,7 +875,7 @@ def demo_controls() -> None:
 
 
 def sidebar_lean() -> None:
-    st.caption("Every deadline, even the ones only in a syllabus, ranked for this week.")
+    st.caption("Your Canvas courses, ranked for this week" + (", and a chat that cites them." if CHAT_ON else "."))
     if PUBLIC_CONNECT:
         mode = st.radio("Your data", ["Demo student", "My Canvas"],
                         index=0 if ss().source_mode == "demo" else 1, horizontal=True, key="data_choice")
@@ -1289,14 +1309,14 @@ def demo_changed_plan() -> None:
 
 
 def week_note() -> str:
-    """After a demo data change: what Your week now shows."""
+    """After a demo data change: what the Plan tab now shows."""
     plan = ss().get("plan")
     if plan is None:
         return "Make a new plan to see the effect."
     if (plan.usage or {}).get("replayed"):
-        return "Your week shows the recorded AI run for this data."
+        return "The Plan tab shows the recorded AI run for this data."
     if plan.mode == "scorer_only":
-        return "Your week now shows the code-only plan; press AI plan to see what the agent does with it."
+        return "The Plan tab now shows the code-only plan; press AI plan to see what the agent does with it."
     return ""
 
 
@@ -1308,12 +1328,12 @@ def tab_priorities() -> None:
     tzname = current_tz(src)
     now = current_now(tzname)
     who = (str(prof.get("name") or "").split() or [""])[0]
-    st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}")
+    st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'This week'}")
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
     if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
         # On a phone the sidebar starts closed: say where your own courses are.
         st.caption("**See your own courses:** open the sidebar (**»** at the top left) → *Your data* → **My Canvas**, "
-                   "paste a Canvas token, Connect. Your week appears by itself.")
+                   "paste a Canvas token, Connect. Your plan appears by itself.")
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
@@ -1639,8 +1659,19 @@ def _ranked_index(plan: Plan) -> dict:
     return out
 
 
+def _tag_label(tags) -> str:
+    """Short labels for a plan line: an announced change or a vague date says "check date"; a deadline
+    found only in a syllabus says so (syllabus dates are often out of date)."""
+    out = []
+    if any(t != summary.SYLLABUS_ONLY for t in tags or []):
+        out.append("⚠️ check date")
+    if summary.SYLLABUS_ONLY in (tags or []):
+        out.append("📄 " + summary.SYLLABUS_ONLY)
+    return "".join(f"  {x}" for x in out)
+
+
 def _line_label(i: int, ln) -> str:
-    return f"{i}. {ln.text}" + ("  ⚠️ check date" if ln.tags else "")
+    return f"{i}. {ln.text}" + _tag_label(ln.tags)
 
 
 def item_details(plan: Plan, r, entry) -> None:
@@ -1650,6 +1681,9 @@ def item_details(plan: Plan, r, entry) -> None:
         st.markdown(("🤖 " if entry.from_model else "") + md(entry.why))
         st.markdown(f"→ *First step:* {md(entry.first_step)}")
     st.caption(f"Why this rank (score {r.score}): " + "; ".join(md(x) for x in r.reasons))
+    if it.source == "syllabus":
+        st.caption("📄 **Only in the syllabus, not posted in Canvas.** Syllabus dates are often out of date: "
+                   "check it on Canvas or with the instructor.")
     if it.evidence:
         st.caption(f"Syllabus quote: “{md(it.evidence)}”")
     pts = f" · {it.points:g} pts" if it.points else ""
@@ -1696,7 +1730,7 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
         st.markdown("\n".join(f"- {md(c)}" for c in week.calendar))
     if getattr(week, "horizon", None):
         st.markdown("**On the horizon**")
-        st.markdown("\n".join(f"- {md(summary.horizon_text(ln))}" for ln in week.horizon))
+        st.markdown("\n".join(f"- {md(summary.horizon_text(ln) + _tag_label(ln.tags))}" for ln in week.horizon))
     if week.exams:
         st.markdown(f"**Exam dates:** {md(', '.join(week.exams))}")
     if getattr(week, "past", None):
@@ -1746,7 +1780,8 @@ def show_plan(plan: Plan) -> None:
     if rest:
         with st.expander(f"Everything else ({len(rest)})"):
             for r in rest:
-                tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
+                tag = (" · ⚠️ check date" if claims.has_claim(r.item) else "") + \
+                      (f" · 📄 {summary.SYLLABUS_ONLY}" if r.item.source == "syllabus" else "")
                 course = (getattr(plan, "labels", None) or {}).get(r.item.course_id) or r.item.course_name
                 st.markdown(f"- {md(_due(r, plan.tzname))}: {md(course)}: {item_link(r.item.title, r.item.url)}"
                             f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
@@ -1907,7 +1942,8 @@ def _day_label(d: date, today: date) -> str:
     return label + (" · today" if d == today else " · tomorrow" if d == today + timedelta(days=1) else "")
 
 
-TAG_COLOR = {"deadline": "red", "deadline (syllabus)": "red", "exam": "violet", "class": "gray",
+SYLLABUS_TAG = "deadline (only in the syllabus, may be wrong)"
+TAG_COLOR = {"deadline": "red", SYLLABUS_TAG: "orange", "exam": "violet", "class": "gray",
              "personal": "blue", "event": "gray", "your deadline": "orange"}
 
 
@@ -1929,7 +1965,7 @@ def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
         except (OverflowError, ValueError):
             continue
         if today <= d <= last:
-            tag = "deadline (syllabus)" if it.source == "syllabus" else "deadline"
+            tag = SYLLABUS_TAG if it.source == "syllabus" else "deadline"
             rows.append((d, it.due_utc, _clock(it.due_utc, tz) if it.time_known else "time TBC",
                          tag, it.title, labels.get(it.course_id) or it.course_name))
     for ev in ws.calendar:
@@ -2154,7 +2190,7 @@ def set_snapshot(snap: dict | None, now: datetime | None = None) -> None:
     ss().demo_now_override = now
     reset_student_state()
     ss().snap_ver = int(ss().get("snap_ver", 0)) + 1
-    ss().demo_changed = True                  # Your week shows the new data's week at once
+    ss().demo_changed = True                  # the Plan tab shows the new data's week at once
 
 
 def course_names(snap: dict) -> dict[str, str]:
@@ -2353,6 +2389,11 @@ def parse_snapshot_json(raw: str) -> tuple[object, str | None]:
     return data, None
 
 
+# Said next to the demo's syllabus traps (the planted text itself is part of the recorded demo data).
+SYLLABUS_TRAP_NOTE = {k: " Labelled \"only in the syllabus, may be wrong\": a date that is only in a syllabus is "
+                         "often out of date." for k in ("exam_only_in_syllabus", "time_tbc")}
+
+
 def tab_demo() -> None:
     if ss().source_mode != "demo":
         st.info("Switch the sidebar to **Demo student** to use this tab.")
@@ -2369,7 +2410,8 @@ def tab_demo() -> None:
     if planted:
         with st.expander(f"What's planted in this demo ({len(planted)} traps)"):
             st.dataframe([{"Trap": str(p.get("id")), "What": str(p.get("what")), "Where": str(p.get("where")),
-                           "Correct behaviour": str(p.get("expected"))} for p in planted if isinstance(p, dict)],
+                           "Correct behaviour": str(p.get("expected")) + SYLLABUS_TRAP_NOTE.get(str(p.get("id")), "")}
+                          for p in planted if isinstance(p, dict)],
                          hide_index=True, width="stretch")
 
     courses = course_names(snap)
@@ -2637,7 +2679,7 @@ def tab_checks() -> None:
                "ask: is this what I would have done?")
     plan, ws = ss().get("plan"), ss().get("plan_ws")
     if ws is None:
-        st.info("Make a plan first (Your week tab).")
+        st.info("Make a plan first (Plan tab).")
         return
     hidden = getattr(ss().canvas, "hidden_courses", None) if ss().source_mode == "canvas" else None
     for c in checks.report(ws, plan, hidden_courses=hidden):
@@ -2681,12 +2723,177 @@ def tab_hood() -> None:
 
 
 # ---------------------------------------------------------------------------
+# The chat (right-hand column, lean app)
+# ---------------------------------------------------------------------------
+CHAT_BANNER = ("🤖 **An AI answers from the Canvas data on this page.** It can be wrong or make things up: "
+               "check the sources under each answer.")
+CHAT_EXAMPLES = ("Try: *When is my next exam?* · *What does the next problem set ask for?* · "
+                 "*What did the last announcement say?*")
+
+
+def chat_turns() -> list[dict]:
+    """This data's questions and answers (session only; another data set starts empty)."""
+    h = ss().get("chat")
+    if not isinstance(h, dict) or h.get("for") != data_identity():
+        h = {"for": data_identity(), "turns": []}
+        ss().chat = h
+    return h["turns"]
+
+
+def chat_index(plan: Plan, ws: Workspace):
+    """The search index for the plan's data, built once per plan and calendar setting."""
+    own = bool(ss().get("show_calendar", True))
+    c = ss().get("chat_index")
+    if isinstance(c, dict) and c.get("ws") is ws and c.get("plan") is plan and c.get("own") == own:
+        return c["index"]
+    base = getattr(ss().canvas, "base_url", None) if live_links() else None
+    index = chatbot.build_index(ws, plan, base_url=base, own_calendar=own)
+    ss().chat_index = {"ws": ws, "plan": plan, "own": own, "index": index}
+    return index
+
+
+def _chat_source(d, sid: str = "") -> dict:
+    """What a source line needs, kept with the answer (written by code from the data). `sid`: the
+    number the answer cites it by ("S3"); empty for a closest match the answer did not cite."""
+    return {"sid": sid, "kind": d.kind, "course": d.course, "title": d.title, "shown": d.shown, "url": d.url,
+            "syllabus_only": d.syllabus_only, "flagged": d.flagged}
+
+
+def _chat_fallback(turn: dict, hits: list, why: str) -> dict:
+    turn["note"] = why + (" The closest matches in your Canvas data:" if hits else
+                          " Nothing in your Canvas data matched the words of your question.")
+    turn["sources"] = [_chat_source(d) for d in hits[:5]]
+    return turn
+
+
+def answer_question(q: str, plan: Plan, ws: Workspace, turns: list[dict]) -> dict:
+    """One question -> one turn {q, paras, note, sources}. A model call only when a key, the caps
+    and the limits allow; otherwise the closest sources, found by code, at no cost."""
+    turn: dict = {"q": q, "paras": [], "note": "", "sources": []}
+    cfg = llm_config()
+    uncapped = owner_uncapped(cfg)
+    if not uncapped and LEDGER.hit_all([(f"chat:session:{ss().sid}", CHAT_PER_SESSION, 3600)]):
+        turn["note"] = f"You've asked {CHAT_PER_SESSION} questions this hour. Try again later."
+        return turn
+    index = chat_index(plan, ws)
+    hits = chatbot.retrieve(index, q, previous=turns[-1]["q"] if turns else "")
+    if cfg is None:
+        return _chat_fallback(turn, hits, "AI answers aren't available on this server right now.")
+    shared = (not uncapped) and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    rid = "chat-" + uuid.uuid4().hex
+    if shared:
+        ok, _ = LEDGER.reserve_shared(rid, CHAT_CAP, SHARED_DAILY_CAP, SHARED_TOTAL_CAP)
+        if not ok:
+            return _chat_fallback(turn, hits, "The app's AI budget is used up for now.")
+    try:
+        if shared:
+            full = LEDGER.hit_all([(f"chat:client:{client_id()}", CHAT_PER_CLIENT, 3600),
+                                   ("chat:shared:hour", CHAT_PER_HOUR, 3600),
+                                   ("chat:shared:day", CHAT_PER_DAY, 86400)])
+            if full:
+                why = ("Many questions came from your network this hour." if full.startswith("chat:client:")
+                       else "The chat is busy (hourly limit)." if full.endswith(":hour")
+                       else "The chat has answered all the questions it can today.")
+                return _chat_fallback(turn, hits, why)
+        history = [(t["q"], " ".join(t["paras"])) for t in turns if t.get("paras")]
+        system, user, sources = chatbot.build_prompt(index, q, hits, history)
+        try:
+            raw, _stop, usage = chatbot.ask(cfg, system, user)
+        except LLMError as e:
+            return _chat_fallback(turn, hits, f"The AI didn't answer ({e}).")
+        if shared:              # book the spend before any st.* call (a click can stop the script)
+            LEDGER.add_shared_spend(usage.cost_usd, rid)
+        ans = chatbot.read_answer(raw, sources, today=index.now_text)
+        if not ans.paragraphs:
+            return _chat_fallback(turn, hits, "The AI gave no answer.")
+        notes = []
+        if not ans.cited:
+            notes.append("No source cited: treat this answer as unverified.")
+        if ans.unverified_date:
+            notes.append("⚠️ A date in this answer is not in its sources: check it.")
+        if ans.removed_claim:
+            notes.append("A sentence saying something was done was removed: this app can't act, and Canvas shows what is done.")
+        turn["paras"], turn["note"] = ans.paragraphs, " ".join(notes)
+        turn["sources"] = ([_chat_source(d, f"S{sources.index(d) + 1}") for d in ans.cited] if ans.cited
+                           else [_chat_source(d) for d in hits[:3]])
+        return turn
+    finally:
+        if shared:
+            LEDGER.release_shared(rid)
+
+
+def _source_line(src: dict) -> str:
+    """One source, written by code: number, kind, course, title (a link on live Canvas only), date."""
+    title = item_link(src.get("title") or "", src.get("url")) if src.get("title") else ""
+    bits = [md(src.get("kind"))] + [x for x in (md(src.get("course")), title, md(src.get("shown"))) if x]
+    line = (f"**{md(src['sid'])}** · " if src.get("sid") else "• ") + " · ".join(bits)
+    if src.get("syllabus_only"):
+        line += " · :orange[only in the syllabus: may be wrong, check Canvas or the instructor]"
+    if src.get("flagged"):
+        line += " · ⚠️ contains text aimed at an AI (ignored)"
+    return line
+
+
+def render_answer(t: dict) -> None:
+    for p in t.get("paras") or []:
+        st.markdown(md(p))           # escaped: model text never becomes a link, image or markup
+    if t.get("note"):
+        st.caption(md(t["note"]))
+    srcs = t.get("sources") or []
+    if srcs:
+        head = "Sources" if any(s.get("sid") for s in srcs) else "Closest matches"
+        st.caption(f"**{head}** (from your Canvas data, by code)  \n" + "  \n".join(_source_line(s) for s in srcs))
+
+
+def chat_panel() -> None:
+    st.markdown("#### Ask about your courses")
+    st.caption(CHAT_BANNER)
+    plan, ws = ss().get("plan"), ss().get("plan_ws")
+    turns = chat_turns()
+    # Scrolls to the newest answer; empty, it stays short (on a phone it comes after the whole plan).
+    box = st.container(height=440 if turns else None, border=True)
+    with box:
+        if not turns:
+            st.caption(CHAT_EXAMPLES)
+        for t in turns:
+            with st.chat_message("user"):
+                st.markdown(md(t["q"]))
+            with st.chat_message("assistant", avatar="🤖"):
+                render_answer(t)
+    why = None
+    if plan is None or ws is None:
+        why = "Make a plan first (AI plan or Quick plan): the chat answers from the data it read."
+    elif ss().get("auto_ai_pending"):
+        why = "Opens when the AI plan has finished reading your courses (about a minute)."
+    q = st.chat_input("Ask about your courses…", key="chat_q", max_chars=500, disabled=why is not None)
+    if why:
+        st.caption(why)
+        return
+    if plan.mode == "scorer_only":
+        st.caption("This plan did not read syllabi (Quick plan): the AI plan adds them to what the chat can see.")
+    q = chatbot.guard.plain(q, 500) if q else ""
+    if not q:
+        return
+    with box:
+        with st.chat_message("user"):
+            st.markdown(md(q))
+        with st.chat_message("assistant", avatar="🤖"):
+            with st.spinner("Reading your Canvas data…"):
+                turn = answer_question(q, plan, ws, turns)
+                turns.append(turn)
+                del turns[:-20]              # the last 20 questions are kept (this session only)
+            render_answer(turn)
+
+
+# ---------------------------------------------------------------------------
 HOOD_TABS = [("Trace", tab_trace), ("Evals", tab_evals), ("Demo data", tab_demo), ("How it works", tab_about)]
 LEAN_HOOD_TABS = [("How it works", tab_about), ("Checks on your data", tab_checks), ("Evals", tab_evals),
                   ("Trace", tab_trace), ("Demo data", tab_demo)]
 TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Make it automatic", tab_automatic),
         ("Under the hood", tab_hood)]
-LEAN_TABS = [("Your week", tab_priorities), ("Under the hood", tab_hood)]   # one tab for the week (Nov 29)
+# One tab for the week (Nov 29), named "Plan" (Dec 3): every control on it says plan (AI plan, Quick plan,
+# Plan .md, Email this plan).
+LEAN_TABS = [("Plan", tab_priorities), ("Under the hood", tab_hood)]
 
 
 def guarded(body, reset_key: str | None, failed: str = "This tab could not be shown", where: str = "") -> bool:
@@ -2733,11 +2940,18 @@ def main() -> None:
     except Exception as e:  # a broken snapshot must not take the whole page down
         log_failure("sidebar", e)
         st.sidebar.error(f"The sidebar could not be shown ({type(e).__name__}).")
-    shown = LEAN_TABS if PUBLIC_LEAN else TABS
-    tabs = st.tabs([name for name, _ in shown])
-    for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
-        with tab:
-            guarded(body, f"reset_demo_{i}")
+    if CHAT_ON:
+        st.markdown(_CSS_CHAT, unsafe_allow_html=True)
+    left, right = st.columns([2, 1], gap="large") if CHAT_ON else (contextlib.nullcontext(), None)
+    with left:      # on a phone the columns stack: the chat comes after the plan
+        shown = LEAN_TABS if PUBLIC_LEAN else TABS
+        tabs = st.tabs([name for name, _ in shown])
+        for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
+            with tab:
+                guarded(body, f"reset_demo_{i}")
+    if right is not None:
+        with right:
+            guarded(chat_panel, None, "The chat could not be shown")
     guarded(browser_memory_sync, None, "This browser's saved connection could not be updated")
     slot, _RUN.auto_slot = getattr(_RUN, "auto_slot", None), None
     if slot is not None:

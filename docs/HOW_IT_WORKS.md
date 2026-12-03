@@ -1,6 +1,6 @@
 ### What it does
 
-Deadlines are spread over Canvas assignments, syllabi, announcements and calendars, and some exist only in a syllabus. This app reads all of them and shows the week: what is due soonest, the bigger work coming up, and what is further out. Tap a line for why it ranks there, a first step, and the syllabus quote when the date came from one.
+Deadlines are spread over Canvas assignments, syllabi, announcements and calendars. This app reads them and shows the week: what is due soonest, the bigger work coming up, and what is further out. Tap a line for why it ranks there, a first step, and the syllabus quote when the date came from one. A date found only in a syllabus is labelled "only in the syllabus, may be wrong": syllabi are often out of date, so check it on Canvas or with the instructor.
 
 **The model reads the messy text; code owns dates, order and links.**
 
@@ -22,8 +22,12 @@ The structure from class, and nothing more: a **loop** calls the model, runs the
 
 ### What is guaranteed, and what is best effort
 
-- **Guaranteed by code:** the order, every date (from Canvas, or a syllabus line found word for word), every link, and what is done. Nothing the model reads can change them. The week card holds no model text.
+- **Guaranteed by code:** the order, every date (from Canvas, or a syllabus line found word for word: the line is really there, but the syllabus itself may be out of date), every link, and what is done. Nothing the model reads can change them. The week card holds no model text.
 - **Best effort:** spotting text aimed at an AI (including text hidden from readers), and removing model text that claims something was sent or submitted. Either way, such text cannot change a date, the order or what is done. **Under the hood → Checks on your data** shows what was caught in the data on screen.
+
+### The chat
+
+**Ask about your courses** (right; on a phone, under the plan) answers from the data the plan read: assignments, syllabus text, announcements, calendar and the plan itself; nothing new is fetched. Code finds the closest sources, the AI answers in a few sentences citing them as [S3], and code writes the source list and links. **It is an AI and can be wrong**: check the sources. It has no tools, so text in a course cannot make it act; links and addresses are removed from its answers. Questions count against the same daily caps as the AI plan; without the AI it lists the closest sources.
 
 ### Your data and limits
 

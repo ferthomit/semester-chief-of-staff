@@ -147,8 +147,9 @@ class OpenAICompatProvider:
                                                   "parameters": t["parameters"]}} for t in tools]
         try:
             client = _client_for_call(self.client, self.deadline, self.TIMEOUT_S)
-            r = client.chat.completions.create(model=self.cfg.model, messages=self.messages, tools=spec,
-                                               max_completion_tokens=self.cfg.max_output_tokens)
+            extra = {"tools": spec} if spec else {}   # a call without tools (the chat) sends none
+            r = client.chat.completions.create(model=self.cfg.model, messages=self.messages,
+                                               max_completion_tokens=self.cfg.max_output_tokens, **extra)
         except openai.AuthenticationError:
             raise LLMError("The API key was rejected (check it, or that it belongs to this provider).")
         except openai.RateLimitError:
@@ -225,8 +226,8 @@ class AnthropicProvider:
                 model=self.cfg.model,
                 max_tokens=max(self.cfg.max_output_tokens, 8000),
                 system=self.system,
-                tools=spec,
                 messages=self.messages,
+                **({"tools": spec} if spec else {}),
                 output_config={"effort": self.cfg.effort},
                 cache_control={"type": "ephemeral"},
                 betas=["server-side-fallback-2026-07-01"],

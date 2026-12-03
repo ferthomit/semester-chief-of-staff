@@ -21,7 +21,8 @@ import pytest
 from chief import remember
 from chief.sources.ics import IcsError
 from tests.test_lean import (FAKE_KEY, add_announcement, apply_json, button, has_button,  # noqa: F401 (lean_env:
-                             lean_env, new_app, no_model, scripted, texts)                # the public app)
+                             lean_env, new_app, no_model, open_info, scripted, texts,     # the public app)
+                             to_my_canvas)
 from tests.test_redteam_app import fake_canvas_class, fake_ics
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,20 +43,33 @@ def _quiet(monkeypatch):
 
 # --- helpers ----------------------------------------------------------------------------------
 def week_tab(at):
-    return next(t for t in at.tabs if t.label == "Your week")
+    """The week: one page since Dec 2 (no tab bar; the ⓘ window is not part of it)."""
+    return next((t for t in at.tabs if t.label == "Your week"), at.main)
+
+
+def close_info(at):
+    """Close the ⓘ window the way the student does: the page then runs again (on_dismiss="rerun")."""
+    if any(t.label == "How it works" for t in at.tabs):
+        at.session_state["info_open"] = False     # what its on_dismiss callback does
+        at.run()
+        assert not at.exception, [e.value for e in at.exception]
+    return at
 
 
 def week_text(at) -> str:
+    close_info(at)
     wk = week_tab(at)
     return "\n".join([m.value for m in wk.markdown] + [i.value for i in wk.info] + [w.value for w in wk.warning]
                      + [c.value for c in wk.caption]).replace("\\", "")
 
 
 def snapshot_of(at) -> dict:
+    open_info(at)
     return json.loads(next(t for t in at.text_area if t.label == "Snapshot JSON").value)
 
 
 def raw_json(at, text: str):
+    open_info(at)
     next(t for t in at.text_area if t.label == "Snapshot JSON").set_value(text)
     button(at, "Apply JSON").click().run()
     assert not at.exception, [e.value for e in at.exception]
@@ -63,12 +77,14 @@ def raw_json(at, text: str):
 
 
 def pick(at, suffix: str):
+    open_info(at)
     sb = at.selectbox(key="edit_pick")
     sb.select_index([i for i, o in enumerate(sb.options) if o.endswith(suffix)][0]).run()
     return at
 
 
 def edit(at, due=None, title=None):
+    open_info(at)
     if title is not None:
         next(t for t in at.text_input if t.label == "Title" and str(t.key).startswith("edit_title")).set_value(title)
     if due is not None:
@@ -133,9 +149,11 @@ def canvas(monkeypatch, cls=None):
     monkeypatch.setattr(cl, "CanvasSource", cls or fake_canvas_class())
 
 
-def connect(at, cal=None):
+def connect(at, cal=None, auto_ai=False):
     if at.session_state["source_mode"] != "canvas":
-        next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+        to_my_canvas(at)                    # the "Your data" radio is behind ⓘ since Dec 2
+    if auto_ai:
+        at.sidebar.checkbox(key="auto_ai").check().run()   # the AI plan after Connect is opt-in since Dec 1
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value(TOKEN)
     if cal is not None:
         next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value(cal)
@@ -173,10 +191,11 @@ def test_a1_every_kind_of_demo_change_keeps_the_week_filled(change):
         assignment(snap, "Problem Set 6")["name"] = "Problem Set 6 (edited)"
         apply_json(at, snap)
     elif change == "case":
+        open_info(at)
         button(at, "Load case").click().run()
         assert at.session_state["demo_now_override"] is not None
     else:
-        at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 4)).run()
+        open_info(at).date_input(key="demo_anchor_input").set_value(date(2026, 12, 4)).run()
     plan = at.session_state["plan"]
     assert plan is not None and plan.mode == "scorer_only" and not plan.usage.get("replayed")
     assert "Press **AI plan**" not in week_text(at)
@@ -185,16 +204,16 @@ def test_a1_every_kind_of_demo_change_keeps_the_week_filled(change):
 
 def test_a1_back_to_the_recorded_day_reopens_the_recorded_ai_run():
     at = new_app()
-    at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 4)).run()
+    open_info(at).date_input(key="demo_anchor_input").set_value(date(2026, 12, 4)).run()
     assert at.session_state["plan"].mode == "scorer_only"
-    at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 3)).run()
+    open_info(at).date_input(key="demo_anchor_input").set_value(date(2026, 12, 3)).run()
     assert at.session_state["plan"].usage.get("replayed")
 
 
 def test_a1_over_the_limit_the_week_keeps_its_usual_text_and_no_warning(monkeypatch):
     monkeypatch.setenv("FREE_RUNS_PER_SESSION_PER_HOUR", "0")
     at = new_app()
-    at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 4)).run()
+    open_info(at).date_input(key="demo_anchor_input").set_value(date(2026, 12, 4)).run()
     assert at.session_state["plan"] is None
     assert "Press **AI plan**" in week_text(at)
     assert not week_tab(at).warning
@@ -265,7 +284,7 @@ def test_a3_phone_and_chat_punctuation_is_fixed_and_applied(wrap):
 
 
 def test_a3_one_tap_on_apply_sends_the_pasted_text_and_the_message_sits_under_the_button():
-    at = new_app()
+    at = open_info(new_app())
     area = next(t for t in at.text_area if t.label == "Snapshot JSON")
     apply_btn = button(at, "Apply JSON")
     assert apply_btn.proto.is_form_submitter and area.form_id == apply_btn.form_id   # one form: one tap
@@ -292,7 +311,8 @@ def test_a4_the_limit_message_gives_the_wait_and_reset_still_works(monkeypatch):
             break
     msg = [w.value.replace("\\", "") for w in at.warning]
     assert msg == ["Too many recomputes this hour. Try again in about 60 minutes. Reset to generated demo "
-                   "(Under the hood → Demo data) still works."], msg
+                   "(ⓘ → Demo student) still works."], msg
+    open_info(at)
     button(at, "Reset to generated demo").click().run()
     assert not at.warning and at.session_state["plan"].usage.get("replayed")
 
@@ -302,7 +322,8 @@ def test_a5_a_finished_canvas_run_is_dropped_when_the_demo_is_on_screen(monkeypa
     canvas(monkeypatch)
     at = connect(new_app())
     canvas_plan, ws = at.session_state["plan"], at.session_state["plan_ws"]
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("Demo student").run()
+    open_info(at)
+    button(at, "Show the demo student").click().run()
     # A run that a click stopped after it finished: kept for its own data only.
     at.session_state["agent_box"] = {"done": (canvas_plan, ws), "for": ("canvas", "an-older-connection")}
     at.run()
@@ -316,7 +337,7 @@ def test_a5_switching_data_forgets_a_finished_run():
     at.session_state["agent_box"] = {"done": (at.session_state["plan"], at.session_state["plan_ws"]),
                                      "for": ("demo", at.session_state["snap_ver"])}
     # My Canvas, not connected: the week tab stops early, so only the switch itself can drop it.
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    to_my_canvas(at)
     assert "done" not in at.session_state["agent_box"]
 
 
@@ -335,15 +356,16 @@ def test_a5_a_tap_on_demo_during_the_ai_run_after_connect_never_shows_the_real_p
     def load_syllabus(self, cid, *a, **k):
         at = holder["at"]
         if not fired and at.session_state["source_mode"] == "canvas":
-            fired.append(1)                    # what the browser sends when the student taps Demo student
-            next(r for r in at.sidebar.radio if r.label == "Your data").set_value("Demo student")
+            fired.append(1)                    # what the browser sends when the student taps ⓘ (Dec 2: the
+            button(at, "ⓘ").click()           # demo is behind it), which stops this run
             get_script_run_ctx().script_requests.request_rerun(RerunData(widget_states=at._tree.get_widget_states()))
         return real(self, cid, *a, **k)
     monkeypatch.setattr(Workspace, "load_syllabus", load_syllabus)
     at = new_app()
     holder["at"] = at
-    connect(at)
+    connect(at, auto_ai=True)
     assert fired
+    button(at, "Show the demo student").click().run()   # ⓘ is open: then Demo student
     assert at.session_state["source_mode"] == "demo"
     plan = at.session_state["plan"]
     assert plan is None or plan.student_name.startswith("Jordan")
@@ -524,7 +546,7 @@ def test_a10_an_announcement_with_no_title_and_no_message_is_refused(lean_env):
 # --- A11: the pretend-day picker says it resets edits --------------------------------------------
 def test_a11_the_pretend_day_says_a_new_day_resets_your_edits():
     at = new_app()
-    w = at.sidebar.date_input(key="demo_anchor_input")
+    w = open_info(at).date_input(key="demo_anchor_input")
     assert "A new day regenerates the demo student; your edits are reset." in w.help
 
 
@@ -556,7 +578,7 @@ def test_a12_a_failing_ai_run_after_connect_keeps_the_quick_week(monkeypatch):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
     monkeypatch.setattr(agent, "run_agent", lambda *a, **k: (_ for _ in ()).throw(RuntimeError(PRIVATE)))
     canvas(monkeypatch)
-    at = connect(new_app())
+    at = connect(new_app(), auto_ai=True)
     assert "The AI plan could not be made (RuntimeError)." in [e.value for e in week_tab(at).error]
     assert at.session_state["plan"].mode == "scorer_only" and "auto_ai_pending" not in at.session_state
 

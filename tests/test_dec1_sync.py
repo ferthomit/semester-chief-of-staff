@@ -256,6 +256,8 @@ def test_s5_save_token_says_what_went_wrong(clean_env, tmp_path, capsys):
 
 # --------------------------------------------------------------------------- S6
 
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                    reason="root can write to a read-only folder, so the failure cannot be produced")
 def test_s6_unwritable_parent_says_cannot_write_to_the_output_folder(clean_env, tmp_path, capsys):
     clean_env.setattr(digest, "canvas_from_env", lambda **kw: ta.make_source(ta.FakeCanvas()))
     parent = tmp_path / "My Drive"

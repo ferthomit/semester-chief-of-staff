@@ -124,11 +124,14 @@ def lean_app(tmp_path, monkeypatch):
 
 def test_the_app_shows_the_badge_on_the_named_item(lean_app):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    at.query_params["demo"] = ""                    # the lean app opens on My Canvas since Dec 2
     at.run()
     snap = at.session_state["demo_snapshot"]
     cid = str(snap["courses"][0]["id"])
     target = next(a for a in snap["assignments"][cid] if (a.get("due_at") or "") > "2026-12-04"
                   and (a.get("submission") or {}).get("workflow_state") == "unsubmitted")
+    from tests.test_lean import open_info
+    open_info(at)
     ta = next(t for t in at.text_area if t.label == "Message (HTML allowed)")
     ta.set_value(f"<p>{target['name']} is extended to next Friday at 5 PM.</p>")
     next(b for b in at.button if b.label == "Add").click().run()

@@ -2,6 +2,7 @@
 in tests/test_lean.py). Each test uses the failing input the audit found."""
 from __future__ import annotations
 
+import os
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -273,6 +274,8 @@ def test_sync_renames_instruction_files_and_the_students_folder(tmp_path):
     assert f"{ta.C1}/My Files (Canvas)/x.pdf" in names and not (out / ta.C1 / "My Files").exists()
 
 
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                    reason="root can write to a read-only folder, so the failure cannot be produced")
 def test_sync_says_so_when_the_folder_cannot_be_written(clean_env, tmp_path, capsys):
     import os
     sync, ta = _sync_mod()

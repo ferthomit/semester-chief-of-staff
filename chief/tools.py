@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable, Optional
 
-from . import claims, guard, names, normalize, scorer
+from . import claims, grades, guard, names, normalize, scorer
 from .dates import fmt_local, local_day, parse_date_in_text
 from .models import Announcement, CalendarEvent, Course, Item, Ranked
 from .sources.base import Source, SourceError, TokenRejected
@@ -121,19 +121,39 @@ class Workspace:
                 self.warnings.append(f"{course.name}: only the first {MAX_ASSIGNMENTS_PER_COURSE} of "
                                      f"{len(raws)} Canvas assignments were read.")
                 raws = raws[:MAX_ASSIGNMENTS_PER_COURSE]
+            by_aid: dict[int, Item] = {}
             for raw in raws:
                 if not isinstance(raw, dict):
                     continue
                 it = normalize.assignment_item(raw, course, self.now)
                 if it:
                     self.items[it.id] = it
+                    by_aid[int(it.id.split(":")[-1])] = it
                     if "suspicious_text" in it.flags:
                         _, hidden = guard.to_text(raw.get("description"), 20000)
                         vis = it.description
                         for f in guard.scan(vis, hidden) + guard.scan(it.title):
                             self._flag(f"assignment:{course_id}:{it.id.split(':')[-1]}", course.name, f)
+            # Each item's share of the course grade (code only). The group weights are asked for
+            # only in weighted courses; if they do not load, the course counts as unweighted.
+            groups = self._assignment_groups(course_id) if course.weighted else None
+            grades.apply(by_aid, raws, course.weighted, groups)
             self.fetched_courses.add(course_id)
         return [i for i in self.items.values() if i.course_id == course_id and i.source == "canvas_assignment"]
+
+    def _assignment_groups(self, course_id: int) -> Optional[list]:
+        """The course's assignment groups, or None when the source has none to give (an older
+        source, a refused request, odd data): the share then falls back to the points rule."""
+        fetch = getattr(self.source, "assignment_groups", None)
+        if not callable(fetch):
+            return None
+        try:
+            rows = fetch(course_id)
+        except TokenRejected:
+            raise
+        except Exception:                    # SourceError, a request limit, a bug in a test double
+            return None
+        return rows if isinstance(rows, list) else None
 
     def load_everything(self, syllabi: bool = True) -> None:
         """Deterministic full gather (used by the no-AI plan, the Deadlines tab and evals).

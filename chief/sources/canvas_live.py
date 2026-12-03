@@ -676,6 +676,8 @@ class CanvasSource:
                     continue  # last semester's course still marked "active"
                 seen.add(cid)
                 row = {"id": cid, "name": name, "course_code": str(c.get("course_code") or "")}
+                if c.get("apply_assignment_group_weights") is True:   # (part of Canvas's default course object)
+                    row["apply_assignment_group_weights"] = True
                 tz = _course_time_zone(c.get("time_zone"))
                 if tz:  # the course's own zone (syllabus times are read in it); else the profile's
                     row["time_zone"] = tz
@@ -701,6 +703,16 @@ class CanvasSource:
             ("assignments", cid),
             lambda: self._api_list(f"/courses/{cid}/assignments", params,
                                    what=f"assignments for course {cid}", missing_ok=True),
+        )
+
+    def assignment_groups(self, course_id: int) -> list[dict[str, Any]]:
+        """Names and weights of the course's assignment groups (for each item's share of the
+        grade). A course that refuses the request just has no groups."""
+        cid = _course_id(course_id)
+        return self._cached(
+            ("assignment_groups", cid),
+            lambda: self._api_list(f"/courses/{cid}/assignment_groups", [("per_page", "100")],
+                                   what=f"assignment groups for course {cid}", missing_ok=True),
         )
 
     def syllabus(self, course_id: int) -> str:

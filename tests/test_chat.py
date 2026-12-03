@@ -100,7 +100,7 @@ def demo(monkeypatch):
 def test_retrieval_finds_the_item_the_syllabus_and_the_announcement(demo):
     plan, ws = demo
     index = chat.build_index(ws, plan)
-    assert [d.ref for d in index.fixed] == ["plan", "upcoming", "news"]
+    assert [d.ref for d in index.fixed] == ["plan", "upcoming", "news", "calendar"]
     mid = chat.retrieve(index, "When is the FIN 556 midterm?")
     exam = next(d for d in mid if d.kind == "exam")
     assert exam.syllabus_only and chat.SYLLABUS_ONLY.upper() in exam.note and "Syllabus quote" in exam.body
@@ -138,7 +138,7 @@ def test_prompt_wraps_every_source_and_the_question_as_untrusted(demo):
                                               hits, [("When is PS6?", "Sun Dec 6 [S3].")])
     assert user.count("<untrusted") == len(sources) + 1 and "[tag removed]" in user
     assert "Today is Thu Dec 3" in system and chat.NOT_FOUND in system and chat.SYLLABUS_ONLY in system
-    assert sources[:3] == index.fixed and "Earlier in this chat" in user and "[S3]" not in user.split("Sources:")[0]
+    assert sources[:len(index.fixed)] == index.fixed and "Earlier in this chat" in user and "[S3]" not in user.split("Sources:")[0]
 
 
 def test_answers_are_cleaned_and_cite_only_known_sources(demo):
@@ -310,3 +310,113 @@ def test_no_first_step_anywhere(monkeypatch):
     for out in (render.plan_markdown(plan), render.plan_text(plan), render.plan_html(plan)):
         assert "first step" not in out.lower()
         assert not any(e.first_step and e.first_step in out for e in plan.entries)
+
+
+# ---------------------------------------------------------------------------
+# Review fixes (Dec 3): retrieval rules, answer checks, the panel's state, labels
+# ---------------------------------------------------------------------------
+def test_the_suggested_questions_find_their_sources(demo):
+    plan, ws = demo
+    index = chat.build_index(ws, plan)
+    newest = max((a for a in ws.announcements.values() if a.posted_utc), key=lambda a: a.posted_utc)
+    assert chat.retrieve(index, "What did the last announcement say?")[0].ref == newest.id
+    nxt = chat.retrieve(index, "What does the next problem set ask for?")[0]
+    assert nxt.title == "Problem Set 6" and nxt.is_open            # the soonest open one, not PS1
+    exam = chat.retrieve(index, "When is my next exam?")[0]
+    assert exam.kind == "exam" and exam.is_open
+    news = next(d for d in index.fixed if d.ref == "news")
+    assert "Text: " in news.body                                   # the newest unflagged ones carry their text
+
+
+def test_a_named_course_limits_the_sources_to_that_course(demo):
+    plan, ws = demo
+    index = chat.build_index(ws, plan)
+    fin556 = next(c.id for c in ws.courses.values() if "556" in c.code)
+    cs576 = next(c.id for c in ws.courses.values() if "576" in c.code)
+    for q, cid in (("Who teaches FIN 556?", fin556), ("What's the grading breakdown for CS 576?", cs576),
+                   ("any announcements from FIN 556?", fin556), ("When is the FIN556 midterm?", fin556)):
+        hits = chat.retrieve(index, q)
+        assert hits and all(d.cid == cid for d in hits), q
+    assert any(d.syllabus_text for d in chat.retrieve(index, "Who teaches FIN 556?"))
+    assert "ai" not in index.course_words                           # "Is AI allowed?" names no course
+    many = chat.retrieve(index, "FIN 556 session")
+    assert sum(d.kind == "calendar event" for d in many) <= chat.MAX_EVENTS
+
+
+def test_classes_and_tomorrow_are_answerable_from_the_calendar_source(demo):
+    plan, ws = demo
+    index = chat.build_index(ws, plan)
+    cal = next(d for d in index.fixed if d.ref == "calendar")
+    assert "Session" in cal.body and "tomorrow Fri Dec 4" in index.days_text and "class" in chat.tokens("my next class")
+    system, _, _ = chat.build_prompt(index, "What do I have tomorrow?", [])
+    assert "tomorrow Fri Dec 4" in system
+    own = [ln for ln in cal.body.splitlines() if "your own calendar" in ln]
+    assert own and not any(" (at " in ln for ln in own)              # own events: never their location
+    off = chat.build_index(ws, plan, own_calendar=False)
+    assert "your own calendar" not in next(d for d in off.fixed if d.ref == "calendar").body
+    assert not any(d.note.startswith("your own calendar") and ", at " in d.note for d in index.docs)
+
+
+def test_follow_ups_keep_the_sources_the_last_answer_cited(demo):
+    plan, ws = demo
+    index = chat.build_index(ws, plan)
+    memo = next(d for d in index.docs if d.kind != "calendar event" and "memo" in d.title.lower())
+    hits = chat.retrieve(index, "How many points is it worth?", previous="When is it due?", keep=(memo.ref,))
+    assert memo in hits
+
+
+def test_status_sentences_dates_and_cut_off_answers(demo):
+    from datetime import date
+    plan, ws = demo
+    index = chat.build_index(ws, plan)
+    done = next(d for d in index.docs if d.done)
+    open_ = next(d for d in index.docs if d.is_open and d.when and d.kind == "assignment")
+    src = [done, open_]
+    kept = chat.read_answer(f"Yes, you already submitted {done.title} [S1].", src)
+    assert kept.paragraphs and not kept.removed_claim                # a status the cited source shows
+    for bad in (f"I already submitted {done.title} for you [S1].", f"You already submitted {open_.title} [S2].",
+                f"Your email about {done.title} was already sent [S1]."):
+        assert chat.read_answer(bad, src).removed_claim, bad
+    ref = date(2026, 12, 3)
+    assert chat.read_answer("It is due Thursday, December 11 [S2].", src, ref=ref).unverified_date   # Dec 11 is a Friday
+    wrong = (open_.when + timedelta(days=1)).strftime("%b %d").replace(" 0", " ")
+    assert chat.read_answer(f"It is due {wrong} [S2].", src, ref=ref).unverified_date   # not in the source it cites
+    assert not chat.read_answer("Nothing is due tomorrow, Fri Dec 4.", src, today=index.days_text, ref=ref).unverified_date
+    cut = chat.read_answer("It is due soon [S2]. After that, Homework 7 for", src, stop="max_tokens")
+    assert cut.cut_off and cut.paragraphs == ["It is due soon [S2]."]
+
+
+def test_flipping_the_calendar_switch_clears_the_chat(monkeypatch):
+    no_model(monkeypatch)
+    at = ask(new_app(), "career fair")
+    assert at.session_state["chat"]["turns"]
+    at.toggle(key="show_calendar").set_value(False).run()
+    assert not at.exception and not at.chat_message
+
+
+def test_over_the_session_limit_it_still_lists_sources(monkeypatch):
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("CHAT_PER_SESSION_PER_HOUR", "1")
+    answering(monkeypatch, "Problem Set 6 is due Sun Dec 6, 1:00 PM [S2].")
+    at = ask(ask(new_app(), "problem set 6"), "homework 7")
+    shown = chat_text(at)
+    assert len(Answerer.made) == 1 and "Closest matches" in shown and "Homework 7" in shown
+
+
+def test_syllabus_text_sources_carry_their_own_label(demo, monkeypatch):
+    plan, ws = demo
+    chunk = next(d for d in chat.build_index(ws, plan).docs if d.kind == "syllabus")
+    assert chunk.syllabus_text and "may be out of date" in chunk.note
+
+
+def test_syllabus_dates_are_labelled_in_the_ics_file_and_the_email_line():
+    from chief.models import Item
+    from chief.sources.ics import export_ics
+    syl = Item(id="syllabus:201:x", course_id=201, course_name="FIN 101", title="Midterm", kind="exam",
+               source="syllabus", due_utc=datetime(2026, 12, 10, 23, tzinfo=timezone.utc))
+    out = export_ics([syl]).replace("\r\n ", "")
+    assert "Midterm (due\\, syllabus date: may be wrong)" in out and "Only in the syllabus" in out
+    from chief.summary import Line, Week, more_line
+    w = Week(urgent_title="Priorities by Thu 12/10", urgent=[], important=[], exams=[], more_urgent=[
+        Line(item_id="syllabus:201:x", text="FIN 101: Midterm – Thu 12/10", spoken="", tags=[summary.SYLLABUS_ONLY])])
+    assert summary.SYLLABUS_ONLY in more_line(w)

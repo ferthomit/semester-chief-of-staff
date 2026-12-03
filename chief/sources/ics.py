@@ -800,7 +800,9 @@ def export_ics(
         except (OverflowError, ValueError):  # e.g. year 9999 in a zone ahead of UTC
             continue
         seen.add(item.id)
-        summary = _clean(f"{item.course_name}: {item.title} (due)")
+        only_syllabus = item.source == "syllabus"     # not posted in Canvas: said in the title and first line
+        summary = _clean(f"{item.course_name}: {item.title} "
+                         + ("(due, syllabus date: may be wrong)" if only_syllabus else "(due)"))
         link = _safe_link(item.url)
 
         uid = _clean(item.id).replace("\n", " ")
@@ -820,6 +822,9 @@ def export_ics(
         lines = [f"Kind: {_clean(item.kind)}"]
         if has_claim(item):
             lines.insert(0, f"Check this date: {NOTE}.")
+        if only_syllabus:
+            lines.insert(0, "Only in the syllabus, not posted in Canvas: this date may be wrong. "
+                            "Check Canvas or ask the instructor.")
         if item.evidence:
             lines.append(_clean(f"From the syllabus (date read by code): {item.evidence}")[:600])
         if item.points is not None:

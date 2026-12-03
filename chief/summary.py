@@ -166,8 +166,8 @@ def _tags(r: Ranked) -> list[str]:
     tags: list[str] = []                 # only what the student must act on (the source is in the details)
     if has_claim(it):
         tags.append("check this date")
-    elif any(str(f).startswith("date_warning:") for f in it.flags or []) and it.source != "syllabus":
-        tags.append("check the syllabus date")
+    elif any(str(f).startswith("date_warning:") for f in it.flags or []):
+        tags.append("check the syllabus date")     # a vague date (checks panel: "Dates another source disagrees with")
     if it.source == "syllabus":
         tags.append(SYLLABUS_ONLY)
     return tags
@@ -312,7 +312,8 @@ def more_line(w: Week) -> str:
     if not w.more_urgent:
         return ""
     head = w.urgent_title.replace("Priorities by", f"+{len(w.more_urgent)} more due by")
-    parts = [ln.text.replace(" – ", " (", 1) + ")" for ln in w.more_urgent[:8]]
+    parts = [ln.text.replace(" – ", " (", 1) + (f", {', '.join(ln.tags)})" if ln.tags else ")")
+             for ln in w.more_urgent[:8]]
     return f"{head}: " + "; ".join(parts) + (" …" if len(w.more_urgent) > 8 else "")
 
 

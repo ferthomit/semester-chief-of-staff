@@ -175,8 +175,10 @@ CHAT_ON = PUBLIC_LEAN and os.environ.get("PUBLIC_CHAT", "1").strip().lower() not
 CHAT_PER_SESSION = min(500, env_int("CHAT_PER_SESSION_PER_HOUR", 20))
 CHAT_PER_CLIENT = min(500, env_int("CHAT_PER_CLIENT_PER_HOUR", 200))   # a room on one wifi shares an address
 CHAT_PER_HOUR = min(500, env_int("CHAT_PER_HOUR", 200))
-CHAT_PER_DAY = min(500, env_int("CHAT_PER_DAY", 500))    # about $3 a day at most, inside the $5 daily cap
-CHAT_CAP = env_float("CHAT_CAP_USD", 0.03)               # reserved per question (a typical one costs ~$0.006)
+CHAT_PER_DAY = min(500, env_int("CHAT_PER_DAY", 500))
+# Reserved per question; a typical one costs ~$0.005, a long one up to ~$0.015. The shared $5/day and
+# $10 total caps are the hard stop (reserve_shared), for the chat and the AI plan together.
+CHAT_CAP = env_float("CHAT_CAP_USD", 0.03)
 MAX_JSON_DEPTH = 32              # demo data editor: the generated student nests 6 levels deep
 REPO_URL = os.environ.get("REPO_URL", "https://github.com/ferthomit/semester-chief-of-staff")
 MAX_SNAPSHOT_BYTES = 200_000     # demo data editor: compact JSON (the default student is ~90 KB)
@@ -2731,10 +2733,12 @@ CHAT_EXAMPLES = ("Try: *When is my next exam?* · *What does the next problem se
 
 
 def chat_turns() -> list[dict]:
-    """This data's questions and answers (session only; another data set starts empty)."""
+    """This data's questions and answers (session only). Other data, or the calendar switch flipped,
+    starts empty: answers about the student's own events must not stay once it is off."""
+    key = (data_identity(), bool(ss().get("show_calendar", True)))
     h = ss().get("chat")
-    if not isinstance(h, dict) or h.get("for") != data_identity():
-        h = {"for": data_identity(), "turns": []}
+    if not isinstance(h, dict) or h.get("for") != key:
+        h = {"for": key, "turns": []}
         ss().chat = h
     return h["turns"]
 
@@ -2755,7 +2759,7 @@ def _chat_source(d, sid: str = "") -> dict:
     """What a source line needs, kept with the answer (written by code from the data). `sid`: the
     number the answer cites it by ("S3"); empty for a closest match the answer did not cite."""
     return {"sid": sid, "kind": d.kind, "course": d.course, "title": d.title, "shown": d.shown, "url": d.url,
-            "syllabus_only": d.syllabus_only, "flagged": d.flagged}
+            "syllabus_only": d.syllabus_only, "syllabus_text": d.syllabus_text, "flagged": d.flagged}
 
 
 def _chat_fallback(turn: dict, hits: list, why: str) -> dict:
@@ -2768,14 +2772,14 @@ def _chat_fallback(turn: dict, hits: list, why: str) -> dict:
 def answer_question(q: str, plan: Plan, ws: Workspace, turns: list[dict]) -> dict:
     """One question -> one turn {q, paras, note, sources}. A model call only when a key, the caps
     and the limits allow; otherwise the closest sources, found by code, at no cost."""
-    turn: dict = {"q": q, "paras": [], "note": "", "sources": []}
+    turn: dict = {"q": q, "paras": [], "note": "", "sources": [], "refs": []}
     cfg = llm_config()
     uncapped = owner_uncapped(cfg)
-    if not uncapped and LEDGER.hit_all([(f"chat:session:{ss().sid}", CHAT_PER_SESSION, 3600)]):
-        turn["note"] = f"You've asked {CHAT_PER_SESSION} questions this hour. Try again later."
-        return turn
     index = chat_index(plan, ws)
-    hits = chatbot.retrieve(index, q, previous=turns[-1]["q"] if turns else "")
+    last = turns[-1] if turns else {}       # a follow-up keeps the sources the last answer cited
+    hits = chatbot.retrieve(index, q, previous=last.get("q", ""), keep=tuple(last.get("refs") or ()))
+    if not uncapped and LEDGER.hit_all([(f"chat:session:{ss().sid}", CHAT_PER_SESSION, 3600)]):
+        return _chat_fallback(turn, hits, f"You've asked {CHAT_PER_SESSION} questions this hour; AI answers resume later.")
     if cfg is None:
         return _chat_fallback(turn, hits, "AI answers aren't available on this server right now.")
     shared = (not uncapped) and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
@@ -2797,15 +2801,18 @@ def answer_question(q: str, plan: Plan, ws: Workspace, turns: list[dict]) -> dic
         history = [(t["q"], " ".join(t["paras"])) for t in turns if t.get("paras")]
         system, user, sources = chatbot.build_prompt(index, q, hits, history)
         try:
-            raw, _stop, usage = chatbot.ask(cfg, system, user)
+            raw, stop, usage = chatbot.ask(cfg, system, user)
         except LLMError as e:
             return _chat_fallback(turn, hits, f"The AI didn't answer ({e}).")
         if shared:              # book the spend before any st.* call (a click can stop the script)
             LEDGER.add_shared_spend(usage.cost_usd, rid)
-        ans = chatbot.read_answer(raw, sources, today=index.now_text)
+        ans = chatbot.read_answer(raw, sources, today=index.days_text or index.now_text, stop=stop, ref=index.today)
         if not ans.paragraphs:
-            return _chat_fallback(turn, hits, "The AI gave no answer.")
+            return _chat_fallback(turn, hits, "The AI ran out of room before answering." if ans.cut_off
+                                  else "The AI gave no answer.")
         notes = []
+        if ans.cut_off:
+            notes.append("The answer was cut off (length limit).")
         if not ans.cited:
             notes.append("No source cited: treat this answer as unverified.")
         if ans.unverified_date:
@@ -2813,6 +2820,7 @@ def answer_question(q: str, plan: Plan, ws: Workspace, turns: list[dict]) -> dic
         if ans.removed_claim:
             notes.append("A sentence saying something was done was removed: this app can't act, and Canvas shows what is done.")
         turn["paras"], turn["note"] = ans.paragraphs, " ".join(notes)
+        turn["refs"] = [d.ref for d in ans.cited if d.ref not in chatbot.FIXED][:3]
         turn["sources"] = ([_chat_source(d, f"S{sources.index(d) + 1}") for d in ans.cited] if ans.cited
                            else [_chat_source(d) for d in hits[:3]])
         return turn
@@ -2828,6 +2836,8 @@ def _source_line(src: dict) -> str:
     line = (f"**{md(src['sid'])}** · " if src.get("sid") else "• ") + " · ".join(bits)
     if src.get("syllabus_only"):
         line += " · :orange[only in the syllabus: may be wrong, check Canvas or the instructor]"
+    elif src.get("syllabus_text"):
+        line += " · :orange[syllabus text: a date here may be out of date]"
     if src.get("flagged"):
         line += " · ⚠️ contains text aimed at an AI (ignored)"
     return line
@@ -2844,11 +2854,10 @@ def render_answer(t: dict) -> None:
         st.caption(f"**{head}** (from your Canvas data, by code)  \n" + "  \n".join(_source_line(s) for s in srcs))
 
 
-def chat_panel() -> None:
+def _chat_history(turns: list[dict]):
+    """Heading, banner and this data's questions and answers; returns the box new answers go in."""
     st.markdown("#### Ask about your courses")
     st.caption(CHAT_BANNER)
-    plan, ws = ss().get("plan"), ss().get("plan_ws")
-    turns = chat_turns()
     # Scrolls to the newest answer; empty, it stays short (on a phone it comes after the whole plan).
     box = st.container(height=440 if turns else "content", border=True)
     with box:
@@ -2859,6 +2868,20 @@ def chat_panel() -> None:
                 st.markdown(md(t["q"]))
             with st.chat_message("assistant", avatar="🤖"):
                 render_answer(t)
+    return box
+
+
+def chat_waiting() -> None:
+    """Drawn first in every run: the chat with its input disabled. main() redraws it with the input
+    last, after the tabs and any AI plan, so a question can't stop an AI plan in progress."""
+    _chat_history(chat_turns())
+    st.chat_input("Ask about your courses…", key="chat_q_wait", disabled=True)
+
+
+def chat_panel() -> None:
+    plan, ws = ss().get("plan"), ss().get("plan_ws")
+    turns = chat_turns()
+    box = _chat_history(turns)
     why = None
     if plan is None or ws is None:
         why = "Make a plan first (AI plan or Quick plan): the chat answers from the data it read."
@@ -2939,22 +2962,27 @@ def main() -> None:
     except Exception as e:  # a broken snapshot must not take the whole page down
         log_failure("sidebar", e)
         st.sidebar.error(f"The sidebar could not be shown ({type(e).__name__}).")
-    if CHAT_ON:
+    left, chat_slot = contextlib.nullcontext(), None
+    if CHAT_ON:     # on a phone the columns stack: the chat comes after the plan
         st.markdown(_CSS_CHAT, unsafe_allow_html=True)
-    left, right = st.columns([2, 1], gap="large") if CHAT_ON else (contextlib.nullcontext(), None)
-    with left:      # on a phone the columns stack: the chat comes after the plan
+        left, right = st.columns([2, 1], gap="large")
+        with right:
+            chat_slot = st.empty()
+        with chat_slot.container():      # first: no input while the page runs
+            guarded(chat_waiting, None, "The chat could not be shown")
+    with left:
         shown = LEAN_TABS if PUBLIC_LEAN else TABS
         tabs = st.tabs([name for name, _ in shown])
         for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
             with tab:
                 guarded(body, f"reset_demo_{i}")
-    if right is not None:
-        with right:
-            guarded(chat_panel, None, "The chat could not be shown")
     guarded(browser_memory_sync, None, "This browser's saved connection could not be updated")
     slot, _RUN.auto_slot = getattr(_RUN, "auto_slot", None), None
     if slot is not None:
         guarded(lambda: run_auto_ai(slot), None, "The AI plan could not be made", where="run_auto_ai")
+    if chat_slot is not None:
+        with chat_slot.container():      # last: the plan (AI or quick) is final for this run
+            guarded(chat_panel, None, "The chat could not be shown")
 
 
 main()

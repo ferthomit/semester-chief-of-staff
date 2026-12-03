@@ -171,6 +171,12 @@ def plan_markdown(plan: Plan) -> str:
     more = _more_line(plan)
     if more:
         md += ["", _mdesc(more)]
+    # Announced date changes for items not in the table (e.g. a past missing item): as in the email.
+    in_table = {e.ranked.item.id for e in entries}
+    unlisted = [it for it in _unlisted_claims(plan) if it.id not in in_table]
+    if unlisted:
+        md += ["", _mdesc("Check these dates (an announcement may change them): "
+                          + "; ".join(f"{defang(it.course_name)}: {defang(it.title)}" for it in unlisted))]
     return "\n".join(md) + "\n"
 
 

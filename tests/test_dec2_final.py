@@ -127,13 +127,65 @@ def test_r3_one_calendar_cannot_change_another_calendars_times():
     assert [e.start_utc.strftime("%m-%d %H:%M") for e in events][:2] == ["12-07 01:30", "12-09 01:30"]
 
 
-def test_r3_an_unknown_zone_reads_in_the_calendars_or_the_students_zone():
-    custom = outlook_zone(name="Customized Time Zone")
-    events = parse_ics(outlook_calendar(1, custom, tzid="Customized Time Zone", since="20261207"), LO, HI)
+def test_r3_an_unknown_zone_with_no_definition_reads_in_the_calendars_or_the_students_zone():
+    events = parse_ics(outlook_calendar(1, "", tzid="Mystery Zone", since="20261207"), LO, HI)
     assert events[0].start_utc.strftime("%m-%d %H:%M") == "12-07 15:30"           # student's zone: New York
-    paris = outlook_calendar(1, custom, tzid="Customized Time Zone", since="20261207",
-                             extra="X-WR-TIMEZONE:Europe/Paris\r\n")
+    paris = outlook_calendar(1, "", tzid="Mystery Zone", since="20261207", extra="X-WR-TIMEZONE:Europe/Paris\r\n")
     assert parse_ics(paris, LO, HI)[0].start_utc.strftime("%m-%d %H:%M") == "12-07 09:30"
+
+
+EU_RULES = dict(std_rule="FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10", dst_rule="FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3")
+
+
+@pytest.mark.parametrize("zone, tzid, want", [
+    # Outlook stores invites from other systems under "Customized Time Zone" with the sender's rules.
+    (outlook_zone("Customized Time Zone", std="+0100", dst="+0200", **EU_RULES), "Customized Time Zone", "09:30"),
+    (outlook_zone("Customized Time Zone", std="-0800", dst="-0700"), "Customized Time Zone", "18:30"),
+    (outlook_zone("Customized Time Zone"), "Customized Time Zone", "15:30"),
+    # Apple writes "last Sunday" as BYMONTHDAY=25,...,31.
+    (outlook_zone("Custom London", std="+0000", dst="+0100",
+                  std_rule="FREQ=YEARLY;BYMONTH=10;BYDAY=SU;BYMONTHDAY=25,26,27,28,29,30,31",
+                  dst_rule="FREQ=YEARLY;BYMONTH=3;BYDAY=SU;BYMONTHDAY=25,26,27,28,29,30,31"), "Custom London", "10:30"),
+    # A fixed offset (Exchange's tzone://Microsoft/Utc, "UTC+11").
+    (outlook_zone('tzone://Microsoft/Utc', std="+0000", dst="+0000"), '"tzone://Microsoft/Utc"', "10:30"),
+])
+def test_r5_a_zone_the_calendar_defines_is_matched_by_its_rules(zone, tzid, want):
+    # The review of the rework: these were read in the student's zone, hours off.
+    events = parse_ics(outlook_calendar(1, zone, tzid=tzid, since="20261207"), LO, HI)
+    assert events[0].start_utc.strftime("%m-%d %H:%M") == f"12-07 {want}"
+
+
+def test_r5_a_custom_zone_series_keeps_its_utc_exceptions():
+    zone = outlook_zone("Customized Time Zone")                       # Eastern rules
+    extra_ev = ("BEGIN:VEVENT\r\nUID:s1\r\nSUMMARY:Series\r\nDTSTART;TZID=Customized Time Zone:20261202T100000\r\n"
+                "DTEND;TZID=Customized Time Zone:20261202T110000\r\nRRULE:FREQ=WEEKLY\r\n"
+                "EXDATE:20261209T150000Z\r\nEND:VEVENT\r\n")
+    text = f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\n{zone}{extra_ev}END:VCALENDAR\r\n"
+    got = [e.start_utc.strftime("%m-%d %H:%M") for e in parse_ics(text, LO, HI)]
+    assert got == ["12-16 15:00", "12-23 15:00"]                     # 12-09 excluded, Eastern times
+
+
+@pytest.mark.parametrize("tzid", ["/x" * 150 + "/UTC", "A" * 200])
+def test_r5_absurd_zone_names_are_refused_before_parsing(tzid):
+    # 337 such properties cost 15 s of CPU in icalendar's lookups (200 KB demo paste), 258 s for a 2 MB link.
+    lines = "".join(f"EXDATE;TZID={tzid}:20261209T100000\r\n" for _ in range(50))
+    text = (f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:x\r\n"
+            f"DTSTART:20261207T100000Z\r\n{lines}END:VEVENT\r\nEND:VCALENDAR\r\n")
+    t0 = time.thread_time()
+    with pytest.raises(IcsError, match="too complex"):
+        parse_ics(text, LO, HI)
+    assert time.thread_time() - t0 < 0.5
+
+
+def test_r5_many_distinct_zone_names_are_refused_and_real_vendor_names_still_work():
+    many = "".join(f"EXDATE;TZID=/v{i}/UTC:20261209T100000\r\n" for i in range(101))
+    text = (f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:x\r\n"
+            f"DTSTART:20261207T100000Z\r\n{many}END:VEVENT\r\nEND:VCALENDAR\r\n")
+    with pytest.raises(IcsError, match="too complex"):
+        parse_ics(text, LO, HI)
+    lightning = "/freeassociation.sourceforge.net/Tzfile/America/Argentina/Buenos_Aires"   # 6 slashes, 72 characters
+    events = parse_ics(outlook_calendar(1, "", tzid=lightning, since="20261207"), LO, HI)
+    assert events[0].start_utc.strftime("%m-%d %H:%M") == "12-07 13:30"                  # 10:30 in Buenos Aires
 
 
 @pytest.mark.parametrize("rule", ["FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30", "FREQ=MINUTELY"])
@@ -146,7 +198,7 @@ def test_r3_a_crafted_zone_rule_is_never_expanded(rule):
     t0 = time.thread_time()
     events = parse_ics(outlook_calendar(1, zone, tzid="Trap", since="20261207"), LO, HI)
     assert time.thread_time() - t0 < 1.0
-    assert events and events[0].start_utc.strftime("%m-%d %H:%M") == "12-07 15:30"
+    assert events and events[0].start_utc.strftime("%m-%d %H:%M") == "12-07 14:30"   # the zone's one offset, -4
 
 
 def plan_for(assignments: list[dict]):
@@ -204,3 +256,19 @@ def test_r4_the_checks_panel_counts_past_missing_items_as_the_week_shows_them():
     found = {c.name: c.found for c in checks.report(ws, plan)}
     assert found["Past deadlines Canvas marks missing"] == 0
     assert found["Optional, ungraded and class sessions"] == 1
+
+
+def test_r5_plan_md_keeps_the_check_this_date_warning_and_counts_extra_past_items():
+    rows = [{"id": i, "name": f"Group memo {i}", "due_at": f"2026-12-0{i}T19:00:00Z", "points_possible": 20,
+             "submission_types": ["online_upload"],
+             "submission": {"workflow_state": "unsubmitted", "missing": True, "submitted_at": None}}
+            for i in (1, 2, 3)]
+    rows.append(dict(rows[0], id=9, name="Group memo 9", due_at="2026-11-30T19:00:00Z"))
+    ws, plan = plan_for(rows)
+    assert len(plan.week.past) == 4
+    line = summary.past_line(plan.week)
+    assert "Canvas marks 4 past deadlines as missing" in line and "+1 more (under Everything else in the app)" in line
+    memo = next(e.ranked.item for e in plan.entries if e.ranked.item.title == "Group memo 1")
+    memo.flags = list(memo.flags or []) + ["date_conflict:announcement"]       # an announcement moved it
+    md = render.plan_markdown(plan)
+    assert "Check these dates (an announcement may change them): " in md and "Group memo 1" in md

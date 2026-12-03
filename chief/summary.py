@@ -318,6 +318,8 @@ def past_line(w: Week) -> str:
     items = "; ".join(ln.text.replace(" – was due ", " (due ").replace(" (missing)", ")").replace(" (overdue)", ")")
                       for ln in w.past[:3])
     n = len(w.past)
+    if n > 3:
+        items += f"; +{n - 3} more (under Everything else in the app)"
     return (f"Canvas marks {n} past deadline{'s' if n > 1 else ''} as missing: {items}. "
             "Check it in Canvas; this is often a data error.")
 

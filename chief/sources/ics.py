@@ -21,6 +21,7 @@ import math
 import re
 import sys
 import time
+import warnings
 import zlib
 from datetime import date, datetime, time as dtime, timedelta, timezone, tzinfo
 from typing import Any, Optional
@@ -84,9 +85,168 @@ _EVENT_FIELDS = set(getattr(CalendarEvent, "__dataclass_fields__", {}))
 # with that TZID, a crafted DST rule (MINUTELY, or one that never matches) costs minutes
 # of CPU and memory that is never freed, and Outlook calendars ("Eastern Standard Time")
 # read about 10x slower. We never build them: Outlook names resolve through icalendar's
-# Windows-to-IANA table, other known names through zoneinfo, and an unknown TZID reads
-# as floating time (the calendar's X-WR-TIMEZONE, else the student's zone).
+# Windows-to-IANA table, other known names through zoneinfo, a zone the calendar defines
+# under an unknown name is matched by its rules for this calendar only (_apply_custom_zones),
+# and anything else reads as floating time (X-WR-TIMEZONE, else the student's zone).
 _icalendar_tzp.cache_timezone_component = lambda _component: None
+# A "/vendor/Zone" TZID (Evolution, Lightning) is guessed with a warning whose text differs
+# per TZID: each one would stay in the warnings registry forever and go to the server log.
+try:
+    from icalendar.error import GloballyUniqueTZIDGuessed as _GuessedTZID
+    warnings.filterwarnings("ignore", category=_GuessedTZID)
+except ImportError:  # older icalendar: no such warning
+    pass
+
+# Checked on the raw text, before icalendar reads it. For a TZID that starts with "/",
+# icalendar tries every "/" suffix as a zone name, and each failed try imports a package
+# as deep as the suffix: a TZID of 150 parts costs ~40 ms per property, minutes per file
+# (before the CPU limit below starts). icalendar's own cache keeps every resolved TZID for
+# the life of the process. And millions of tiny lines cost seconds and hundreds of MB.
+# Real calendars stay far below these numbers ("/freeassociation.sourceforge.net/Tzfile/
+# America/Argentina/Buenos_Aires" has 6 slashes and 72 characters; a 2 MB Outlook export
+# has ~60,000 lines and a handful of zones).
+_UNFOLD = re.compile(r"\r?\n[ \t]")
+_TZID_PARAM = re.compile(r';TZID=("[^"]*"|[^;:\r\n]*)', re.IGNORECASE)          # DTSTART;TZID=...:
+_TZID_PROP = re.compile(r'^TZID(?:;[^:\r\n]*)?:([^\r\n]*)', re.IGNORECASE | re.MULTILINE)  # TZID:... (VTIMEZONE)
+_MAX_TZID_CHARS = 120
+_MAX_TZID_SLASHES = 8
+_MAX_DISTINCT_TZIDS = 100
+_MAX_LINES = 200_000
+
+
+def _precheck(text: Any) -> None:
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", "replace")
+    if not isinstance(text, str):
+        return
+    flat = _UNFOLD.sub("", text)
+    if flat.count("\n") > _MAX_LINES:
+        raise IcsError(_TOO_COMPLEX)
+    seen: set[str] = set()
+    for m in [*_TZID_PARAM.finditer(flat), *_TZID_PROP.finditer(flat)]:
+        tzid = m.group(1).strip().strip('"')
+        if len(tzid) > _MAX_TZID_CHARS or tzid.count("/") > _MAX_TZID_SLASHES:
+            raise IcsError(_TOO_COMPLEX)
+        seen.add(tzid)
+        if len(seen) > _MAX_DISTINCT_TZIDS:
+            raise IcsError(_TOO_COMPLEX)
+
+
+# A zone a calendar defines under a name no library knows (Outlook's "Customized Time
+# Zone" for invites from other systems, "tzone://Microsoft/Utc", "UTC+11") is matched,
+# for this calendar only, to a real zone by its offsets and daylight-saving rules: a
+# fixed offset, or the US / EU / Australian / New Zealand rules below. Other rules: the
+# student's zone if the offsets match it, else the zone's standard offset.
+_DST_ZONES: dict[tuple[int, int, int, int], dict[tuple[int, int], str]] = {
+    # (daylight month, nth Sunday, standard month, nth Sunday): {(standard, daylight) minutes: zone}
+    (3, 2, 11, 1): {(-300, -240): "America/New_York", (-360, -300): "America/Chicago",
+                    (-420, -360): "America/Denver", (-480, -420): "America/Los_Angeles",
+                    (-540, -480): "America/Anchorage", (-240, -180): "America/Halifax",
+                    (-210, -150): "America/St_Johns"},
+    (3, -1, 10, -1): {(0, 60): "Europe/London", (60, 120): "Europe/Paris", (120, 180): "Europe/Helsinki"},
+    (10, 1, 4, 1): {(600, 660): "Australia/Sydney", (570, 630): "Australia/Adelaide"},
+    (9, -1, 4, 1): {(720, 780): "Pacific/Auckland"},
+}
+_NTH = re.compile(r"^([+-]?[1-5])?SU$")
+
+
+def _nth_sunday(rule: Any) -> Optional[tuple[int, int]]:
+    """(month, nth) of a yearly 'nth Sunday of month' rule, nth -1 = last; None otherwise."""
+    try:
+        months = [int(m) for m in (rule.get("BYMONTH") or [])]
+        days = [str(d).upper() for d in (rule.get("BYDAY") or [])]
+        if len(months) != 1 or len(days) != 1:
+            return None
+        m = _NTH.match(days[0])
+        if not m:
+            return None
+        if m.group(1):
+            return months[0], int(m.group(1))
+        setpos = [int(x) for x in (rule.get("BYSETPOS") or [])]
+        if len(setpos) == 1:
+            return months[0], setpos[0]
+        monthdays = sorted(int(x) for x in (rule.get("BYMONTHDAY") or []))
+        if len(monthdays) == 7 and monthdays[-1] - monthdays[0] == 6:   # Apple: BYMONTHDAY=8,...,14
+            return months[0], -1 if monthdays[0] >= 25 else (monthdays[0] + 6) // 7
+    except Exception:
+        return None
+    return None
+
+
+def _custom_zone(vtz: Any, local_tz: tzinfo) -> Optional[tzinfo]:
+    """A tzinfo for a VTIMEZONE whose TZID is not a known name (see above), or None."""
+    latest: dict[str, Any] = {}
+    for part in getattr(vtz, "subcomponents", []):
+        name = getattr(part, "name", "")
+        if name not in ("STANDARD", "DAYLIGHT"):
+            continue
+        try:
+            start = part.get("DTSTART").dt
+            offset = part.get("TZOFFSETTO").td
+        except Exception:
+            continue
+        key = start if isinstance(start, datetime) else datetime.min
+        if name not in latest or key >= latest[name][0]:
+            latest[name] = (key, offset, part.get("RRULE"))
+    if not latest:
+        return None
+    offsets = {round(v[1].total_seconds() / 60) for v in latest.values()}
+    if any(abs(o) > 18 * 60 for o in offsets):
+        return None
+    std = latest.get("STANDARD") or latest.get("DAYLIGHT")
+    std_min = round(std[1].total_seconds() / 60)
+    if len(offsets) == 1:
+        return timezone(timedelta(minutes=std_min))
+    dst = latest["DAYLIGHT"]
+    dst_min = round(dst[1].total_seconds() / 60)
+    rule_key = (_nth_sunday(dst[2]) or (0, 0)) + (_nth_sunday(std[2]) or (0, 0))
+    name = _DST_ZONES.get(rule_key, {}).get((std_min, dst_min))
+    if name:
+        return ZoneInfo(name)
+    year = datetime.now().year
+    local = {round((local_tz.utcoffset(datetime(year, m, 15)) or timedelta(0)).total_seconds() / 60) for m in (1, 7)}
+    if local == {std_min, dst_min}:
+        return local_tz
+    return timezone(timedelta(minutes=std_min))
+
+
+_ZONED_PROPS = ("DTSTART", "DTEND", "DUE", "RECURRENCE-ID", "EXDATE", "RDATE")
+
+
+def _apply_custom_zones(cal: icalendar.Calendar, local_tz: tzinfo) -> None:
+    """Give naive times whose TZID names a calendar-defined zone that zone (per parse)."""
+    zones: dict[str, tzinfo] = {}
+    for vtz in cal.walk("VTIMEZONE"):
+        tzid = str(vtz.get("TZID") or "")
+        if not tzid or tzid in zones or _icalendar_tzp.timezone(tzid) is not None:
+            continue
+        zone = _custom_zone(vtz, local_tz)
+        if zone is not None:
+            zones[tzid] = zone
+    if not zones:
+        return
+
+    def fix(value: Any, tzid: Optional[str]) -> None:
+        zone = zones.get(tzid or "")
+        if zone is None:
+            return
+        dt = getattr(value, "dt", None)
+        if isinstance(dt, datetime) and dt.tzinfo is None:
+            value.dt = dt.replace(tzinfo=zone)
+        elif isinstance(dt, tuple):  # RDATE period: (start, end or duration)
+            value.dt = tuple(d.replace(tzinfo=zone) if isinstance(d, datetime) and d.tzinfo is None else d for d in dt)
+
+    for comp in cal.walk("VEVENT"):
+        for key in _ZONED_PROPS:
+            props = comp.get(key)
+            for prop in props if isinstance(props, list) else [props] if props is not None else []:
+                tzid = str((getattr(prop, "params", None) or {}).get("TZID") or "") or None
+                if hasattr(prop, "dts"):
+                    for item in prop.dts:
+                        fix(item, tzid or str((getattr(item, "params", None) or {}).get("TZID") or "") or None)
+                else:
+                    fix(prop, tzid)
+
 
 # A rule that never matches ("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30": every February 30th)
 # has no occurrence in the window, so the budget above lets it through, but dateutil keeps
@@ -517,6 +677,7 @@ def parse_ics(
     digest = _digest(text, cpu_seconds)
     if digest and digest in _too_complex_digests:
         raise IcsError(_TOO_COMPLEX)
+    _precheck(text)
     try:
         cal = icalendar.Calendar.from_ical(text)
     except Exception:
@@ -532,6 +693,10 @@ def parse_ics(
         cal["CALSCALE"] = "GREGORIAN"  # the library compares case-sensitively
     local_tz = _calendar_tz(cal, default_tz)
     _strip_nested_events(cal)
+    try:
+        _apply_custom_zones(cal, local_tz)
+    except Exception:  # an odd zone definition must not cost the whole calendar
+        pass
     lo, hi = start_utc - _WINDOW_SLACK, end_utc + _WINDOW_SLACK
     _drop_expensive_series(cal, lo, hi)
     try:

@@ -10,7 +10,7 @@ Every on-screen value below was read from the app itself: offline renders on Nov
 
 **1. What does a student do today?** Opens each of 8 courses in Canvas, reads the syllabus PDFs, announcements and assignment lists, copies the dates into a list or calendar, and redoes it every week. Canvas' calendar feed has the lectures but not the syllabus-only deadlines, so the exam that is only in a syllabus PDF, or a change mentioned in an announcement, still gets missed.
 
-**2. What does the agent do instead, and what does that save?** One click: it reads every course (assignments, syllabi, announcements, calendar) with read-only tools, finds deadlines that exist only in a syllabus (code checks the quote and reads the date), ranks everything with a fixed, visible rule, and sums up the week: what is overdue or due in 7 days, big work further out, and exam dates. It writes one first step per priority, flags text that tries to manipulate an AI (best effort; the order, dates and links come from code either way), and exports the deadlines to your calendar. About 15-20 seconds and under 2 cents a run (gpt-5.4-mini). On 19 held-out test cases the agent passes all 19 (18 in the Nov 28 run); a plain model given the same data passes about 11, and its order changes between runs. It saves the weekly round of checking 8 courses (our estimate: about an hour a week), and it catches the deadlines that copying by hand misses.
+**2. What does the agent do instead, and what does that save?** One click: it reads every course (assignments, syllabi, announcements, calendar) with read-only tools, finds deadlines that exist only in a syllabus (code checks the quote and reads the date), ranks everything with a fixed, visible rule, and sums up the week: what is overdue or due in 7 days, big work further out, and exam dates. It writes one line on why each priority matters now, flags text that tries to manipulate an AI (best effort; the order, dates and links come from code either way), and exports the deadlines to your calendar. About 15-20 seconds and under 2 cents a run (gpt-5.4-mini). On 19 held-out test cases the agent passes all 19 (18 in the Nov 28 run); a plain model given the same data passes about 11, and its order changes between runs. It saves the weekly round of checking 8 courses (our estimate: about an hour a week), and it catches the deadlines that copying by hand misses.
 
 Before you paste: make the agent numbers match the Evals tab (shot 6 notes say how), and if you timed your own weekly check, use your number instead of the hour (here and in shot 6).
 
@@ -29,7 +29,7 @@ Before you paste: make the agent numbers match the Evals tab (shot 6 notes say h
 | **Rehearse** | Do one full run of the clicks first. It is free: the recorded run replays at $0, and Quick plan never calls a model. |
 | **Voice** | Record the voiceover separately and lay it over the video. That makes timing easy; speed up form-filling in editing if needed. |
 
-Model text is marked 🤖: the note at the top of an opened line, the Warnings after the first two, and *🤖 The AI's overview*. On the AI plan, the *First step* lines are model text too. The voiceover never quotes them; it names only what code sets (order, dates, points, tags, flags, recipient).
+Model text is marked 🤖: the note at the top of an opened line, the Warnings after the first two, and *🤖 The AI's overview*. The voiceover never quotes them; it names only what code sets (order, dates, points, tags, flags, recipient).
 
 ## Shot list (2:00, 284 words, 139-145 words a minute in every shot)
 
@@ -74,7 +74,7 @@ Model text is marked 🤖: the note at the top of an opened line, the Warnings a
   - `Important, not urgent`, then `2. FIN 556: Midterm exam – Thu 12/10, 6pm (📄 syllabus · start now)`.
   - Inside it: `Why this rank (score 52.0): due Thu Dec 10, 6:00 PM (in 7 days); exam needs ~5 days: start by Sat Dec 5; found in the syllabus, not posted on Canvas as an assignment`, then `Syllabus quote: “Thursday, December 10: Midterm exam at 6:00 PM (until 8:00 PM), Hall B 1.010; closed book, one formula sheet”` and `Start now (big, due later) · Derivatives & Financial Engineering · source: syllabus`.
 - **Voiceover:** "Code sets the order, not the model: the missing team project comes first. This midterm isn't posted on Canvas as an assignment. The agent found it in the syllabus; code checked the quote word for word, read the date, and says start by Saturday."
-- **Notes:** The 🤖 line and the *First step* at the top of the opened line are the model's words: don't zoom on them. Optional: open line 1 to show `Why this rank (score 154.0): MISSING: was due Sun Nov 29, 4:00 PM (3 days ago); 160 points`. Never call the midterm "due this week": it is due 7 days and 9 hours after the demo clock (Thu 9:00 AM), so it sits under *Important, not urgent*, not in *Priorities by Thu 12/10*.
+- **Notes:** The 🤖 line at the top of the opened line is the model's words: don't zoom on them. Optional: open line 1 to show `Why this rank (score 154.0): MISSING: was due Sun Nov 29, 4:00 PM (3 days ago); 160 points`. Never call the midterm "due this week": it is due 7 days and 9 hours after the demo clock (Thu 9:00 AM), so it sits under *Important, not urgent*, not in *Priorities by Thu 12/10*.
 
 ### 4 · 0:52-1:16 · Injection flagged; the "check date" tag
 

@@ -27,7 +27,7 @@ from tests.test_redteam_app import fake_canvas_class, fake_ics
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "test-cookie-secret-not-real-0123456789"
 TOKEN = "1234~test-token-not-real"
-SAVED_WEEK = "Saved. Your week now shows the code-only plan; press AI plan to see what the agent does with it."
+SAVED_WEEK = "Saved. The Plan tab now shows the code-only plan; press AI plan to see what the agent does with it."
 DUE_FORMAT = ("Not saved: write the due date like 2026-12-04T04:59:00Z (UTC, years 1970 to 2200), "
               "or leave it empty for no date.")
 
@@ -42,7 +42,7 @@ def _quiet(monkeypatch):
 
 # --- helpers ----------------------------------------------------------------------------------
 def week_tab(at):
-    return next(t for t in at.tabs if t.label == "Your week")
+    return next(t for t in at.tabs if t.label == "Plan")
 
 
 def week_text(at) -> str:

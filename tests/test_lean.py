@@ -131,8 +131,8 @@ def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
         monkeypatch.setenv(k, v)
     no_model(monkeypatch)
     at = new_app()
-    top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
+    top = [lab for lab in tab_labels(at) if lab in ("Plan", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
+    assert top == ["Plan", "Under the hood"]                      # one tab for the week (Nov 29), "Plan" since Dec 3
     labels = [str(t.label) for t in at.text_input] + [str(t.label) for t in at.sidebar.text_input]
     for hidden in ("API key", "Model", "Canvas URL", "Canvas access token", "Calendar link (optional .ics)",
                    "Owner passcode", "Check in", "What", "When should it email you?"):
@@ -527,8 +527,8 @@ def test_the_owner_gets_nothing_else(monkeypatch):
         monkeypatch.setenv(k, v)
     no_model(monkeypatch)
     at = unlock(owner_app(monkeypatch))
-    top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
+    top = [lab for lab in tab_labels(at) if lab in ("Plan", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
+    assert top == ["Plan", "Under the hood"]                      # one tab for the week (Nov 29), "Plan" since Dec 3
     assert at.session_state["llm_mode"] == "shared"                    # the owner key is never used on the lean app
     pid = at.session_state["plan"].plan_id
     at.checkbox(key=f"confirm_{pid}_0").check().run()

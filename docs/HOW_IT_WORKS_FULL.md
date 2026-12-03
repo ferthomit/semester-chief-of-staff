@@ -4,7 +4,7 @@ A student with 8 courses has deadlines in 8 places: Canvas assignments, syllabus
 
 ### What this does instead
 
-It connects the four places a student keeps moving between: **Canvas, your files, your calendar and your inbox**. The agent reads every course on its own, finds the deadlines (including the ones only in a syllabus), ranks what to do now with a fixed scoring rule, and explains each priority with a concrete first step.
+It connects the four places a student keeps moving between: **Canvas, your files, your calendar and your inbox**. The agent reads every course on its own, finds the deadlines (including the ones only in a syllabus), ranks what to do now with a fixed scoring rule, and explains why each priority matters now.
 
 - **Priorities:** the week at a glance (Priorities by <day>, Important, not urgent, Exam dates), each line opening its details. Check in with one sentence: "done with problem set 6" takes it off the list; "essay draft by Friday" sets your own deadline.
 - **Calendar:** every deadline, class session and event for the next two weeks, plus the deadlines you set yourself, as one `.ics` file for Outlook, Google or Apple Calendar.
@@ -20,7 +20,7 @@ It connects the four places a student keeps moving between: **Canvas, your files
 | `get_announcements` | recent announcements, scanned for injected instructions |
 | `get_calendar` | Canvas calendar events + your own calendar link (ICS, with RRULE expansion) |
 | `rank_priorities` | **deterministic scorer**: lead time by type of work, points, and how close the date is |
-| `get_item_details` | assignment description, to write a useful first step |
+| `get_item_details` | assignment description, to explain the item |
 | `submit_plan` | the model's summary and notes; the app renders dates, links and order from data |
 
 The model chooses which tools to call and writes the explanations. It never sets the order, a due date, a link or an email address (those come from data), and has no tool that sends anything. Check-ins are read by code, not by the model.

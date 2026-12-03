@@ -45,12 +45,12 @@
 <div>
 <h2>The problem</h2>
 <p><b>Today:</b> a student with 8 courses opens each one, reads syllabi and announcements, copies dates into a list, redoes it every week, and still misses the exam that exists only in a syllabus PDF. Canvas' calendar feed has lectures, not those deadlines.</p>
-<p><b>With the agent:</b> one click reads every course in 15-20 s for ~$0.015, finds the syllabus-only deadlines (code checks each quoted date), ranks with a rule you can inspect, shows the week in a weekly-plan format (top 5 now, important later, exam dates) with a reason and a first step for each, flags text aimed at an AI, and exports every deadline as <code>.ics</code>.</p>
+<p><b>With the agent:</b> one click reads every course in 15-20 s for ~$0.015, finds the syllabus-only deadlines (code checks each quoted date), ranks with a rule you can inspect, shows the week in a weekly-plan format (top 5 now, important later, exam dates) with a reason for each, flags text aimed at an AI, and exports every deadline as <code>.ics</code>.</p>
 
 <h2>How it works</h2>
 <div class="flow">
   <div><b>Canvas-shaped data</b>courses, syllabi, assignments, announcements, calendar (a fictional student on the public app)</div>
-  <div><b>Agent loop (model)</b>chooses which of 9 tools to call; reads syllabi and quotes deadline lines; writes the 🤖 why + first step</div>
+  <div><b>Agent loop (model)</b>chooses which of 9 tools to call; reads syllabi and quotes deadline lines; writes the 🤖 why</div>
   <div class="code"><b>Code owns the facts</b>verifies every quote and parses its date; deterministic scorer sets the order; links and done-state from data</div>
   <div><b>Out</b>the week (Priorities by…, Important not urgent, Exam dates), Calendar + .ics, email gate (demo outbox), trace</div>
 </div>

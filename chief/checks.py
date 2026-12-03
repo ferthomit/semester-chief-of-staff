@@ -48,9 +48,11 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
 
     syl = [i for i in items if i.source == "syllabus" and not is_duplicate(i)]
     read_syllabi = sum(1 for t in (getattr(ws, "syllabus_text", None) or {}).values() if t.strip())
-    checks.append(Check("Deadlines found only in a syllabus", len(syl),
-                        "Added only when code found the quoted line word for word in the syllabus and read the "
-                        "date from it; a vague date (\"week of\", \"TBA\") is tagged \"check date\"."
+    checks.append(Check("Deadlines only in a syllabus (may be wrong)", len(syl),
+                        "Not posted in Canvas, and syllabus dates are often out of date, so each one is labelled "
+                        "\"only in the syllabus, may be wrong\" wherever it shows: check it on Canvas or with the "
+                        "instructor. Added only when code found the quoted line word for word in the syllabus and "
+                        "read the date from it."
                         + (" (The Quick plan does not read syllabi: the AI plan does.)"
                            if plan is not None and getattr(plan, "mode", "") == "scorer_only" else ""),
                         _ex(syl, labels, lambda it, c: f"{c}: {it.title}: “{(it.evidence or '')[:90]}”")))

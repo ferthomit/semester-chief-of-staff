@@ -4,7 +4,7 @@ Get your priorities by email on your own schedule ("every Sunday at 6pm"), with 
 
 ## What you get
 
-- **An email** at the times you choose: your ranked priorities for the coming week, why each one matters now, and a first step, plus `deadlines.ics` (open it to add every deadline to Outlook, Google or Apple Calendar).
+- **An email** at the times you choose: your ranked priorities for the coming week, and why each one matters now, plus `deadlines.ics` (open it to add every deadline to Outlook, Google or Apple Calendar).
 - **Optional: a cloud folder** (Google Drive by default; OneDrive, Dropbox or any [rclone](https://rclone.org) remote) with every course's files, `Course / Folder / file`, plus `DEADLINES.md`. Each run only downloads what is new.
 - **No AI key? It still works.** Without a key you get the plan computed by code only (same ranking, shorter notes). With a key, the agent also reads your syllabi and writes the notes.
 

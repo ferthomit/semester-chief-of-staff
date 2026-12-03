@@ -1,6 +1,6 @@
 ### What it does
 
-Deadlines are spread over Canvas assignments, syllabi, announcements and calendars, and some exist only in a syllabus. This app reads all of them and shows the week: what is due soonest, the bigger work coming up, and what is further out. Tap a line for why it ranks there, a first step, and the syllabus quote when the date came from one.
+Deadlines are spread over Canvas assignments, syllabi, announcements and calendars, and some exist only in a syllabus. This app reads all of them and shows the week: what is due soonest, the bigger work coming up, and what is further out. Tap a line for why it ranks there, its share of the grade, a line from its instructions, and the syllabus quote when the date came from one.
 
 **The model reads the messy text; code owns dates, order and links.**
 
@@ -14,9 +14,9 @@ The structure from class, and nothing more: a **loop** calls the model, runs the
 | `get_syllabus` | a course's syllabus (page, or a PDF/Word file named "syllabus") |
 | `add_syllabus_deadline` | the model quotes a syllabus line; **code** checks the quote is really there and reads the date itself |
 | `get_announcements`, `get_calendar` | context: announcements, class sessions and your own calendar |
-| `rank_priorities` | **code**: the same order every time, from dates, points and the kind of work |
+| `rank_priorities` | **code**: the same order every time, from dates, each item's share of the course grade (computed from Canvas group weights or points; the points alone when Canvas does not say) and the kind of work |
 | `get_item_details` | an assignment's instructions, for a useful first step |
-| `submit_plan` | the model's one-line reason and first step per item (marked 🤖) |
+| `submit_plan` | the model's one-line reason and first step per item (marked 🤖; a first step is kept only when it quotes the item's instructions) |
 
 {{CODE_MAP}}
 

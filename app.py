@@ -1644,19 +1644,35 @@ def _line_label(i: int, ln) -> str:
 
 
 def item_details(plan: Plan, r, entry) -> None:
+    from chief import grades
     it = r.item
     claim_badge(plan, it)
     if entry is not None:
         st.markdown(("🤖 " if entry.from_model else "") + md(entry.why))
-        st.markdown(f"→ *First step:* {md(entry.first_step)}")
+        # One line: the model's step (kept only when it quotes the instructions) or the code's
+        # overdue step; else a sentence of the item's own instructions, picked by code; else nothing.
+        if entry.first_step:
+            st.markdown(f"→ *First step:* {md(entry.first_step)}")
+        elif getattr(entry, "instructions", ""):
+            st.markdown(f"→ *From the instructions:* “{md(entry.instructions)}”")
     st.caption(f"Why this rank (score {r.score}): " + "; ".join(md(x) for x in r.reasons))
     if it.evidence:
         st.caption(f"Syllabus quote: “{md(it.evidence)}”")
-    pts = f" · {it.points:g} pts" if it.points else ""
+    graded_by = (getattr(plan, "grading", None) or {}).get(it.id)
+    if graded_by:
+        st.caption(f"Syllabus: “{md(graded_by)}”")
     course = (getattr(plan, "labels", None) or {}).get(it.course_id) or it.course_name
-    st.caption(f"{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(pts)} · {md(course)} · "
-               f"{item_link('open in Canvas', it.url) if live_links() else 'source: ' + md(it.source)}"
-               + ("" if entry is None or entry.from_model else " · note written by code"))
+    # The bucket name ("Due in the next 7 days", "Later") read like a due date: only Overdue and
+    # the no-date label stay. The share of the grade replaces the bare points when it is known.
+    parts = [md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))] if r.bucket in scorer.CAPTION_BUCKETS else []
+    weight = grades.label(it)
+    if weight:
+        parts.append(md(weight))
+    parts += [md(course), item_link("open in Canvas", it.url) if live_links() else "source: " + md(it.source)]
+    syllabus_url = grades.syllabus_url(it)
+    if syllabus_url and live_links():
+        parts.append(item_link("syllabus", syllabus_url))
+    st.caption(" · ".join(parts) + ("" if entry is None or entry.from_model else " · note written by code"))
 
 
 def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
@@ -1748,8 +1764,10 @@ def show_plan(plan: Plan) -> None:
             for r in rest:
                 tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
                 course = (getattr(plan, "labels", None) or {}).get(r.item.course_id) or r.item.course_name
+                label = (f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}"   # the date leads the row:
+                         if r.bucket in scorer.CAPTION_BUCKETS else "")             # only Overdue / no date
                 st.markdown(f"- {md(_due(r, plan.tzname))}: {md(course)}: {item_link(r.item.title, r.item.url)}"
-                            f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
+                            f"{label}{md(tag)}")
     if not PUBLIC_LEAN and plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))

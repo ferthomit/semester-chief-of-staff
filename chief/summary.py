@@ -11,8 +11,8 @@
 
 The same decision rule as the plan (chief.scorer), so the summary and the plan never disagree:
 - urgent: what is overdue or due in the next 7 days, in the scorer's order;
-- important, not urgent: big work further out (exams, projects, 50+ points), including what the
-  plan says to start now;
+- important, not urgent: big work further out (exams, projects, 10%+ of the grade, or 50+ points
+  when Canvas does not give enough to compute the share), including what the plan says to start now;
 - noise, left out: optional / ungraded / bonus work, readings with no points, class sessions.
 At most 5 lines per list. Every line is an item from the data, with its own date: nothing is
 invented, and nothing the model wrote appears here.
@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from . import grades
 from .claims import has_claim
 from .dates import far_off, to_local
 from .models import Item, Ranked
@@ -78,7 +79,7 @@ def is_noise(it: Item) -> bool:
 
 
 def is_major(it: Item) -> bool:
-    return it.kind in ("exam", "project") or (it.points or 0) >= 50
+    return it.kind in ("exam", "project") or grades.is_major(it)
 
 
 def short_when(dt: Optional[datetime], tz: str, time_known: bool = True, now: Optional[datetime] = None) -> str:
@@ -243,7 +244,7 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
     # Important: big work further out, soonest first.
     def undated_major(r: Ranked) -> bool:  # a graded final with no Canvas date yet must not vanish...
         it = r.item
-        if not (r.bucket == "no_date" and it.kind in ("exam", "project") and (it.points or 0) >= 50):
+        if not (r.bucket == "no_date" and it.kind in ("exam", "project") and grades.is_major(it)):
             return False
         from .normalize import _exam_keywords, similar_titles
         for o in ranked:                    # ...unless the same work is already listed with a date

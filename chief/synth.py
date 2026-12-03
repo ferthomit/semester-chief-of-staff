@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import html
 import random
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Optional
@@ -264,7 +265,8 @@ WORK: dict[int, tuple[Work, ...]] = {
         _ps(2, -27),
         Work("Bond pricing quiz", -20, "09:00", 5.0, ("online_quiz",), quiz=True),
         _ps(3, -13),
-        Work("Reading: Yield curve construction notes", types=NG),
+        # Graded in Canvas, date set later (gives the "Final exam 40%" group its Canvas item).
+        Work("Final exam", points=100.0, types=("on_paper",)),
         _ps(4, DUP_CANVAS_DAY, tag="duplicate_canvas_first"),
         # Same assignment posted a second time (note the trailing space).
         Work("Problem Set 4 ", DUP_CANVAS_DAY, "16:00", 10.0, tag="duplicate_canvas"),
@@ -370,6 +372,77 @@ WORK: dict[int, tuple[Work, ...]] = {
         Work("Attendance", points=0.0, types=("none",)),
     ),
 }
+
+
+# Instructions written for the items at the top of the default demo week, so the plan can quote
+# them ("From the instructions: ..."). Applied after the seeded choice of empty filler descriptions,
+# so the random stream (and every other detail) is unchanged.
+SPECIFIC_DESCRIPTIONS: dict[tuple[int, str], str] = {
+    (105, "Problem Set 6"):
+        "<p>Upload one PDF that answers questions 1-4 on barrier options: price them with the binomial "
+        "tree from class, then hedge the book with two vanilla options.</p>"
+        "<p>You may discuss with classmates, but write up your own answers.</p>",
+    (103, "Problem Set 4"):
+        "<p>Upload one PDF with your answers to questions 1-5 on swap valuation and the duration of a "
+        "swap book.</p>",
+    (106, "Homework 6"):
+        "<p>Build a text signal from the filings sample and test it on next-month returns. Upload your "
+        "notebook and a PDF with the signal's information coefficient by year.</p>",
+    (107, "Homework 7"):
+        "<p>Fine-tune the small model from Lab 5 on the provided dataset and report validation accuracy. "
+        "Submit your notebook and a one-page write-up of what you tried.</p>",
+    (107, "Lab 8 write-up"):
+        "<p>Upload a half-page write-up of your evaluation harness results from Lab 8.</p>",
+    (104, "Weekly market brief 5"):
+        "<p>Submit a one-page brief on this week's moves in rates and credit, with one chart.</p>",
+    (102, "Term sheet negotiation memo"):
+        "<p>Write a two-page memo to the founders recommending which of the two term sheets to sign, "
+        "and why. Upload it as a PDF.</p>",
+    (107, "Final project: milestone 2 (model + report)"):
+        "<p>Deliverable: a trained model checkpoint and a four-page report comparing it with your "
+        "baseline, uploaded as one zip file per team. The rubric is posted on this page.</p>",
+    (101, "Valuation project: final report"):
+        "<p>Submit the final valuation report (at most ten pages) and the Excel model, one upload per "
+        "team.</p>",
+}
+
+# Canvas assignment groups: every course but FIN 556 weights them (its syllabus percentages), so
+# the plan shows each item's share of the grade. FIN 556 is the unweighted course: its share is
+# the item's part of the course's Canvas points. (title pattern -> index into CourseSpec.grading;
+# the first pattern that matches wins, the last group takes the rest.)
+UNWEIGHTED_COURSES = (105,)
+GROUP_RULES: dict[int, tuple[str, ...]] = {
+    101: (r"^modeling exercise", r"^valuation project", r"quiz"),
+    102: (r"term sheet negotiation memo|cap table", r"diligence|pitch video"),
+    103: (r"problem set|reading", r"quiz"),
+    104: (r"market brief|investment policy", r"pitch book"),
+    106: (r"homework|concept check", r"pop quiz", r"term project"),
+    107: (r"homework|lab|paper discussion|gpu|reading", r"final project"),
+    108: (),
+}
+
+
+def _group_index(cid: int, title: str) -> int:
+    for i, rx in enumerate(GROUP_RULES.get(cid, ())):
+        if re.search(rx, title, re.I):
+            return i
+    return len(COURSE_BY_ID[cid].grading) - 1
+
+
+def _assignment_groups() -> dict[str, list[dict[str, Any]]]:
+    """Canvas-shaped assignment groups (id, name, group_weight, rules) of the weighted courses,
+    from each course's syllabus grading lines ("Problem sets 40%")."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for c in COURSES:
+        if c.id in UNWEIGHTED_COURSES:
+            continue
+        rows = []
+        for i, g in enumerate(c.grading):
+            name, _, pct = g.rpartition(" ")
+            rows.append({"id": c.id * 10 + i, "name": name, "position": i + 1,
+                         "group_weight": float(pct.rstrip("%")), "rules": {}})
+        out[str(c.id)] = rows
+    return out
 
 
 def _default_description(w: Work) -> str:
@@ -507,6 +580,7 @@ def _assignments(anchor: date, zone: ZoneInfo, rng: random.Random
                 desc: Optional[str] = None if (w.tag is None and rng.random() < 0.15) else _default_description(w)
             else:
                 desc = w.desc
+            desc = SPECIFIC_DESCRIPTIONS.get((c.id, w.title.strip()), desc)
             row: dict[str, Any] = {
                 "id": aid,
                 "name": w.title,
@@ -519,6 +593,8 @@ def _assignments(anchor: date, zone: ZoneInfo, rng: random.Random
             }
             if w.quiz:
                 row["is_quiz_assignment"] = True
+            if c.id not in UNWEIGHTED_COURSES:
+                row["assignment_group_id"] = c.id * 10 + _group_index(c.id, w.title)
             rows.append(row)
             if w.tag:
                 tags[w.tag] = {"cid": c.id, "aid": aid, "row": row, "due": due}
@@ -795,7 +871,8 @@ def make_semester(anchor: date | None = None, seed: int = 7, tz: str = "America/
     assignments, tags = _assignments(anchor, zone, rng)
     extras = _syllabus_extras(anchor)
     courses = [{"id": c.id, "name": c.name, "course_code": c.code,
-                "syllabus_body": _syllabus(c, anchor, extras.get(c.id, []))} for c in COURSES]
+                "syllabus_body": _syllabus(c, anchor, extras.get(c.id, [])),
+                "apply_assignment_group_weights": c.id not in UNWEIGHTED_COURSES} for c in COURSES]
     traps = _traps(anchor, zone, tags)
     return {
         "meta": {
@@ -811,6 +888,7 @@ def make_semester(anchor: date | None = None, seed: int = 7, tz: str = "America/
         "profile": {"id": STUDENT_ID, "name": STUDENT_NAME, "primary_email": STUDENT_EMAIL, "time_zone": tz},
         "courses": courses,
         "assignments": assignments,
+        "assignment_groups": _assignment_groups(),
         "announcements": _announcements(anchor, zone, rng, tags),
         "calendar_events": _calendar_events(anchor, zone),
         "ics": _ics(anchor, zone, tz),

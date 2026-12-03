@@ -28,8 +28,10 @@ _SECRETS = ("COOKIE_SECRET", "CLIENT_HASH_SALT", "SHARED_LLM_API_KEY", "OWNER_PA
 _LABEL = b"semester-chief-of-staff/remember-canvas/v1"
 
 # Runs in the student's browser on every page run. `want`: a sealed value to store, "" to
-# delete, null to leave as is. Reports what is stored only when the server's copy (`known`)
-# differs, so it never loops; storage that is blocked (private windows) reports "".
+# delete, null to leave as is. `expect` (a string): write only if storage still holds exactly
+# that (another tab's Disconnect is never undone); null: write anyway (Connect, Disconnect).
+# Reports what is stored only when the server's copy (`known`) differs, so it never loops;
+# storage that is blocked (private windows) reports "".
 _JS = """
 export default function(component) {
   const { data, setStateValue } = component;
@@ -37,7 +39,9 @@ export default function(component) {
   let saved = "";
   try {
     const want = data ? data.want : null;
-    if (typeof want === "string") {
+    const expect = data ? data.expect : null;
+    if (typeof want === "string" &&
+        (typeof expect !== "string" || (window.localStorage.getItem(KEY) || "") === expect)) {
       if (want) window.localStorage.setItem(KEY, want); else window.localStorage.removeItem(KEY);
     }
     saved = window.localStorage.getItem(KEY) || "";
@@ -117,9 +121,10 @@ def read() -> Optional[str]:
     return value if isinstance(value, str) and len(value) <= MAX_VALUE else None
 
 
-def mount(want: Optional[str], known: Optional[str]) -> None:
-    """Draw the component (once per run): store `want` in the browser if it is a string."""
+def mount(want: Optional[str], known: Optional[str], expect: Optional[str] = None) -> None:
+    """Draw the component (once per run): store `want` in the browser if it is a string, and,
+    if `expect` is a string, only while the browser still holds `expect` (compare-and-swap)."""
     try:
-        _component()(key=KEY, data={"want": want, "known": known}, on_saved_change=lambda: None)
+        _component()(key=KEY, data={"want": want, "known": known, "expect": expect}, on_saved_change=lambda: None)
     except Exception:
         pass

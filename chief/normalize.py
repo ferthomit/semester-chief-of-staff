@@ -129,7 +129,8 @@ def course_map(courses: list[dict[str, Any]]) -> dict[int, Course]:
             continue
         name = guard.plain(str(c.get("name") or ""), 200) or f"Course {cid}"
         out[cid] = Course(id=cid, name=name, code=guard.plain(str(c.get("course_code") or ""), 60),
-                          time_zone=_valid_zone(c.get("time_zone")))
+                          time_zone=_valid_zone(c.get("time_zone")),
+                          weighted=c.get("apply_assignment_group_weights") is True)
     return out
 
 
@@ -170,6 +171,7 @@ def assignment_item(raw: dict[str, Any], course: Course, now: datetime) -> Optio
         url=url,
         description=visible[:4000],
         flags=flags,
+        grade_group=_group_name(raw),
     )
 
 

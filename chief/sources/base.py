@@ -12,8 +12,12 @@ SNAPSHOT FORMAT (what DemoSource wraps; also the format of eval cases and of the
   "profile": {"id": int, "name": str, "primary_email": str, "time_zone": "America/New_York"},
   "courses": [
      {"id": int, "name": str, "course_code": str,
-      "syllabus_body": str (HTML or plain text, may be "")}
+      "syllabus_body": str (HTML or plain text, may be ""),
+      "apply_assignment_group_weights": bool (optional; true = the grade is a weighted mix of groups)}
   ],
+  "assignment_groups": {         # optional, keyed by str(course_id); absent = no groups
+     "<course_id>": [{"id": int, "name": str, "group_weight": float, "rules": {...}}]
+  },
   "assignments": {               # keyed by str(course_id)
      "<course_id>": [
         {"id": int, "name": str,
@@ -23,6 +27,8 @@ SNAPSHOT FORMAT (what DemoSource wraps; also the format of eval cases and of the
          "submission_types": [str],                    # e.g. ["online_upload"], ["none"], ["not_graded"], ["on_paper"], ["external_tool"]
          "html_url": str,
          "is_quiz_assignment": bool (optional),
+         "assignment_group_id": int (optional), "omit_from_final_grade": bool (optional),
+         "grading_type": "points" | "percent" | "pass_fail" | "letter_grade" | "not_graded" ... (optional),
          "submission": {                               # the student's own submission (Canvas include[]=submission)
             "workflow_state": "unsubmitted" | "submitted" | "graded" | "pending_review",
             "submitted_at": str | null,
@@ -66,6 +72,7 @@ class Source(Protocol):
     def profile(self) -> dict[str, Any]: ...
     def courses(self) -> list[dict[str, Any]]: ...
     def assignments(self, course_id: int) -> list[dict[str, Any]]: ...
+    def assignment_groups(self, course_id: int) -> list[dict[str, Any]]: ...
     def syllabus(self, course_id: int) -> str: ...
     def announcements(self, course_ids: list[int], start: datetime, end: datetime) -> list[dict[str, Any]]: ...
     def calendar_events(self, course_ids: list[int], start: datetime, end: datetime) -> list[dict[str, Any]]: ...
@@ -100,6 +107,13 @@ class DemoSource:
         a = self.snap.get("assignments")
         a = a if isinstance(a, dict) else {}
         rows = a.get(str(course_id)) or a.get(course_id) or []
+        return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+    def assignment_groups(self, course_id: int) -> list[dict[str, Any]]:
+        """The course's assignment groups (names and weights); [] when the snapshot has none."""
+        g = self.snap.get("assignment_groups")
+        g = g if isinstance(g, dict) else {}
+        rows = g.get(str(course_id)) or g.get(course_id) or []
         return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
     def syllabus(self, course_id: int) -> str:

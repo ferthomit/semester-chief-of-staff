@@ -44,6 +44,7 @@ class Course:
     name: str
     code: str = ""
     time_zone: str = ""           # the course's own IANA zone from Canvas ("" = use the student's)
+    weighted: bool = False        # Canvas apply_assignment_group_weights: the grade is a weighted mix of groups
 
 
 @dataclass
@@ -64,6 +65,10 @@ class Item:
     description: str = ""         # plain-text excerpt; UNTRUSTED (written by whoever posted it)
     evidence: Optional[str] = None  # for syllabus items: the exact quote the date was read from
     flags: list[str] = field(default_factory=list)  # e.g. "duplicate_of:<id>", "suspicious_text"
+    # Share of the course grade, computed by code from Canvas data (chief.grades); None = unknown.
+    grade_share: Optional[float] = None
+    grade_basis: str = ""         # "weights" (assignment-group weights) | "points" (share of the course's points) | ""
+    grade_group: str = ""         # the Canvas assignment group's name (UNTRUSTED; matching only, never shown)
 
     @property
     def done(self) -> bool:

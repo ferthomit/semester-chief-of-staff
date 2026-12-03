@@ -85,7 +85,7 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
 
     undated = [r.item for r in open_ranked if r.bucket == "no_date"]
     checks.append(Check("Graded work with no date in Canvas", len(undated),
-                        "Finals and projects worth 50+ points stay under \"Important, not urgent\" as \"no date in "
+                        "Finals and projects worth 10%+ of the grade (or 50+ points) stay under \"Important, not urgent\" as \"no date in "
                         "Canvas yet\"; the rest is under Everything else.", _ex(undated, labels)))
 
     noise = [r.item for r in open_ranked if is_noise(r.item) and r.bucket != "overdue"]

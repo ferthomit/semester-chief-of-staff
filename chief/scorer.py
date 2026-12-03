@@ -6,11 +6,18 @@ same plan. The model's job is to find deadlines (e.g. in syllabi), explain prior
 and suggest a first step.
 
 Score = 100 * (0.50 * urgency * importance + 0.35 * weight + 0.15 * proximity), plus a boost for
-missing work. Each term is in [0, ~1.4]:
+missing work. Each term is in [0, ~1.5]:
 - urgency: how close we are to the date you should START (due minus a lead time that
-  depends on the kind of work and its points: exams need days of prep, a reading doesn't);
-- weight: kind of work and points at stake;
+  depends on the kind of work and what is at stake: exams need days of prep, a reading doesn't);
+- weight: kind of work, plus up to 0.5 for what is at stake (importance = 0.4 + 0.6 * min(weight, 1));
 - proximity: how close the due date itself is.
+
+"What is at stake" is the item's share of its course grade when code could compute it from
+Canvas (chief.grades): raw points are not comparable across courses, a share is. A share counts
+like points x 10 (10% of the grade = the full bonus, as 100 points did), and 10%+ of the grade
+is major work. When the share is unknown (syllabus lines, calendar events, courses without
+enough Canvas data) the item's own points are used exactly as before: 100+ points = the full
+bonus, 50+ points = major.
 """
 from __future__ import annotations
 
@@ -19,6 +26,7 @@ import re
 from datetime import datetime, timedelta
 from typing import Optional
 
+from . import grades
 from .dates import fmt_local, humanize_delta, local_day
 from .models import Item, Ranked
 from .normalize import is_duplicate
@@ -41,7 +49,8 @@ CANVAS_ALWAYS_BUCKETS = ("overdue", "today", "this_week")
 CANVAS_ALWAYS_MAX = 40      # sanity bound on "always shown" (a 5,000-assignment demo JSON)
 OTHER_ALWAYS_MAX = 3        # best-scored calendar exams / syllabus deadlines shown even when Canvas fills the plan
 MISSING_GIVE_UP_DAYS = 21   # missing work older than this is shown but not boosted
-MAJOR_LOOKAHEAD_DAYS = 14   # exams, projects and 50+ point items due within this window are 'start now'
+MAJOR_LOOKAHEAD_DAYS = 14   # exams, projects and major items (10%+ of the grade, else 50+ points) due within this window are 'start now'
+CAPTION_BUCKETS = ("overdue", "no_date")   # bucket names shown next to an item (the others read like a due date)
 
 
 def known_points(item: Item) -> Optional[float]:
@@ -51,8 +60,9 @@ def known_points(item: Item) -> Optional[float]:
 
 
 def lead_days(item: Item) -> float:
-    """How many days before the due date this kind of work should be started."""
-    p = known_points(item) or 0.0
+    """How many days before the due date this kind of work should be started (what is at stake:
+    the grade share as points-equivalent when known, else the points)."""
+    p = grades.stake(item) or 0.0
     k = item.kind
     if k == "exam":
         return 5.0
@@ -69,7 +79,7 @@ def lead_days(item: Item) -> float:
 
 def weight(item: Item) -> float:
     w = KIND_WEIGHT.get(item.kind, 0.3)
-    pts = known_points(item)
+    pts = grades.stake(item)       # = min(share / 0.10, 1) * 0.5 below when the share is known
     if pts:
         w += min(pts / 100.0, 1.0) * 0.5
     elif pts == 0 or item.kind in ("reading", "case_prep"):
@@ -96,7 +106,7 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
         w = weight(it)
         pts = known_points(it)
         if pts:
-            reasons.append(f"{pts:g} points")
+            reasons.append(grades.reason(it))       # "≈ 16% of grade (160 points)" or "160 points"
         if it.due_utc is None:
             if (pts or 0) > 0 or it.kind in ("exam", "project"):
                 out.append(Ranked(it, round(5 + 10 * w, 1), "no_date", None,
@@ -120,7 +130,7 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
             days_late = -hours_left / 24.0
             reasons.insert(0, f"MISSING: was due {fmt_local(it.due_utc, tzname, it.time_known, now)} ({humanize_delta(it.due_utc, now)})")
             if days_late <= MISSING_GIVE_UP_DAYS:
-                score += 40.0 * min(1.0, max(0.25, (pts or 25) / 100.0))
+                score += 40.0 * min(1.0, max(0.25, (grades.stake(it) or 25) / 100.0))
             else:
                 reasons.append("very late: check whether it can still be submitted")
             bucket = "overdue"
@@ -132,7 +142,7 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
                 bucket = "this_week"
             elif start_by <= now + timedelta(days=2) or (
                     it.due_utc <= now + timedelta(days=MAJOR_LOOKAHEAD_DAYS)
-                    and (it.kind in ("exam", "project") or (pts or 0) >= 50)):
+                    and (it.kind in ("exam", "project") or grades.is_major(it))):
                 # Major work due within two weeks belongs in this week's plan even if its
                 # nominal start date is a few days away (found by held-out eval case 08).
                 bucket = "start_now"

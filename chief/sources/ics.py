@@ -508,7 +508,8 @@ def _safe_link(url: Optional[str]) -> Optional[str]:
 
 
 def _high_stakes(item: Item) -> bool:
-    """Exams, projects, 50+ points, or anything another source disagrees about."""
+    """Exams, projects, major work (10%+ of the grade, else 50+ points), or anything another
+    source disagrees about."""
     from ..claims import has_claim
     from ..summary import is_major
     return is_major(item) or has_claim(item)
@@ -526,8 +527,8 @@ def export_ics(
 
     Known due time: a 15-minute event starting at the due time (UTC). Unknown time
     ("time TBC"): an all-day event on the local due day in `tzname` (UTC if `tzname` is
-    not a valid zone). High-stakes items (exams, projects, 50+ points, or a date another source
-    disputes) get a DISPLAY alarm one day before. The description carries the syllabus quote a
+    not a valid zone). High-stakes items (exams, projects, 10%+ of the grade or else 50+ points,
+    or a date another source disputes) get a DISPLAY alarm one day before. The description carries the syllabus quote a
     date was read from and any "check this date" note. icalendar does all the escaping; we only
     remove control characters."""
     try:

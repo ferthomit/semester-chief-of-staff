@@ -27,7 +27,7 @@ The structure from class, and nothing more: a **loop** calls the model, runs the
 
 ### Your data and limits
 
-- <!-- connect -->A fictional student by default. *My Canvas* is optional: paste a token once and your browser remembers the connection, encrypted with a key only this server has, until the token expires or you press Disconnect; the server stores nothing, and the app only reads (GET) from Canvas. The Quick plan runs on this server only; the AI plan sends your course text (never the token) to the model.<!-- /connect --><!-- locked -->The demo uses fictional data only; your edits stay in your session.<!-- /locked --> No email is ever sent.
+- <!-- connect -->A fictional student by default. *My Canvas* is optional: paste a token once and your browser remembers the connection, encrypted with a key only this server has, until the token expires (Disconnect forgets it on this browser; deleting the token in Canvas ends it everywhere); the server stores nothing, and the app only reads (GET) from Canvas. The Quick plan runs on this server only; the AI plan sends your course text and, if you added a calendar link, your event titles (never the token or the link) to the model.<!-- /connect --><!-- locked -->The demo uses fictional data only; your edits stay in your session.<!-- /locked --> No email is ever sent.
 - **Caps** on every AI run (model calls, tool calls, dollars, time) and on the app's shared key per day. Data someone already ran replays at $0. If the AI fails or hits a cap, you still get the plan computed by code.
 
 ### Try it here, keep it in your own Claude

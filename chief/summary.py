@@ -266,7 +266,9 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                         and r.item.due_utc <= now + timedelta(days=HORIZON_DAYS)), key=lambda r: r.item.due_utc)[:6]
     listed |= {r.item.id for r in horizon_r}
     exams, exams_spoken = [], []
+    # A past exam Canvas marks missing is only in the "check it" line, never under exams.
     for r in sorted((r for r in ranked if r.item.kind == "exam" and r.item.due_utc and r.item.id not in listed
+                     and r.bucket != "overdue"
                      and r.item.due_utc <= now + timedelta(days=EXAM_WINDOW_DAYS)), key=lambda r: r.item.due_utc):
         it = r.item
         d = to_local(it.due_utc, tz)

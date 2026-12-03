@@ -152,9 +152,13 @@ def plan_markdown(plan: Plan) -> str:
         md.append("")
     if plan.week and plan.week.exams:
         md += [f"**Exam dates:** {_mdesc(defang(', '.join(plan.week.exams)))}", ""]
-    if plan.entries:
+    if plan.week and plan.week.past:
+        md += [_mdesc(defang(past_line(plan.week))), ""]
+    # Past deadlines Canvas marks missing are only the "check it" line above, never row 1.
+    entries = [e for e in plan.entries if e.ranked.bucket != "overdue"]
+    if entries:
         md += ["## Details", "", "| # | When | Course | Item | Why | First step |", "|---|---|---|---|---|---|"]
-        for i, e in enumerate(plan.entries, 1):
+        for i, e in enumerate(entries, 1):
             it = e.ranked.item
             due = fmt_local(it.due_utc, plan.tzname, it.time_known, plan.generated_utc) if it.due_utc else "no date"
             title = _mdesc(defang(it.title))
@@ -183,6 +187,8 @@ def plan_html(plan: Plan, footer: str = "") -> str:
             blocks.append(f'<p style="margin:4px 0 0;color:#475467">{esc(defang(more_line(plan.week)))}</p>')
     if plan.week and plan.week.exams:
         blocks.append(f'<p style="margin:12px 0 0"><b>Exam dates:</b> {esc(defang(", ".join(plan.week.exams)))}</p>')
+    if plan.week and plan.week.past:
+        blocks.append(f'<p style="margin:12px 0 0;color:#475467">{esc(defang(past_line(plan.week)))}</p>')
     more = _more_line(plan)
     if more:
         blocks.append(f'<p style="color:#b54708;font-weight:600">+ {esc(more)} (see the app)</p>')

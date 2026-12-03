@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import icalendar
 import recurring_ical_events
+from icalendar.timezone import tzp as _icalendar_tzp
 
 from chief import netguard
 from chief.models import CalendarEvent, Item
@@ -76,13 +77,27 @@ _MAX_TEXT_CHARS = 5_000_000
 _UTC = ZoneInfo("UTC")
 _EVENT_FIELDS = set(getattr(CalendarEvent, "__dataclass_fields__", {}))
 
+# Time zones a calendar defines itself (VTIMEZONE). For a TZID that is not a known zone
+# name, icalendar builds a zone from the file's own rules (pure-Python dateutil, walked
+# from 1601 on every lookup) and keeps it for the whole process under that TZID. So the
+# first calendar to name a TZID would decide the times of every later visitor's calendar
+# with that TZID, a crafted DST rule (MINUTELY, or one that never matches) costs minutes
+# of CPU and memory that is never freed, and Outlook calendars ("Eastern Standard Time")
+# read about 10x slower. We never build them: Outlook names resolve through icalendar's
+# Windows-to-IANA table, other known names through zoneinfo, and an unknown TZID reads
+# as floating time (the calendar's X-WR-TIMEZONE, else the student's zone).
+_icalendar_tzp.cache_timezone_component = lambda _component: None
+
 # A rule that never matches ("FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30": every February 30th)
 # has no occurrence in the window, so the budget above lets it through, but dateutil keeps
 # looking for its next date until the year 9999: about 2 seconds of CPU per series, and
 # hundreds fit in the demo data anyone can edit. So expansion also gets a CPU-time limit
 # (this thread's CPU, so a busy server does not cut off a normal calendar), checked by a
-# trace function: dateutil is pure Python, so it runs on every step. A calendar that hit
-# the limit is remembered by its hash and refused at once on the next rerun.
+# trace function: dateutil is pure Python, so it runs on every step. The exception it
+# raises can leave a dateutil rule's lock held; that is safe only because every object it
+# can interrupt belongs to this one parse (zones are zoneinfo, see above, never shared
+# dateutil zones). A calendar that hit the limit is remembered by its hash and refused at
+# once on the next rerun.
 _EXPAND_CPU_SECONDS = 3.0
 _TOO_COMPLEX = "That calendar is too complex to read."
 _too_complex_digests: dict[str, None] = {}   # insertion-ordered; the oldest go first

@@ -907,10 +907,12 @@ def test_short_names_can_be_changed_without_a_new_run(monkeypatch):
     assert plan.labels[cid].endswith(" Mine") and plan.mode == first.mode
 
 
-def test_read_aloud_picks_a_natural_voice_a_bit_faster():
+def test_the_week_has_no_read_aloud_button(monkeypatch):
+    """Removed on Dec 3 (Alexandre): the summary is read on screen."""
+    no_model(monkeypatch)
+    at = new_app()
     import app
-    doc = app.read_aloud_doc("hello")
-    assert "u.rate = 1.1" in doc and "natural|neural|premium|enhanced" in doc and "novelty" in doc
+    assert not hasattr(app, "read_aloud") and "Read aloud" not in texts(at)
 
 
 

@@ -185,3 +185,36 @@ def test_plan_md_has_the_week_and_the_details_the_app_shows():
     assert "First step" not in md and "| Why |" not in md and "score" not in md.lower()
     assert "](https://" not in md                                   # the demo's links are made up
     assert "Open in Canvas" in render.plan_markdown(plan, links=True)
+
+
+# --- Dec 3: button help, the missing line, a second calendar download -----------------------
+def test_each_plan_button_says_what_it_does():
+    at = new_app()
+    helps = {str(b.label): str(b.help or "") for b in at.button}
+    assert "syllabi included" in helps["✨ AI plan"]
+    assert "scoring" not in helps["⚡ Quick plan (free)"].lower() and "no syllabus-only" in helps["⚡ Quick plan (free)"]
+    cal = next(str(d.help or "") for d in at.get("download_button") if "Deadlines" in str(d.proto.label))
+    assert "Every open deadline of the semester" in cal
+
+
+def test_the_missing_line_points_to_everything_else():
+    at = new_app()
+    t = texts(at)
+    assert "Canvas marks 1 past deadline as missing" in t and "See “Everything else” in the app" in t
+    assert "data error" not in t
+
+
+def test_a_later_calendar_download_updates_the_same_events():
+    from datetime import datetime, timedelta, timezone
+
+    import icalendar
+
+    from chief.sources.ics import export_ics
+    ws = new_app().session_state["plan_ws"]
+    items = [i for i in ws.items.values() if i.due_utc and not i.done][:5]
+    t0 = datetime(2026, 12, 3, 14, 0, tzinfo=timezone.utc)
+    first, later = (icalendar.Calendar.from_ical(export_ics(items, now_utc=t)) for t in (t0, t0 + timedelta(days=3)))
+    ev1 = {str(e["uid"]): int(e["sequence"]) for e in first.walk("VEVENT")}
+    ev2 = {str(e["uid"]): int(e["sequence"]) for e in later.walk("VEVENT")}
+    assert ev1 and ev1.keys() == ev2.keys()                       # the same events, by UID
+    assert all(ev2[u] > ev1[u] for u in ev1)                      # the later file is the newer version

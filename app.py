@@ -1480,11 +1480,14 @@ def tab_priorities() -> None:
              if PUBLIC_LEAN else "Add an API key in the sidebar, or use the quick plan.")
     # A fixed key: the button keeps its identity when its help text changes (cache state), so a
     # click is never dropped.
+    ai_help = ("Reads every course with the AI, syllabi included: adds the deadlines Canvas doesn't list "
+               "and explains each priority (about a minute).")
     run_ai = c1.button("✨ AI plan", key="ai_plan", type="primary", disabled=cfg is None and cached is None,
-                       help=("Same data as a recorded run: replayed at $0." if cached else None if cfg else no_ai))
+                       help=(ai_help + " Same data as a recorded run: replayed at $0." if cached
+                             else ai_help if cfg else no_ai))
     run_quick = c2.button("⚡ Quick plan (free)", key="quick_plan",
-                          help="The same scoring rule, by code only, on the Canvas data (it does not read syllabi). "
-                               "No AI, no key needed.")
+                          help="Your week from Canvas in a few seconds, by code only: free, no AI, "
+                               "but no syllabus-only deadlines.")
 
     # Right after Connect: the week from Canvas at once (code only); then the AI plan reads the
     # syllabi and replaces it. The AI run starts at the end of main(), after every tab is drawn
@@ -1758,55 +1761,6 @@ def claim_badge(plan: Plan, it) -> None:
                     "The date above is the one in Canvas.")
 
 
-def read_aloud_doc(text: str) -> str:
-    """The read-aloud button's HTML. The text (titles come from data, so: untrusted) is JSON-encoded,
-    ASCII only, with every <, > and & as a \\u escape: no angle bracket reaches the page, so it can
-    never leave the JavaScript string or close the script tag."""
-    payload = (json.dumps(str(text)[:4000], ensure_ascii=True)
-               .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-    return (
-        """<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
-        <button id="b" type="button" aria-label="Read the summary aloud" title="Read the summary aloud" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
-        border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer">🔊 Read aloud</button>
-        <script>
-        const t = """ + payload + """;
-        const b = document.getElementById("b");
-        if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; }
-        b.onclick = () => {
-          const s = window.speechSynthesis;
-          if (!s) { b.textContent = "No voice in this browser"; return; }
-          if (s.speaking) { s.cancel(); b.textContent = "🔊 Read aloud"; return; }
-          const u = new SpeechSynthesisUtterance(t);
-          // The most natural English voice this browser has: a neural/natural/enhanced male voice
-          // first (Edge "Andrew/Guy (Natural)", Chrome "Google UK English Male", Mac "Evan/Tom
-          // (Enhanced)", "Daniel", "Alex"), never a novelty voice; slightly quicker than default.
-          const vs = s.getVoices().filter(v => /^en[-_]/i.test(v.lang));
-          const novelty = /(albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|kathy|grandpa|rocko|eddy|reed|sandy|shelley)/i;
-          const male = /(andrew|brian|guy|christopher|eric|roger|steffan|davis|tony|jason|ryan|william|evan|tom|nathan|aaron|arthur|daniel|alex|oliver|thomas|google uk english male|\bmale\b)/i;
-          const natural = /(natural|neural|premium|enhanced|online)/i;
-          const ok = vs.filter(v => !novelty.test(v.name)).sort((a, b) => (b.localService ? 1 : 0) - (a.localService ? 1 : 0));
-          const pick = ok.find(v => natural.test(v.name) && male.test(v.name)) || ok.find(v => /google uk english male/i.test(v.name))
-                    || ok.find(v => male.test(v.name) && /en[-_]US/i.test(v.lang)) || ok.find(v => male.test(v.name))
-                    || ok.find(v => natural.test(v.name)) || ok.find(v => /en[-_]US/i.test(v.lang)) || null;
-          if (pick) { u.voice = pick; u.lang = pick.lang; } else { u.lang = "en-US"; }
-          u.rate = 1.1;
-          u.onend = () => { b.textContent = "🔊 Read aloud"; };
-          s.speak(u); b.textContent = "⏹ Stop";
-        };
-        </script>""")
-
-
-def read_aloud(text: str, key: str) -> None:
-    """A 🔊 button that reads `text` with the browser's built-in speech (Web Speech API): no key and
-    no cost for us. (Some browsers use online voices, so the text may go to the browser's vendor.)"""
-    doc = read_aloud_doc(text)
-    if hasattr(st, "iframe"):                 # st.components.v1.html is deprecated in newer Streamlit
-        st.iframe(doc, height=46)
-    else:
-        import streamlit.components.v1 as components
-        components.html(doc, height=46)
-
-
 def _ranked_index(plan: Plan) -> dict:
     out = {}
     for r in [e.ranked for e in plan.entries] + list(getattr(plan, "more", []) or []) + list(plan.later) + list(plan.no_date):
@@ -1842,12 +1796,7 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
     """The student's weekly-plan format. With `details`, each line opens its notes and reasons."""
     idx = _ranked_index(plan) if plan is not None else {}
     entries = {e.ranked.item.id: e for e in plan.entries} if plan is not None else {}
-    h, b = st.columns([4, 1.3], vertical_alignment="center")
-    h.markdown(f"**{md(week.urgent_title)}**")
-    with b:   # what it reads follows the calendar switch, like the screen
-        import dataclasses
-        said = week if ss().get("show_calendar", True) else dataclasses.replace(week, calendar=[])
-        read_aloud(summary.spoken(said), key)
+    st.markdown(f"**{md(week.urgent_title)}**")       # no read-aloud button since Dec 3
     if getattr(week, "incomplete", False):
         st.warning(summary.INCOMPLETE + " Press Quick plan to try again.")
     nothing = ("Nothing is due in the next 7 days." if plan is not None and plan.mode == "agent"
@@ -1968,7 +1917,10 @@ def exports(plan: Plan, more: list) -> None:
         items = ics_items(plan, more, ss().get("plan_ws"), own_items())
         ics_text = export_ics(items, tzname=plan.tzname)
         d1.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
-                           help="Import into Outlook / Google / Apple Calendar.", on_click="ignore")
+                           help="Every open deadline of the semester (no classes), for Outlook, Google or Apple "
+                                "Calendar. Import it again later into the same calendar: each deadline keeps its ID, "
+                                "so calendars that match IDs (Google) update it instead of adding a copy.",
+                           on_click="ignore")
     except Exception:
         pass
     key = "ics_text_" + str(getattr(plan, "plan_id", ""))

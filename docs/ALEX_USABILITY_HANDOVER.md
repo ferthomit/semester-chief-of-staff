@@ -41,7 +41,7 @@ For Alexandre, who is improving the priorities. Covers the website and the scori
 
 ## 5. Known limits of the branch
 
-- Shares overstate homework when exams or participation are not in Canvas (the weighted rule renormalizes over groups that hold graded work, as Canvas does). The syllabus grading line is the honest counterweight; using it to compute a share is not built.
+- The number of assignments is accounted for through points: a group's weight is split over the graded work in it, so six equal homeworks in a 30% group are ≈5% each. But only work already posted in Canvas counts, so shares are overstated when later assignments are not posted yet, or when exams or participation are not in Canvas (the weighted rule renormalizes over groups that hold graded work, as Canvas does). The syllabus grading line is the honest counterweight; using it to compute a share is not built.
 - Drop-lowest rules are ignored ("≈"); duplicate postings count twice in the denominator.
 - `normalize.guess_kind` still needs 20+ raw points to call an item a project, so a 10-point memo worth 15% stays an "assignment".
 - The recorded model first steps all paraphrase, so the grounding rule drops them and the instructions line shows instead. Asking the model to quote the instructions is a prompt change: re-record, `python -m evals.run_evals --agent`, a row in EVAL_LOG.md, and the two other teammates' approval.

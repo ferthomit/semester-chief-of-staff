@@ -212,17 +212,29 @@ NOT_EXAM_EVENT_RE = re.compile(r"\breview\b|\boffice hours?\b"
                                re.I)
 
 
+def _course_of_event(raw: dict[str, Any]) -> Optional[int]:
+    """The course an event belongs to. A section-level event (a lecture time for "Section A")
+    has context_code "course_section_<id>"; Canvas gives its course in effective_context_code
+    (and in all_context_codes). Without this it showed as a plain "event" with no course."""
+    codes = [str(raw.get("effective_context_code") or ""), str(raw.get("context_code") or "")]
+    codes += [c.strip() for c in str(raw.get("all_context_codes") or "").split(",")]
+    for cc in codes:
+        m = re.fullmatch(r"course_(\d+)", cc)
+        if m:
+            return int(m.group(1))
+    return None
+
+
 def calendar_event(raw: dict[str, Any], courses: dict[int, Course]) -> Optional[CalendarEvent]:
+    # A course-level event with section-level children is "hidden": Canvas does not show it
+    # (the student sees their section's own event, with its time). It showed here as an extra
+    # "all day" class next to the real one.
+    if raw.get("hidden") is True:
+        return None
     start = parse_iso(raw.get("start_at"))
     if start is None:
         return None
-    cc = str(raw.get("context_code") or "")
-    cid = None
-    if cc.startswith("course_"):
-        try:
-            cid = int(cc.split("_", 1)[1])
-        except ValueError:
-            cid = None
+    cid = _course_of_event(raw)
     return CalendarEvent(
         id=f"event:{raw.get('id')}",
         title=guard.plain(str(raw.get("title") or ""), 200) or "(no title)",

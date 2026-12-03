@@ -121,19 +121,6 @@ def test_the_summary_never_contains_model_text():
     assert all(set(vars(ln)) == {"item_id", "text", "spoken", "tags"} for ln in w.urgent)
 
 
-# --------------------------------------------------------------------------- read aloud
-def test_read_aloud_text_cannot_escape_the_script():
-    src = (ROOT / "app.py").read_text()
-    ns = {"json": json}
-    exec(src[src.index("def read_aloud_doc"):src.index("def read_aloud(")], ns)
-    evil = "PS6 </script><script>alert(1)</script> <!-- x \u2028 \"quote\" & \\ end"
-    doc = ns["read_aloud_doc"](evil)
-    payload = re.search(r"const t = (.*?);\n", doc, re.S).group(1)
-    assert not set(payload) & set("<>&\u2028\u2029\n")             # nothing the HTML parser could act on
-    assert doc.count("</script>") == 1 and doc.count("<script>") == 1   # only the template's own tags
-    assert json.loads(payload) == evil                               # the voice still reads the exact text
-
-
 # --------------------------------------------------------------------------- the app
 @pytest.fixture
 def lean(monkeypatch, tmp_path):

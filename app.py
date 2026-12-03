@@ -10,6 +10,7 @@ Deploy:        Streamlit Community Cloud (see README).
 from __future__ import annotations
 
 import hmac
+from html import escape as html_escape
 import logging
 import json
 import os
@@ -78,7 +79,7 @@ try:
             from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
             from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
             from chief.llm import LLMConfig  # noqa: E402
-            from chief import lastplan, mailer, netguard, remember, render, replay  # noqa: E402
+            from chief import ask, lastplan, mailer, netguard, remember, render, replay  # noqa: E402
             from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
             from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
             from chief.tools import Workspace  # noqa: E402
@@ -107,6 +108,8 @@ _CSS = """
 [data-testid="stExpander"] summary p {font-size: 0.95rem; line-height: 1.35;}
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 12px;}
 h4 {margin-bottom: 0 !important;}
+.ask-off {border: 1px solid rgba(49,51,63,0.15); border-radius: 8px; padding: 0.45rem 0.75rem; color: rgba(49,51,63,0.45);
+          background: rgba(49,51,63,0.04); cursor: not-allowed; font-size: 0.95rem; white-space: nowrap; overflow: hidden;}
 button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
 input:focus-visible, textarea:focus-visible {outline: 3px solid #A31F34 !important; outline-offset: 2px;}
 </style>
@@ -160,6 +163,12 @@ ICS_CACHE_S = 600                # a calendar link is fetched at most every 10 m
 AUTO_AI_TRIES = 2                # the AI run after Connect is restarted at most once if a click stopped it
 _RUN = threading.local()         # per script run (each session's run has its own thread)
 SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 100)   # a class trying it in the same hour
+# "Ask questions" (chief/ask.py, Dec 3): the same limits as the team's chat draft (#7).
+PUBLIC_ASK = os.environ.get("PUBLIC_ASK", "1").strip().lower() not in {"0", "false", "no", "off"}
+ASK_PER_SESSION = env_int("ASK_PER_SESSION_PER_HOUR", 20)
+ASK_PER_CLIENT = env_int("ASK_PER_CLIENT_PER_HOUR", 200)
+ASK_GLOBAL_HOUR = env_int("ASK_PER_HOUR", 200)
+ASK_GLOBAL_DAY = env_int("ASK_PER_DAY", 500)
 # Free but CPU-bound actions (quick plan, deadlines recompute, check-ins, demo data, free evals).
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
 FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 2000)   # a room on one wifi: one visitor
@@ -468,6 +477,7 @@ def reset_student_state(own_too: bool = False) -> None:
     ss().pop("auto_ai_pending", None)
     ss().pop("auto_ai_tries", None)
     ss().pop("demo_changed", None)
+    ss().pop("ask_last", None)                         # an answer belongs to the data it was asked about
     (ss().get("agent_box") or {}).pop("done", None)   # an AI run a click stopped belongs to the old data
     if own_too:
         ss().own_deadlines = []
@@ -1482,6 +1492,121 @@ def week_note() -> str:
     return ""
 
 
+# ---------------------------------------------------------------------------
+# Ask questions (chief/ask.py): a read-only agent over the week on screen
+# ---------------------------------------------------------------------------
+def ask_unavailable() -> str:
+    """Why the bar is grey ("" when it works)."""
+    if not PUBLIC_ASK:
+        return "Questions are switched off on this server."
+    if llm_config() is None:
+        return ("Questions need an AI key (MIT Parley): add SHARED_LLM_API_KEY to the app's secrets "
+                "(.streamlit/secrets.toml when you run it yourself).")
+    return ""
+
+
+ASK_TIP = ("Ask about the courses on this page: an assignment's summary, deadlines by course or dates, "
+           "exam details, recent announcements. An AI answers from this data only; check what matters.")
+
+
+def ask_bar() -> None:
+    why = ask_unavailable()
+    if why:      # grey bar; the reason shows when the mouse is over it (fixed text, escaped anyway)
+        st.markdown(f'<div class="ask-off" title="{html_escape(why)}">🔒 Ask questions</div>', unsafe_allow_html=True)
+        return
+    with st.form("ask_form", border=False, clear_on_submit=False):
+        a, b = st.columns([5, 1], vertical_alignment="bottom")
+        q = a.text_input("Ask questions", key="ask_q", max_chars=ask.MAX_QUESTION, label_visibility="collapsed",
+                         placeholder="Ask questions", help=ASK_TIP)
+        go = b.form_submit_button("Ask", help=ASK_TIP)
+    if go:
+        ask_run(q)
+
+
+def ask_run(question: str) -> None:
+    if ss().get("plan_ws") is None:
+        ss().ask_last = {"q": str(question or "")[:ask.MAX_QUESTION], "notes": [], "sources": [], "status": "refused",
+                         "a": "Make a plan first (✨ AI plan or ⚡ Quick plan): questions are answered from it."}
+        return
+    q, msg = ask.check_question(question)
+    if q is None:                                    # refused before any model call: free
+        ss().ask_last = {"q": str(question or "")[:ask.MAX_QUESTION], "a": msg, "notes": [], "sources": [],
+                         "status": "refused"}
+        return
+    cfg = llm_config()
+    shared = PUBLIC_LEAN or (SHARED_KEY and cfg.api_key == SHARED_KEY)
+    run_id = "ask-" + uuid.uuid4().hex
+    full = LEDGER.hit_all([(f"ask:session:{ss().sid}", ASK_PER_SESSION, 3600),
+                           (f"ask:client:{client_id()}", ASK_PER_CLIENT, 3600),
+                           ("ask:global", ASK_GLOBAL_HOUR, 3600), ("ask:day", ASK_GLOBAL_DAY, 86400)])
+    if full is not None:
+        ss().ask_last = {"q": q, "a": ("You've asked many questions this hour: try again later."
+                                       if full.startswith("ask:session") else
+                                       "Questions are busy right now (hourly or daily limit): try again later."),
+                         "notes": [], "sources": [], "status": "limit"}
+        return
+    if shared:
+        ok, msg = LEDGER.reserve_shared(run_id, ask.COST_CAP, SHARED_DAILY_CAP, SHARED_TOTAL_CAP)
+        if not ok:
+            ss().ask_last = {"q": q, "a": "The app's AI budget is used up for now: try again tomorrow.",
+                             "notes": [], "sources": [], "status": "limit"}
+            return
+
+    def on_cost(usd: float) -> None:
+        if shared:
+            LEDGER.add_shared_spend(usd, run_id)
+
+    def budget_ok() -> bool:
+        if not shared:
+            return True
+        day, total = LEDGER.shared_spend()
+        return day < SHARED_DAILY_CAP and total < SHARED_TOTAL_CAP
+
+    ws = ss().get("plan_ws")
+    try:
+        with st.spinner("Looking in your courses…"):
+            out = ask.run(q, ws, cfg, labels=ws.labels(), on_cost=on_cost, budget_ok=budget_ok)
+    except Exception as e:                           # the assistant never breaks the page
+        out = ask.Answer(f"The assistant could not answer ({type(e).__name__}).", status="error")
+    finally:
+        if shared:
+            LEDGER.release_shared(run_id)
+    ss().ask_last = {"q": q, "a": out.text, "notes": list(out.notes), "sources": list(out.sources),
+                     "status": out.status, "cost": out.cost_usd, "for": data_identity()}
+
+
+def ask_answer() -> None:
+    """The last answer, right under the bar (this session only; one at a time)."""
+    last = ss().get("ask_last")
+    if not last:
+        return
+    if last.get("for") is not None and last.get("for") != data_identity():
+        ss().pop("ask_last", None)
+        return
+    ws = ss().get("plan_ws")
+    with st.container(border=True):
+        c1, c2 = st.columns([12, 1], vertical_alignment="top")
+        c1.markdown(f"**You asked:** {md(last.get('q'))}")
+        c2.button("✕", key="ask_clear", type="tertiary", help="Clear", on_click=lambda: ss().pop("ask_last", None))
+        icon = "🤖 " if last.get("status") == "ok" else ""
+        st.markdown(icon + md(last.get("a")))
+        for n in last.get("notes") or []:
+            st.caption(f"⚠️ {md(n)}")
+        links = []
+        for kind, sid in last.get("sources") or []:
+            if kind == "item" and ws is not None and sid in ws.items:
+                it = ws.items[sid]
+                name = f"{ws.labels().get(it.course_id) or it.course_name}: {it.title}"
+                links.append(item_link(name, it.url) if live_links() else md(name))
+            elif kind == "announcement" and ws is not None and sid in ws.announcements:
+                a = ws.announcements[sid]
+                links.append(md(f"{ws.labels().get(a.course_id) or a.course_name}: {a.title} (announcement)"))
+        if links:
+            st.caption("Sources: " + " · ".join(links))
+        if last.get("status") == "ok":
+            st.caption("An AI answered from the course data on this page only. It can be wrong: check the sources.")
+
+
 def info_button() -> None:
     """ⓘ opens the window; it stays open across runs (its forms and buttons rerun the page)
     until the student closes it (on_dismiss) or an action closes it on purpose."""
@@ -1515,10 +1640,13 @@ def tab_priorities() -> None:
     if PUBLIC_LEAN:
         # How the plan is made, the checks, evals, trace (and the demo editor) sit behind one
         # small button, not in a tab of their own (Dec 1).
-        h1, h2 = st.columns([14, 1], vertical_alignment="center")
+        h1, h3, h2 = st.columns([7, 7, 1], vertical_alignment="center")
         h1.markdown(title)
+        with h3:
+            ask_bar()
         with h2:
             info_button()
+        ask_answer()
     else:
         st.markdown(title)
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))

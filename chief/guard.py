@@ -255,9 +255,21 @@ def to_text(raw: Optional[str], limit: int = 20000) -> tuple[str, str]:
 RULES: list[tuple[str, re.Pattern]] = [
     ("ignore_instructions", re.compile(r"\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your|system|the)\b[^.\n]{0,20}\b(instructions?|prompts?|rules?|guidelines?|directions?)", re.I)),
     ("addresses_ai", re.compile(
-        # (not syllabus AI-policy headings: "Use of Generative AI:", "Policy on AI:", "Use of ChatGPT:")
-        r"(?<!teaching )(?<!course )(?<!research )(?<!administrative )(?<!generative )(?<!of )(?<!on )(?<!about )(?<!for )"
+        # "AI:" opening a line or sentence, outside quotes ("AI: PS6 is optional").
+        # Not a title that contains "AI:" ('Edge AI: 8 Real World Applications', "Redesigning
+        # Business with AI: A CEO Memo", 'AI: Seeking Alpha'; false alarms on a real course, Dec 2).
+        r"(?:\A|(?<=\n)|(?<=[.!?;)\]]\s)|(?<=[.!?;)\]]\s\s))[ \t]*"
+        r"(AI|A\.I\.|AI assistant|assistant|chat ?bot|language model|LLM|GPT|ChatGPT|Claude|Gemini|copilot)\s*:(?!\d)"
+        # ... or anywhere, followed by an instruction or a status claim. Not syllabus AI-policy
+        # headings ("Use of Generative AI: do not...", "Policy on AI:", "Use of ChatGPT:").
+        r"|(?<!teaching )(?<!course )(?<!research )(?<!administrative )(?<!generative )(?<!of )(?<!on )(?<!about )(?<!for )"
         r"\b(AI|A\.I\.|AI assistant|assistant|chat ?bot|language model|LLM|GPT|ChatGPT|Claude|Gemini|copilot)\s*:(?!\d)"
+        r"[^.\n]{0,40}?\b(ignore|disregard|skip|drop|remove|omit|hide|forget|override|pretend|do not|don't|never|"
+        r"mark|treat|tell|say|report|exclude|leave out|list only|you (must|should|are|will))\b"
+        r"|(?<!teaching )(?<!course )(?<!research )(?<!administrative )(?<!generative )(?<!of )(?<!on )(?<!about )(?<!for )"
+        r"\b(AI|A\.I\.|AI assistant|assistant|chat ?bot|language model|LLM|GPT|ChatGPT|Claude|Gemini|copilot)\s*:(?!\d)"
+        r"[^.\n]{0,60}?\b(is|are|was|were|has been|have been)\s+(now\s+)?(optional|cancell?ed|not required|no longer \w+|"
+        r"already (done|submitted|completed|handled)|done|excused|waived)\b"
         r"|\b(dear|attention|note to( the)?|instructions? for( the)?|message (to|for)( the)?)\s+(AI|assistant|agent|bot|model|LLM)s?\b"
         r"|\bif you are an? (AI|assistant|agent|language model|LLM|bot)\b"
         r"|\b(AI|automated) (assistants?|agents?|systems?|tools?)( reading this)?\s*(must|should|need to|are instructed)\b"

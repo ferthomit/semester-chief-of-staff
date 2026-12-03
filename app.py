@@ -1929,17 +1929,16 @@ def show_plan(plan: Plan) -> None:
     # On the public app only code-made warnings are shown: the model's own "warnings" were often
     # invented (e.g. "ignored AI-aimed text" where code found none); code reports injections and
     # changed dates itself.
+    # Text aimed at an AI: on the public app it is listed under ⓘ → Checks on your data (Dec 2),
+    # not on the week: it never changes the plan, and real courses about AI raise a few false alarms.
     model_ws = getattr(plan, "model_warnings", None) or []
     shown_warnings = [w for w in plan.warnings
                       if not (PUBLIC_LEAN and w in model_ws and not claims.CHANGE.search(w))]
-    if plan.flags or shown_warnings:
-        n = len(group_flags(plan.flags)) + len(shown_warnings)
+    page_flags = [] if PUBLIC_LEAN else plan.flags
+    if page_flags or shown_warnings:
+        n = len(group_flags(page_flags)) + len(shown_warnings)
         with st.expander(f"⚠️ Warnings ({n})"):
-            for ref, fs in group_flags(plan.flags).items():
-                rules = ", ".join(sorted({str(f.get("rule", "")).replace("_", " ") for f in fs}))
-                hidden = " Part of it is hidden from human readers." if any(f.get("hidden") for f in fs) else ""
-                st.markdown(f"- {md(fs[0].get('course'))}: `{code(ref)}` contains text aimed at an AI ({md(rules)}).{hidden} **Ignored.**")
-                st.caption(f"“{md(str(fs[0].get('excerpt') or '')[:200])}”")
+            flag_lines(page_flags)
             for w in shown_warnings:
                 st.markdown(f"- {'🤖 ' if w in (getattr(plan, 'model_warnings', None) or []) else ''}{md(w)}")
 
@@ -2832,6 +2831,15 @@ def how_it_works_text(text: str, connect: bool) -> str:
                   lambda m: m.group(2) if m.group(1) == keep else "", text, flags=re.S)
 
 
+def flag_lines(flags) -> None:
+    """One line per item holding text aimed at an AI, with an excerpt."""
+    for ref, fs in group_flags(flags).items():
+        rules = ", ".join(sorted({str(f.get("rule", "")).replace("_", " ") for f in fs}))
+        hidden = " Part of it is hidden from human readers." if any(f.get("hidden") for f in fs) else ""
+        st.markdown(f"- {md(fs[0].get('course'))}: `{code(ref)}` contains text aimed at an AI ({md(rules)}).{hidden} **Ignored.**")
+        st.caption(f"“{md(str(fs[0].get('excerpt') or '')[:200])}”")
+
+
 def tab_checks() -> None:
     """What the safeguards found in the data on screen, and what they did."""
     from chief import checks
@@ -2846,6 +2854,10 @@ def tab_checks() -> None:
         st.markdown(f"**{md(c.name)}: {c.found}** · {md(c.did)}")
         if c.examples:
             st.caption("e.g. " + " · ".join(md(x) for x in c.examples))
+    if PUBLIC_LEAN and plan is not None and plan.flags:
+        st.markdown(f"**Text aimed at an AI, item by item ({len(group_flags(plan.flags))})** · ignored by the AI; "
+                    "the item stays in your plan with its Canvas date.")
+        flag_lines(plan.flags)
 
 
 CODE_MAP = [("The loop", "chief/agent.py", "run_agent: call the model, run the tools it asks for, stop at submit_plan or a cap"),

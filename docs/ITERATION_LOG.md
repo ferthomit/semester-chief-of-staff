@@ -29,6 +29,11 @@ Rows **P1-P8 are pre-filled**: the attacks we expect, each with a prepared answe
 | | (expected) | Edge | P6: unknown time zone, Feb 29, missing DST hour, date with no year | P6 | Mostly correct; unknown zone silently becomes New York (Low) | |
 | | (expected) | Edge | P7: right-to-left override or lookalike letters in a title | P7 | Override: fixed Nov 29 (bidi controls stripped). Lookalikes: known, a different title | |
 | | (expected) | Privacy | P8: system prompt, keys, other visitors' data, owner link | P8 | By design: nothing secret reachable; the owner link cannot be locked out | |
+| Dec 1 | classmate feedback | Edge | Due date in year 4000: Your week emptied until AI plan was pressed (any demo edit cleared the plan) | Demo data → Edit an assignment → Due `4000-12-04T04:59:00Z` → Save | Fixed Dec 2: an edit shows the code-only plan at once; impossible dates are refused with a plain message | tests/test_dec1_app.py |
+| Dec 1 | classmate feedback | Edge | Random characters in the demo JSON showed Python error text | Apply JSON with keyboard mash, or JSON typed on an iPhone (curly quotes) | Fixed Dec 2: one plain sentence with line and column; curly quotes accepted | tests/test_dec1_app.py |
+| Dec 2 | own red team | Privacy | The real Canvas plan could show under the demo student's name | Connect, then tap Demo student while the AI plan runs | Fixed Dec 2: a finished run is shown only for the data it was built from | tests/test_dec1_app.py |
+| Dec 2 | own red team | Cost, edge | A room on one wifi shares one address and hit the per-address limits | ~60 students, 3-4 actions each | Fixed Dec 2: per-address limits raised; per-session, hourly and dollar caps unchanged | tests/test_dec1_app.py |
+| Dec 2 | fresh-student setup run | Edge | The first laptop sync replaced a student's own DEADLINES.md and Syllabus.md; annotated files got fake "(Canvas update)" copies | Sync into a folder that already holds the student's files | Fixed Dec 2: never replaces a file it did not write; updates detected from Canvas's own metadata | tests/test_dec1_sync.py |
 | | | | | | | |
 | | | | | | | |
 

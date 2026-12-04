@@ -91,12 +91,18 @@ CONNECT_TIMEOUT_S = 10.0  # an unreachable provider fails fast (Nov 29: a hung c
 
 
 def _timeout(seconds: float) -> Any:
-    """Read timeout `seconds`, but at most CONNECT_TIMEOUT_S to connect."""
-    try:
-        import httpx
-        return httpx.Timeout(seconds, connect=min(CONNECT_TIMEOUT_S, seconds))
-    except Exception:
-        return seconds
+    """Read timeout `seconds`, but at most CONNECT_TIMEOUT_S to connect.
+
+    Built with the HTTP library the SDKs actually use (openai and anthropic import httpx2).
+    Dec 3: an httpx (0.x) Timeout passed to httpx2 2.17 raised TypeError when the client was
+    made, so every AI call on the live app failed; a plain number always works."""
+    for mod in ("httpx2", "httpx"):
+        try:
+            lib = __import__(mod)
+            return lib.Timeout(float(seconds), connect=min(CONNECT_TIMEOUT_S, float(seconds)))
+        except Exception:
+            continue
+    return float(seconds)
 
 
 def _client_for_call(client: Any, deadline: Optional[float], default_timeout: float) -> Any:

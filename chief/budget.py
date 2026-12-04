@@ -215,6 +215,17 @@ class Ledger:
                 rl.pop(k, None)
             return None
 
+    def retry_in(self, bucket: str, limit: int, window_s: int) -> int:
+        """Seconds until `bucket` has room again (0 if it has room now). Read only."""
+        now = time.time()
+        with self._locked() as d:
+            events = sorted(t for t in d.get("rate", {}).get(bucket, []) if now - t < window_s)
+        if limit <= 0:
+            return int(window_s)
+        if len(events) < limit:
+            return 0
+        return max(1, int(window_s - (now - events[len(events) - limit]) + 0.999))
+
     def hit(self, bucket: str, limit: int, window_s: int) -> bool:
         """Record one event in `bucket`; return False (and don't record) if the limit for
         the sliding window is already reached."""

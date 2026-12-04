@@ -130,8 +130,10 @@ def course_map(courses: list[dict[str, Any]]) -> dict[int, Course]:
         name = guard.plain(str(c.get("name") or ""), 200) or f"Course {cid}"
         sids = c.get("section_ids")
         section_ids = tuple(sorted({int(s) for s in sids})) if isinstance(sids, list) and sids else ()
+        raw_t = c.get("teachers") if isinstance(c.get("teachers"), list) else []
+        teachers = tuple(t for t in (guard.plain(str(x), 80) for x in raw_t[:6] if isinstance(x, str)) if t)
         out[cid] = Course(id=cid, name=name, code=guard.plain(str(c.get("course_code") or ""), 60),
-                          time_zone=_valid_zone(c.get("time_zone")), section_ids=section_ids)
+                          time_zone=_valid_zone(c.get("time_zone")), section_ids=section_ids, teachers=teachers)
     return out
 
 

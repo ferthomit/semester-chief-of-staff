@@ -650,6 +650,7 @@ class CanvasSource:
                 ("enrollment_state", "active"),
                 ("enrollment_type", "student"),
                 ("include[]", "term"),
+                ("include[]", "teachers"),   # who teaches it (chat), in the same request
                 ("per_page", "100"),
             ]
             rows = self._api_list("/courses", params, what="your course list", missing_ok=False)
@@ -689,6 +690,10 @@ class CanvasSource:
                                                if isinstance(e, dict)) if sid is not None})
                 if sids:
                     row["section_ids"] = sids
+                teachers = [_one_line(str(t.get("display_name") or ""), 80) for t in (c.get("teachers") or [])
+                            if isinstance(t, dict)]
+                if any(teachers):   # display names only: Canvas's teacher entries carry no email here
+                    row["teachers"] = [t for t in teachers if t][:6]
                 if in_real_term(c):
                     out.append(row)
                 else:

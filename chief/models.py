@@ -46,6 +46,7 @@ class Course:
     time_zone: str = ""           # the course's own IANA zone from Canvas ("" = use the student's)
     section_ids: tuple[int, ...] = ()   # the student's own section(s) of this course, if known;
                                          # () means unknown (don't filter calendar events by section)
+    teachers: tuple = ()          # instructors' display names, as Canvas lists them (no emails)
 
 
 @dataclass

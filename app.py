@@ -677,6 +677,8 @@ def workspace_for(src) -> Workspace:
     now = current_now(tzname)
     if ss().source_mode == "demo":
         ws = replay.demo_workspace(src, now, tzname)     # same build as the recorded run
+        if not ss().get("show_calendar", True):          # the toggle, off before this workspace was ever built
+            ws.ics_events = []
         w = tz_warning(src, tzname)
         if w:
             ws.warnings.append(w)
@@ -877,10 +879,13 @@ def rebuilt(ws: Workspace, plan: Plan) -> Plan:
 
 def calendar_changed() -> None:
     """The calendar link was added or the toggle flipped: rebuild the summary from the same
-    plan (no new AI run), and let the Calendar tab read it again."""
+    plan (no new AI run), and let the Calendar tab read it again. ics_events() already branches
+    on source_mode (the demo student's own ICS vs. a canvas-mode calendar link), so this runs the
+    same way for both; it used to bail out for anything but "canvas", which meant the toggle did
+    nothing while viewing the demo student (Dec 4 red team)."""
     ss().deadlines_cache = None
     plan, ws = ss().get("plan"), ss().get("plan_ws")
-    if plan is None or ws is None or ss().source_mode != "canvas":
+    if plan is None or ws is None:
         return
     try:
         ws.ics_events = ics_events(ws.source, ws.now, ws.tzname)[0] if ss().get("show_calendar", True) else []

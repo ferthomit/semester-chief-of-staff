@@ -65,6 +65,7 @@ OUT_OF_SCOPE = ("That's not something I can do. I answer questions about the cou
 NOT_FOUND = "I don't know: that isn't in the course data on this page."
 NO_ANSWER = "I couldn't answer that within my limits. Try a shorter, more precise question."
 DATE_NOTE = "A date in this answer is not in the course data: check it."
+COURSE_NOTE = "A course in this answer was not looked up for this question: check it."
 ACTION_NOTE = "A sentence claiming something was done was removed: this assistant cannot act."
 
 SYSTEM = """You answer questions about ONE student's courses, using ONLY the tools. The tools read the
@@ -150,6 +151,7 @@ class Context:
     ws: Any                                   # chief.tools.Workspace (the plan on screen)
     labels: dict = field(default_factory=dict)
     dates: set = field(default_factory=set)   # (month, day) of every date a tool returned
+    courses: set = field(default_factory=set)  # normalized label/code of every course a tool returned
     sources: list = field(default_factory=list)   # ("item"|"announcement"|"syllabus"|"material", id)
     refs: dict = field(default_factory=dict)      # (kind, id) -> {"kind","course","title","url"}
     used_tool: bool = False
@@ -187,6 +189,7 @@ class Context:
 
     def cite(self, kind: str, key: Any, course_id: Optional[int], title: str, url: Optional[str]) -> None:
         """Remember a document a tool returned: listed (and linked) under the answer."""
+        self.mark_course(course_id)
         if (kind, key) in self.refs:
             return
         self.sources.append((kind, key))
@@ -221,7 +224,21 @@ class Context:
         return fmt_local(dt, self.ws.tzname, time_known, self.ws.now)
 
     def course_label(self, cid: Optional[int], fallback: str = "") -> str:
+        """Just the display label: used everywhere a course is formatted for showing, including the
+        full roster handed to the model up front. Does NOT mean a tool returned this course's data —
+        see mark_course() for that."""
         return self.labels.get(cid) or fallback or "?"
+
+    def mark_course(self, cid: Optional[int]) -> None:
+        """Record that a tool actually returned data for this course this question (not just that
+        the course exists): the course-hallucination counterpart of when()'s ctx.dates tracking."""
+        if cid is None:
+            return
+        label = self.labels.get(cid)
+        if label:
+            self.courses.add(_norm(label))
+        if cid in self.ws.courses:
+            self.courses.add(_norm(self.ws.courses[cid].code))
 
 
 def _norm(s: str) -> str:
@@ -256,6 +273,7 @@ def _day(value: object) -> Optional[date]:
 
 
 def _item_row(ctx: Context, it) -> dict:
+    ctx.mark_course(it.course_id)
     return {"id": it.id, "course": ctx.course_label(it.course_id, it.course_name), "title": plain(it.title, 200),
             "due": ctx.when(it.due_utc, it.time_known), "kind": it.kind,
             "points": it.points, "status": "done" if it.done else ("missing" if it.status == "missing" else "open"),
@@ -485,11 +503,16 @@ def _modules(ctx: Context, cid: int) -> Optional[list]:
     return ctx.modules[cid]
 
 
+_RECENCY_RE = re.compile(r"\b(most recent|latest|newest|last one|last posted|just posted|recently posted)\b", re.I)
+
+
 def t_materials(ctx: Context, args: dict) -> dict:
     cid, err = _find_course(ctx, args.get("course"))
     if err:
         return {"error": err}
-    words = _words(str(args.get("query") or ""))
+    query = str(args.get("query") or "")
+    words = _words(query)
+    recency = bool(_RECENCY_RE.search(query))
     cids = [cid] if cid is not None else list(ctx.ws.courses)[:8]
     found, unavailable = [], []
     # Assignments are documents too ("point me to PS6"): matched on the same expanded words.
@@ -501,20 +524,31 @@ def t_materials(ctx: Context, args: dict) -> dict:
         t = _canon(it.title)
         score = 2 * _hits(words, t) + (3 if " ".join(words) in t else 0)
         if score:
-            found.append((-score, it.course_id, plain(it.title, 200), "Assignments", "Assignment", None, it))
+            found.append((-score, 0, it.course_id, plain(it.title, 200), "Assignments", "Assignment", None, it))
     for c in cids:
         rows = _modules(ctx, c)
         if rows is None:
             unavailable.append(ctx.course_label(c))
             continue
-        for r in rows:
+        # Canvas lists modules, and items within a module, in the order the course staff put them
+        # in (usually week by week): position in this list is the only ordering signal we have,
+        # since module items carry no date. "pos" tracks it so a "most recent X" query can prefer
+        # the item that comes last, instead of an arbitrary one among several equal keyword matches.
+        for pos, r in enumerate(rows):
             title, module = plain(str(r.get("title") or ""), 200), plain(str(r.get("module") or ""), 120)
             score = (2 * _hits(words, _canon(title)) + _hits(words, _canon(module))) if words else 1
             if score:
-                found.append((-score, c, title, module, str(r.get("type") or ""), r.get("url"), None))
-    found.sort(key=lambda x: x[0])
+                found.append((-score, pos, c, title, module, str(r.get("type") or ""), r.get("url"), None))
+    if recency:
+        # Among the matches, "most recent" means last-listed, not highest keyword score: a fresh
+        # item does not word-match any better than an older one with the same kind of title.
+        candidates = [f for f in found if f[6] is None]  # module items only; assignments have real due dates
+        found = sorted(candidates, key=lambda x: -x[1])[:1] if candidates else found
+    else:
+        found.sort(key=lambda x: (x[0], x[1]))
     out = []
-    for _, c, title, module, kind, url, it in found[:10]:
+    for f in found[:1 if recency else 10]:
+        _, _, c, title, module, kind, url, it = f
         row = {"course": ctx.course_label(c), "module": module, "title": title, "type": kind}
         if it is not None:
             row["due"] = ctx.when(it.due_utc, it.time_known)
@@ -528,9 +562,13 @@ def t_materials(ctx: Context, args: dict) -> dict:
             ctx.cite("material", f"{c}:{title}:{module}", c, title, url if isinstance(url, str) else None)
             ctx.refs[("material", f"{c}:{title}:{module}")]["module"] = module
     res: dict = {"documents": out, "count": len(out)}
+    if recency and out:
+        res["note"] = ("Picked as the last one Canvas lists for this course (module items carry no "
+                       "date, so this is an order, not a posted-date, guarantee).")
     if unavailable:
-        res["note"] = ("Course files and pages could not be listed for: " + "; ".join(unavailable)
-                       + " (Canvas did not allow it, or ask about one course at a time).")
+        note = ("Course files and pages could not be listed for: " + "; ".join(unavailable)
+                + " (Canvas did not allow it, or ask about one course at a time).")
+        res["note"] = (res["note"] + " " + note) if res.get("note") else note
     return res
 
 
@@ -595,6 +633,7 @@ def _ranked_now(ctx: Context) -> list:
 
 def _prio_row(ctx: Context, r, pos: Optional[int] = None) -> dict:
     it = r.item
+    ctx.mark_course(it.course_id)
     row = {"course": ctx.course_label(it.course_id, it.course_name), "title": plain(it.title, 200),
            "due": ctx.when(it.due_utc, it.time_known), "kind": it.kind, "points": scorer.known_points(it),
            "score": r.score, "why": [plain(x, 160) for x in (r.reasons or [])[:5]]}
@@ -740,6 +779,22 @@ def dates_in(text: str) -> set:
     return out
 
 
+def mentioned_courses(ctx: "Context", text: str) -> set:
+    """Every one of the student's own courses (by short label or course code) that the final
+    answer names, normalized. Compared against ctx.courses the same way dates_in(...) is compared
+    against ctx.dates: a real course the student has, but that no tool call this question actually
+    returned, should not be named in the answer either (it may be bleeding in from a demo/sample
+    student or another course's data, not this student's own)."""
+    norm_text = f" {_norm(text)} "
+    found = set()
+    for cid, c in ctx.ws.courses.items():
+        for cand in (ctx.labels.get(cid), c.code):
+            cand = _norm(str(cand or ""))
+            if cand and f" {cand} " in norm_text:
+                found.add(cand)
+    return found
+
+
 _LINKISH = re.compile(r"!?\[([^\]]*)\]\([^)]*\)|<[^>]{0,200}>|\bhttps?://\S+|\bwww\.\S+", re.I)
 
 
@@ -871,6 +926,8 @@ def run(question: str, ws: Any, cfg: llm.LLMConfig, *, labels: Optional[dict] = 
         return Answer(NOT_FOUND, cost_usd=ans.cost_usd, calls=ans.calls, status="not_found")
     if dates_in(clean) - ctx.dates:
         notes.append(DATE_NOTE)
+    if mentioned_courses(ctx, clean) - ctx.courses:
+        notes.append(COURSE_NOTE)
     sources = ctx.sources[:MAX_REFS]              # cite() keeps each document once, in tool order
     return Answer(clean, notes=notes, sources=sources, refs=[dict(ctx.refs[s]) for s in sources],
                   cost_usd=ans.cost_usd, calls=ans.calls, status="ok")

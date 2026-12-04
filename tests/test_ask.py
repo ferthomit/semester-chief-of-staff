@@ -152,6 +152,16 @@ def test_a_date_the_tools_did_not_return_is_flagged(ws):
     assert ask.DATE_NOTE not in fr.notes
 
 
+def test_a_course_the_tools_did_not_return_is_flagged(ws):
+    """Dec 4 red team: the chat named a course the student doesn't have (or wasn't looked up for
+    this question), the same way DATE_NOTE catches a date no tool returned."""
+    ok, _ = go(ws, [[("assignment", {"query": "Problem Set 6"})], "Problem Set 6 (FIN 556 DFE) is due Sun Dec 6."])
+    assert ask.COURSE_NOTE not in ok.notes
+    bad, _ = go(ws, [[("assignment", {"query": "Problem Set 6"})],
+                     "Problem Set 6 is due Sun Dec 6. Also, don't forget your FIN 531 reading."])
+    assert ask.COURSE_NOTE in bad.notes
+
+
 def test_sources_are_what_the_tools_opened(ws):
     out, _ = go(ws, [[("assignment", {"query": "Problem Set 6"}), ("assignment", {"query": "Problem Set 6"})], "Due Sun Dec 6."])
     assert out.sources == [("item", next(i.id for i in ws.items.values() if i.title == "Problem Set 6"))]
@@ -313,6 +323,40 @@ def test_short_names_find_the_assignment(ws, query):
 
 def test_pointing_to_a_document_is_in_scope_for_the_model():
     assert "Point to a course document" in ask.SYSTEM and "where a document is in Canvas" in ask.OUT_OF_SCOPE
+
+
+# --- Dec 4 red team: "the most recent OM slides" returned several (or the wrong) tied matches ---
+def test_most_recent_picks_the_last_listed_slides_not_every_tied_match(ws):
+    """Keyword score alone cannot tell which slide deck is newest (they all say "slides" equally
+    well): "most recent" must pick the one Canvas lists last, and only that one."""
+    class Live:
+        base_url = "https://canvas.mit.edu"
+
+        def modules(self, cid):
+            return [{"module": "Week 1", "title": "OM slides week 1", "type": "File", "url": None},
+                    {"module": "Week 5", "title": "OM slides week 5", "type": "File", "url": None},
+                    {"module": "Week 9", "title": "OM slides week 9", "type": "File", "url": None}]
+    ws.source, ws.syllabus_text = Live(), {}
+    out, f = go(ws, [[("materials", {"query": "most recent OM slides", "course": "FIN 520"})],
+                     "The most recent OM slides are from week 9."],
+                q="What are the most recent OM slides?")
+    docs = tool_json(f)["documents"]
+    assert docs == [{"course": docs[0]["course"], "module": "Week 9", "title": "OM slides week 9", "type": "File"}]
+    assert "last one Canvas lists" in tool_json(f)["note"]
+
+
+def test_without_recency_words_every_tied_match_still_comes_back(ws):
+    class Live:
+        base_url = "https://canvas.mit.edu"
+
+        def modules(self, cid):
+            return [{"module": "Week 1", "title": "OM slides week 1", "type": "File", "url": None},
+                    {"module": "Week 5", "title": "OM slides week 5", "type": "File", "url": None}]
+    ws.source, ws.syllabus_text = Live(), {}
+    out, f = go(ws, [[("materials", {"query": "OM slides", "course": "FIN 520"})], "Two OM slide decks."],
+                q="Where are the OM slides?")
+    docs = tool_json(f)["documents"]
+    assert len(docs) == 2 and "note" not in tool_json(f)
 
 
 

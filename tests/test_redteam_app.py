@@ -336,12 +336,55 @@ def test_shared_spend_is_booked_even_when_the_run_is_interrupted(monkeypatch, is
 
 def test_shared_run_refused_unless_a_full_run_fits(monkeypatch, isolated_env):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHARED_DAILY_CAP_USD", "5.00")              # no daily cap by default since Dec 3; Secrets can set one
     Ledger().add_shared_spend(4.95)                                  # daily cap 5.00, run cap 0.10
     use_provider(monkeypatch, lambda: ScriptedProvider([]))
     at = new_app()
     button(at, "✨ AI plan").click().run()
     assert any("today's budget" in e.value for e in at.error)
     assert ScriptedProvider.instances == []                          # no model call at all
+
+
+def test_no_global_cap_by_default_but_three_dollars_per_user(monkeypatch, isolated_env):
+    """Dec 3 (Thom): the app's key is open to everyone, $3 per user, no daily or total cap."""
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    for k in ("SHARED_DAILY_CAP_USD", "SHARED_TOTAL_CAP_USD", "SHARED_USER_CAP_USD", "ALLOW_SHARED_AI"):
+        monkeypatch.delenv(k, raising=False)
+    Ledger().add_shared_spend(500.0)                                  # far past the old $5/day and $10 total
+    use_provider(monkeypatch, lambda: ScriptedProvider([]))
+    at = new_app()
+    assert at.session_state["llm_mode"] == "shared"
+    cap = " ".join(c.value for c in at.sidebar.caption)
+    assert "of no cap; total $500.00 of no cap; per person $3.00" in cap, cap
+
+
+def test_a_user_past_the_cap_is_refused_and_pointed_to_their_parley_key(monkeypatch, isolated_env):
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHARED_USER_CAP_USD", "0.05")                # below one run's $0.10 reservation
+    use_provider(monkeypatch, lambda: ScriptedProvider([]))
+    at = new_app()
+    button(at, "✨ AI plan").click().run()
+    err = " ".join(e.value for e in at.error)
+    assert "AI budget for one person ($0.05)" in err and "Parley key" in err
+    assert ScriptedProvider.instances == []                          # no model call at all
+
+
+def test_the_ledger_counts_spend_and_runs_in_progress_per_user():
+    import tempfile
+    from pathlib import Path
+    led = Ledger(Path(tempfile.mkdtemp()) / "l.json")
+    inf = float("inf")
+    assert led.reserve_shared("a", 0.10, inf, inf, user="u1", user_cap=0.25)[0]
+    assert led.reserve_shared("b", 0.10, inf, inf, user="u1", user_cap=0.25)[0]
+    ok, msg = led.reserve_shared("c", 0.10, inf, inf, user="u1", user_cap=0.25)   # 0.20 held + 0.10 > 0.25
+    assert not ok and "one person" in msg
+    assert led.reserve_shared("d", 0.10, inf, inf, user="u2", user_cap=0.25)[0]   # another user is not affected
+    led.add_shared_spend(0.08, run_id="a")                           # booked to u1 through the reservation
+    led.release_shared("a"); led.release_shared("b")
+    assert abs(led.user_spend("u1") - 0.08) < 1e-9 and led.user_spend("u2") == 0.0
+    led.add_shared_spend(0.20, run_id="gone", user="u1")             # after release: the user is passed explicitly
+    assert not led.user_allowed("u1", 0.25) and led.user_allowed("u2", 0.25)
+    assert led.reserve_shared("e", 0.10, inf, inf)[0]                # no user: only the global caps apply
 
 
 class FakeContext:

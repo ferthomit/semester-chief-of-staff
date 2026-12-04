@@ -2,7 +2,7 @@
 
 - RunLimits: per agent run (LLM calls, tool calls, dollars, seconds).
 - Ledger: a small JSON file shared by all sessions of one server. It holds spend on the
-  app's shared key (daily and total caps), in-flight reservations (a run reserves its
+  app's shared key (daily and total caps, and per user since Dec 3), in-flight reservations (a run reserves its
   per-run cap before it starts, so concurrent runs cannot overshoot the caps), run counts
   for rate limits, and email sends (keyed by a salted hash, never by address).
   On Streamlit Community Cloud the disk resets when the app restarts, so the ledger is a
@@ -105,14 +105,38 @@ class Ledger:
             return False, f"The app's shared key has used today's budget (${daily_cap:.2f}). Use your own key or try tomorrow (UTC)."
         return True, ""
 
-    def add_shared_spend(self, usd: float, run_id: str | None = None) -> None:
+    # ---- per-user spend (Dec 3: $5 per user, no global cap by default) ----------
+    USER_KEEP = 5000   # most recent users kept; older ones are dropped (the ledger stays small)
+
+    def user_spend(self, user: str) -> float:
+        with self._locked() as d:
+            us = d.get("spend_user")
+            return float(us.get(user, 0.0)) if isinstance(us, dict) and user else 0.0
+
+    def user_allowed(self, user: str, user_cap: float) -> bool:
+        """True while this user's booked spend is under their cap (checked during a run)."""
+        return not user or self.user_spend(user) < user_cap
+
+    def add_shared_spend(self, usd: float, run_id: str | None = None, user: str | None = None) -> None:
         """Book spend (call it after every model call, not after the run). With `run_id`,
-        the same amount is taken off that run's reservation, so it is not counted twice."""
+        the same amount is taken off that run's reservation, so it is not counted twice.
+        The spend also counts against `user` (or the user the reservation was made for)."""
         try:
             usd = max(0.0, float(usd))
         except (TypeError, ValueError):
             return
         with self._locked() as d:
+            res0 = d.get("reserved")
+            if not user and run_id and isinstance(res0, dict) and isinstance(res0.get(run_id), list) \
+                    and len(res0[run_id]) >= 3:
+                user = str(res0[run_id][2] or "")
+            if user:
+                us = d.get("spend_user")
+                us = us if isinstance(us, dict) else {}
+                us[user] = round(float(us.pop(user, 0.0)) + usd, 6)      # re-inserted: most recent last
+                while len(us) > self.USER_KEEP:
+                    us.pop(next(iter(us)))
+                d["spend_user"] = us
             sd = d.setdefault("spend_day", {})
             today = self._today()
             sd[today] = round(float(sd.get(today, 0.0)) + usd, 6)
@@ -121,8 +145,8 @@ class Ledger:
             d["spend_total"] = round(float(d.get("spend_total", 0.0)) + usd, 6)
             res = d.get("reserved")
             if run_id and isinstance(res, dict) and run_id in res:
-                amount, started = res[run_id]
-                res[run_id] = [round(max(0.0, float(amount) - usd), 6), started]
+                amount, started = res[run_id][0], res[run_id][1]
+                res[run_id] = [round(max(0.0, float(amount) - usd), 6), started] + list(res[run_id][2:3])
 
     # ---- reservations (concurrent runs) ----------------------------------------
     RESERVATION_TTL_S = 900  # a run that died without releasing stops holding budget after this
@@ -131,13 +155,15 @@ class Ledger:
         res = d.get("reserved")
         res = res if isinstance(res, dict) else {}
         live = {k: v for k, v in res.items()
-                if isinstance(v, list) and len(v) == 2 and now - float(v[1]) < self.RESERVATION_TTL_S}
+                if isinstance(v, list) and len(v) in (2, 3) and now - float(v[1]) < self.RESERVATION_TTL_S}
         d["reserved"] = live
         return live
 
-    def reserve_shared(self, run_id: str, amount: float, daily_cap: float, total_cap: float) -> tuple[bool, str]:
+    def reserve_shared(self, run_id: str, amount: float, daily_cap: float, total_cap: float,
+                       user: str | None = None, user_cap: float = float("inf")) -> tuple[bool, str]:
         """Reserve `amount` (the per-run cap) before a run starts. Refused unless today's and
-        the total spend, plus every other run's reservation, plus `amount` fit in the caps."""
+        the total spend, plus every other run's reservation, plus `amount` fit in the caps,
+        and (with `user`) unless that user's spend plus their runs in progress fit in `user_cap`."""
         now = time.time()
         with self._locked() as d:
             live = self._live_reservations(d, now)
@@ -150,7 +176,14 @@ class Ledger:
             if day + held + amount > daily_cap + 1e-9:
                 return False, (f"The app's shared key has used today's budget (${daily_cap:.2f}), "
                                "counting runs in progress. Use your own key or try tomorrow (UTC).")
-            live[run_id] = [round(float(amount), 6), now]
+            if user:
+                us = d.get("spend_user")
+                mine = float(us.get(user, 0.0)) if isinstance(us, dict) else 0.0
+                mine_held = sum(float(v[0]) for k, v in live.items() if k != run_id and len(v) >= 3 and v[2] == user)
+                if mine + mine_held + amount > user_cap + 1e-9:
+                    return False, (f"You have used this app's AI budget for one person (${user_cap:.2f}). "
+                                   "The Quick plan still works.")
+            live[run_id] = [round(float(amount), 6), now] + ([user] if user else [])
             return True, ""
 
     def release_shared(self, run_id: str) -> None:

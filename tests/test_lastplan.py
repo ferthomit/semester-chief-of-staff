@@ -98,7 +98,7 @@ def test_connect_no_longer_runs_the_ai_by_itself(monkeypatch):
     box = at.sidebar.checkbox(key="auto_ai")
     assert box.value is False and not box.disabled              # off by default; the app's key enables it (Dec 3)
     assert at.session_state["plan"].mode == "scorer_only" and not Scripted.made
-    assert "appear with ✨ AI plan" in texts(at)
+    assert "✨ AI plan also reads your syllabi, announcements and instructions" in texts(at)
 
 
 def test_a_recent_ai_plan_is_shown_again_at_no_cost(monkeypatch):

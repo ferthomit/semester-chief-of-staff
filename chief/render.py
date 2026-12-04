@@ -153,7 +153,7 @@ def plan_markdown(plan: Plan, links: bool = True) -> str:
     sentences (or the syllabus line the date came from) and the link. `links`: False for the
     demo student, whose Canvas links are made up."""
     made = fmt_local(plan.generated_utc, plan.tzname)
-    how = "AI plan" if plan.mode == "agent" else "Quick plan (code only, no syllabus reading)"
+    how = "AI plan" if plan.mode == "agent" else "Quick plan (code only: what Canvas lists with a due date)"
     md = [f"# Plan for {date_range(plan)}", "",
           f"_{_mdesc(f'Made {made} ({plan.tzname}) · {how}. Dates, order and links are set by code; 🤖 marks text written by the AI.')}_", ""]
     w = plan.week

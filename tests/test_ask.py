@@ -31,7 +31,8 @@ class Fake:
         self.system, self.user = system, user
 
     def step(self, tools):
-        assert [t["name"] for t in tools] == ["courses", "deadlines", "assignment", "exams", "announcements"]
+        assert [t["name"] for t in tools] == ["courses", "deadlines", "assignment", "exams", "announcements",
+                                              "syllabus", "materials"]
         t = self.turns.pop(0) if self.turns else "[NOT_FOUND]"
         u = Usage(cost_usd=self.cost)
         if isinstance(t, list):
@@ -126,7 +127,7 @@ def test_tools_never_reach_canvas(ws):
 
 
 def test_unknown_tools_bad_arguments_and_too_many_calls_do_not_break_it(ws):
-    out, f = go(ws, [[("delete_everything", {}), ("deadlines", {"from": "not a date"})] + [("courses", {})] * 6,
+    out, f = go(ws, [[("delete_everything", {}), ("deadlines", {"from": "not a date"})] + [("courses", {})] * 8,
                      "Done."])
     errs = [r[2] for r in f.results[0]]
     assert errs[0] is True and errs[1] is False and errs.count(True) >= 2     # unknown tool; over the cap
@@ -176,27 +177,50 @@ def test_a_model_error_is_said_plainly(ws):
 
 
 # --- the app -------------------------------------------------------------------------------
-def test_without_a_key_the_bar_is_grey_and_says_why(monkeypatch):
+def test_without_a_key_the_chat_box_is_off_and_says_why(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
-    assert not [w for w in at.text_input if w.key == "ask_q"] and not [b for b in at.button if str(b.label) == "Ask"]
-    bar = next(m.value for m in at.markdown if "class=\"ask-off\"" in m.value)
-    assert 'title="Connect your Parley key to ask questions' in bar and "Ask questions" in bar
+    box = at.chat_input(key="chat_in")
+    assert box.disabled and "Connect your Parley key to ask questions" in texts(at)
 
 
-def test_a_question_gets_an_answer_under_the_bar(monkeypatch):
+def test_a_question_gets_an_answer_in_the_chat(monkeypatch):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
     monkeypatch.setattr(llm, "make_provider", Fake([[("assignment", {"query": "Problem Set 6"})],
                                                     "Problem Set 6 is due Sun Dec 6, 1:00 PM. Upload one PDF."]))
     at = new_app()
-    at.text_input(key="ask_q").set_value("Summarize Problem Set 6")
-    next(b for b in at.button if str(b.label) == "Ask").click().run()
+    long_q = "Summarize Problem Set 6 for me please. " + "I want to know what to hand in and when it is due. " * 8
+    assert len(long_q) > 300                                  # no 300-character limit any more (Dec 3)
+    at.chat_input(key="chat_in").set_value(long_q).run()
     assert not at.exception, [e.value for e in at.exception]
     t = texts(at)
-    assert "You asked:" in t and "Upload one PDF." in t and "Sources: FIN 556 DFE: Problem Set 6" in t
+    assert "Upload one PDF." in t and "FIN 556 DFE · Problem Set 6" in t
+    assert len(at.session_state["chat"]) == 1 and at.session_state["chat"][0]["status"] == "ok"
     from tests.test_lean import to_my_canvas
-    to_my_canvas(at)                                         # the answer goes with the data it was about
-    assert "ask_last" not in at.session_state and "You asked:" not in texts(at)
+    to_my_canvas(at)                                         # the chat goes with the data it was about
+    assert not at.session_state["chat"] and "Upload one PDF." not in texts(at)
+
+
+def test_the_chat_can_be_hidden_and_brought_back(monkeypatch):
+    no_model(monkeypatch)
+    at = new_app()
+    assert at.chat_input(key="chat_in") is not None
+    button(at, "Hide »").click().run()
+    assert not [c for c in at.get("chat_input")] and at.session_state["chat_open"] is False
+    button(at, "💬 Chat").click().run()
+    assert at.chat_input(key="chat_in") is not None
+
+
+def test_a_follow_up_gets_the_earlier_turns(monkeypatch):
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    f = Fake([[("assignment", {"query": "Problem Set 6"})], "Problem Set 6 is due Sun Dec 6, 1:00 PM.",
+              [("assignment", {"query": "Problem Set 6"})], "It is worth 10 points."])
+    monkeypatch.setattr(llm, "make_provider", f)
+    at = new_app()
+    at.chat_input(key="chat_in").set_value("When is Problem Set 6 due?").run()
+    at.chat_input(key="chat_in").set_value("How many points is it?").run()
+    assert "Earlier in this chat" in f.user and "When is Problem Set 6 due?" in f.user
+    assert "How many points is it?" in f.user and len(at.session_state["chat"]) == 2
 
 
 def test_the_hourly_limit_per_session(monkeypatch):
@@ -205,6 +229,86 @@ def test_the_hourly_limit_per_session(monkeypatch):
     monkeypatch.setattr(llm, "make_provider", Fake([[("courses", {})], "Eight courses.", [("courses", {})], "x"]))
     at = new_app()
     for q in ("Which courses do I have?", "And again?"):
-        at.text_input(key="ask_q").set_value(q)
-        next(b for b in at.button if str(b.label) == "Ask").click().run()
+        at.chat_input(key="chat_in").set_value(q).run()
     assert "many questions this hour" in texts(at)
+
+
+# --- documents: syllabus, modules, links (Dec 3 night) -------------------------------------
+def test_the_new_tools_only_read_the_syllabus_and_the_modules(ws):
+    seen = []
+
+    class ReadOnly:
+        def __getattr__(self, name):
+            if name in ("syllabus", "modules"):
+                return lambda cid: seen.append((name, cid)) or ([] if name == "modules" else "Grading: memos 30%.")
+            if name == "base_url":
+                raise AttributeError(name)
+            raise AssertionError(f"a tool called the source: {name}")
+    ws.source = ReadOnly()
+    ws.syllabus_text = {}
+    out, f = go(ws, [[("syllabus", {"course": "FIN 531", "topic": "grading"}),
+                      ("materials", {"query": "slides", "course": "FIN 531"})], "Memos are 30% of the grade."])
+    assert out.status == "ok" and {n for n, _ in seen} == {"syllabus", "modules"}
+    assert "Grading: memos 30%." in tool_json(f, 0, 0)["lines"][0]
+    assert out.refs[0]["kind"] == "syllabus" and out.refs[0]["url"] is None        # no Canvas: no link
+
+
+def test_materials_point_to_the_demo_slides_with_their_module(ws):
+    out, f = go(ws, [[("materials", {"query": "slides", "course": "FIN 520"})],
+                     "The latest slides are in the Session module."], q="Where are the latest FIN 520 slides?")
+    docs = tool_json(f)["documents"]
+    assert docs and all("slides" in d["title"].lower() for d in docs)
+    mats = [r for r in out.refs if r["kind"] == "material"]
+    assert mats and mats[0]["module"] and mats[0]["url"] is None                  # fictional Canvas: no links
+
+
+def test_live_canvas_links_come_from_canvas_data_never_from_the_model(ws):
+    class Live:
+        base_url = "https://canvas.mit.edu"
+
+        def modules(self, cid):
+            return [{"module": "Week 3", "title": "Lecture 3 slides", "type": "File",
+                     "url": "https://canvas.mit.edu/courses/101/modules/items/9"},
+                    {"module": "Week 3", "title": "Lecture 3 notes", "type": "File", "url": "https://evil.example/x"}]
+
+        def syllabus(self, cid):
+            return "Office hours: Tuesday 2-3pm."
+    ws.source = Live()
+    ws.syllabus_text = {}
+    out, _ = go(ws, [[("materials", {"query": "lecture 3", "course": "FIN 520"}),
+                      ("syllabus", {"course": "FIN 520", "topic": "office hours"})],
+                     "See Lecture 3 slides: [click](https://evil.example/steal)."])
+    urls = {r["title"]: r["url"] for r in out.refs}
+    assert urls["Lecture 3 slides"] == "https://canvas.mit.edu/courses/101/modules/items/9"
+    assert urls["Syllabus"] == "https://canvas.mit.edu/courses/101/assignments/syllabus"
+    assert "evil.example" not in out.text                                           # the model's link is removed
+
+
+def test_canvas_modules_keep_only_links_on_the_canvas_host():
+    from chief.sources.canvas_live import CanvasSource as CanvasLive
+    src = CanvasLive.__new__(CanvasLive)
+    src.host = "canvas.mit.edu"
+    src._api_pages = lambda path, params, what, missing_ok: ([{"name": "Week 1", "items": [
+        {"title": "Slides", "type": "File", "html_url": "https://canvas.mit.edu/courses/1/modules/items/2"},
+        {"title": "Elsewhere", "type": "ExternalUrl", "html_url": "https://evil.example/x"},
+        {"title": "Header", "type": "SubHeader"}]}], False)
+    rows = src.modules(1)
+    assert [r["title"] for r in rows] == ["Slides", "Elsewhere"]
+    assert rows[0]["url"].startswith("https://canvas.mit.edu/") and rows[1]["url"] is None
+    src._api_pages = lambda *a, **k: (_ for _ in ()).throw(AssertionError("cached: no second call"))
+    assert src.modules(1) == rows
+
+
+@pytest.mark.parametrize("query", ["PS6", "ps 6", "pset 6", "Problem Set #6", "point me to PS6"])
+def test_short_names_find_the_assignment(ws, query):
+    """Thom (Dec 3): "Can you point me to PS6 of FIN 556?" must find Problem Set 6 and list it."""
+    out, f = go(ws, [[("assignment", {"query": query, "course": "FIN 556"})],
+                     "Problem Set 6 is in FIN 556 DFE, due Sun Dec 6, 1:00 PM."],
+                q="Can you point me to PS6 of FIN 556?")
+    got = tool_json(f)
+    assert got["title"] == "Problem Set 6" and got["course"].startswith("FIN 556")
+    assert out.status == "ok" and out.refs[0]["kind"] == "item" and out.refs[0]["title"] == "Problem Set 6"
+
+
+def test_pointing_to_a_document_is_in_scope_for_the_model():
+    assert "Point to a course document" in ask.SYSTEM and "where a document is in Canvas" in ask.OUT_OF_SCOPE

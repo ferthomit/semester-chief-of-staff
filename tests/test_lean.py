@@ -935,3 +935,14 @@ def test_ics_has_every_open_deadline_and_date_change_warnings_stay(monkeypatch):
                   and i.due_utc >= ws.now}
     assert open_dated and open_dated <= got                                  # nothing open is left out
     assert claims.CHANGE.search("An announcement says Problem Set 6 was extended to Friday")
+
+
+def test_the_calendar_link_box_is_hidden_by_default(monkeypatch):
+    """Dec 3 (Thom): nobody would publish their Outlook calendar to paste a link. Off unless
+    PUBLIC_CALENDAR_LINK=1: no field on the Connect form, no "Add your calendar" after Connect."""
+    monkeypatch.delenv("PUBLIC_CALENDAR_LINK", raising=False)
+    no_model(monkeypatch)
+    at = new_app(demo=False)
+    assert not [t for t in at.sidebar.text_input if t.key in ("ics_url", "ics_url_add")]
+    at = _connect(monkeypatch)
+    assert not has_button(at, "Add calendar") and "Add your calendar" not in texts(at.sidebar)

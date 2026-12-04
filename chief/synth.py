@@ -781,6 +781,28 @@ def _traps(anchor: date, zone: ZoneInfo, tags: dict[str, dict[str, Any]]) -> lis
 
 # -------------------------------------------------------------------------- public API
 
+def make_modules(anchor: date | str, course_id: Any) -> list[dict[str, Any]]:
+    """The demo student's Canvas modules for one course (fictional, no links): course information,
+    slides and a reading for each past session, and the next two sessions' slides posted ahead."""
+    if isinstance(anchor, str):
+        anchor = date.fromisoformat(anchor.strip()[:10])
+    spec = next((c for c in COURSES if str(c.id) == str(course_id)), None)
+    if spec is None or spec.id == 108:                # trap: empty_course has nothing
+        return []
+    rows = [{"module": "Course information", "title": f"{spec.code} Syllabus (PDF)", "type": "File", "url": None},
+            {"module": "Course information", "title": "Course schedule and policies", "type": "Page", "url": None}]
+    first = _session_number(spec, anchor)
+    for k in range(max(1, first - 6), first):
+        mod = f"Session {k}"
+        rows.append({"module": mod, "title": f"Session {k} slides (PDF)", "type": "File", "url": None})
+        rows.append({"module": mod, "title": f"Session {k} reading", "type": "Page", "url": None})
+    for i in range(2):
+        topic = spec.topics[i % len(spec.topics)]
+        rows.append({"module": f"Session {first + i}: {topic}", "title": f"Session {first + i} slides: {topic} (PDF)",
+                     "type": "File", "url": None})
+    return rows
+
+
 def make_semester(anchor: date | None = None, seed: int = 7, tz: str = "America/New_York") -> dict[str, Any]:
     """Build the demo student's snapshot. `anchor` is the demo's "today" (default: today in `tz`)."""
     zone = ZoneInfo(tz)

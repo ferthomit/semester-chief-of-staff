@@ -27,6 +27,9 @@ config.set_option("secrets.files", [NO_SECRETS_FILE])
 @pytest.fixture(autouse=True)
 def full_app_by_default(monkeypatch, tmp_path):
     monkeypatch.setenv("PUBLIC_LEAN", "0")
+    # The calendar-link box is hidden on the public app since Dec 3 (PUBLIC_CALENDAR_LINK off by
+    # default); the tests of that feature keep it on. test_lean checks the default hides it.
+    monkeypatch.setenv("PUBLIC_CALENDAR_LINK", "1")
     monkeypatch.setenv("CHIEF_RECORDING", str(tmp_path / "no-recording.json"))
     # Since Dec 3 the public app runs the AI on the student's own Parley key only; the older tests
     # drive the AI with SHARED_LLM_API_KEY, so they allow it. tests/test_parley.py turns it off.

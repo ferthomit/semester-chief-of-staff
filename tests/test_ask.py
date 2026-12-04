@@ -533,3 +533,14 @@ def test_if_the_model_declines_a_ranking_question_code_answers_from_the_method(w
 def test_other_declined_questions_still_get_the_scope_message(ws):
     out, _ = go(ws, ["[OUT_OF_SCOPE]"], q="What is the capital of France?")
     assert out.status == "out_of_scope" and out.text == ask.OUT_OF_SCOPE
+
+
+def test_one_item_comes_with_its_neighbours_and_the_list_date_is_not_flagged(ws):
+    out, f = go(ws, [[("priorities", {"item": "PS6"})],
+                     "Problem Set 6 is second in Priorities by Thu 12/10: the Midterm exam scores higher."],
+                q="Why is Problem Set 6 second and not first?")
+    r = tool_json(f)
+    assert r["position"] == 2 and r["just_above"]["title"] == "Midterm exam"
+    assert r["just_above"]["score"] > r["score"] and r["just_above"]["why"]
+    assert r["just_below"]["score"] <= r["score"]
+    assert out.status == "ok" and ask.DATE_NOTE not in out.notes      # "12/10" is the list's own date

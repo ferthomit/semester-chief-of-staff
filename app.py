@@ -1731,7 +1731,8 @@ def ask_unavailable() -> str:
 
 
 CHAT_TIP = ("Ask about your courses: what's due, an assignment's instructions, exam details, recent "
-            "announcements, what the syllabus says, or where the slides and readings are in Canvas. An AI "
+            "announcements, what the syllabus says, where the slides and readings are in Canvas, or how your "
+            "priorities are ranked. An AI "
             "answers from your course data only, and links the Canvas pages it used.")
 CHAT_EXAMPLES = ("What's due this week?", "Summarize Problem Set 6", "Where are the latest FIN 520 slides?",
                  "How is FIN 533 graded?")

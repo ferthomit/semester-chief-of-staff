@@ -82,6 +82,25 @@ def weight(item: Item) -> float:
     return w
 
 
+def score_terms(item: Item, now: datetime) -> dict:
+    """The parts of a dated item's score, computed as rank() computes them, to explain an order (the
+    chat's priorities tool). rank() stays the reference; a test checks that the two agree."""
+    w = weight(item)
+    hours_left = (item.due_utc - now).total_seconds() / 3600.0
+    lead = lead_days(item)
+    start_by = item.due_utc - timedelta(days=lead)
+    slack_h = (start_by - now).total_seconds() / 3600.0
+    urgency = 1.0 if slack_h <= 0 else math.exp(-slack_h / 48.0)
+    proximity = 1.0 if hours_left <= 0 else 1.0 / (1.0 + hours_left / 24.0)
+    stake = 0.4 + 0.6 * min(w, 1.0)
+    score = 100.0 * (0.50 * urgency * stake + 0.35 * w + 0.15 * proximity)
+    boost = 0.0
+    if item.status == "missing" and hours_left < 0 and -hours_left / 24.0 <= MISSING_GIVE_UP_DAYS:
+        boost = 40.0 * min(1.0, max(0.25, (known_points(item) or 25) / 100.0))
+    return {"urgency": urgency, "weight": w, "proximity": proximity, "stake": stake, "lead_days": lead,
+            "start_by": start_by, "missing_boost": boost, "score": score + boost}
+
+
 def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: int = 7) -> list[Ranked]:
     """Rank every open, non-duplicate item. Done work, duplicates and past items that are
     not missing are dropped. Undated items are kept only if they carry points or are

@@ -365,7 +365,7 @@ def test_a_user_past_the_cap_is_refused_and_pointed_to_their_parley_key(monkeypa
     at = new_app()
     button(at, "✨ AI plan").click().run()
     err = " ".join(e.value for e in at.error)
-    assert "AI budget for one person ($0.05)" in err and "Parley key" in err
+    assert "AI budget for one person ($0.05; $0.05 left)" in err and "Parley key" in err
     assert ScriptedProvider.instances == []                          # no model call at all
 
 

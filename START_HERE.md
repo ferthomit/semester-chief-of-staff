@@ -27,7 +27,8 @@ Read in this order: [docs/one-pager.pdf](docs/one-pager.pdf) (the project on one
 | Secret | What it does |
 |---|---|
 | `SHARED_LLM_API_KEY` | **Set.** The Parley key visitors' AI plan runs on, fixed to gpt-5.4-mini. Without it, the recorded run and Quick plan still work; new data gets no AI plan. |
-| `RUN_CAP_USD`, `SHARED_DAILY_CAP_USD`, `SHARED_TOTAL_CAP_USD` | Optional caps (defaults 0.10 / 5 / 10 USD): per run (owner runs too), per UTC day, in total. |
+| `RUN_CAP_USD`, `SHARED_USER_CAP_USD`, `SHARED_DAILY_CAP_USD`, `SHARED_TOTAL_CAP_USD` | Caps (defaults 0.10 / 3 / no cap / no cap USD, Dec 3): per run (owner runs too), per person (Canvas user, else browser session), per UTC day, in total. |
+| `ALLOW_SHARED_AI`, `PUBLIC_OWN_PARLEY` | Both on by default (Dec 3): `0` turns the shared key off / hides the *Connect to Parley API* button. |
 | `OWNER_PASSCODE` | **Not set yet (Nov 29).** 20+ random characters. On the unlisted link https://semester-chief-of-staff.streamlit.app/?owner, the right passcode unlocks that browser session: its AI runs on the shared key skip the daily/total caps and the AI-run rate limits, and are not counted against visitors' caps. Per-run limits stay ($0.10, 14 model calls, 45 tool calls, 150 s), and so do the free-recompute limits (Quick plan, replays, the Calendar tab). Nothing else unlocks: no email, no other key. 5 tries per session per hour. |
 
 **Thom, if not done (2 steps):**
@@ -78,7 +79,7 @@ For the lean app's AI plan locally, put `SHARED_LLM_API_KEY = "..."` (your own P
 - Injection flagging is best effort: a plainly worded "PS6 is optional" is not flagged and may steer a 🤖 note, but PS6 stays listed with its Canvas date.
 - The action-claim filter is best effort too: "PS6 was already submitted" is removed, a paraphrase ("the TA confirmed it was submitted") is not. Done-state still comes only from Canvas, and the model has no tool that sends or submits.
 - The spend ledger resets when Streamlit restarts; Parley's monthly credit is the hard backstop.
-- Per-visitor limits key on the visitor's network address: a visitor can forge it, and on shared wifi a whole room counts as one visitor. The global hourly limit, the dollar caps and the $0 replay are the backstop.
+- Per-visitor limits key on the visitor's network address: a visitor can forge it, and on shared wifi a whole room counts as one visitor. The global hourly limit (100 AI runs/hour), the per-run cap, the $0 replay and the Parley key's own monthly credit are the backstop; since Dec 3 there is no daily or total dollar cap unless Secrets set one.
 - The blind cases were written by a Claude subagent that never read our code: independent of the code, but not of Claude, which helped write it (the agent itself runs gpt-5.4-mini).
 
 ## After Dec 4 (the full version)

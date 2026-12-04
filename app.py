@@ -108,7 +108,13 @@ _CSS = """
 [data-testid="stExpander"] summary p {font-size: 0.95rem; line-height: 1.35;}
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 12px;}
 h4 {margin-bottom: 0 !important;}
-.st-key-info button, .st-key-info button p {white-space: nowrap;}
+.st-key-info button, .st-key-info button p {white-space: nowrap; text-overflow: clip;}
+@media (min-width: 640px) {
+  [data-testid="stHorizontalBlock"]:has(.st-key-info) {flex-wrap: nowrap !important;}
+  [data-testid="stHorizontalBlock"]:has(.st-key-info) > [data-testid="stColumn"] {min-width: 0 !important;}
+  [data-testid="stHorizontalBlock"]:has(.st-key-info) > [data-testid="stColumn"]:has(.st-key-info)
+    {flex: 0 0 auto !important; width: auto !important; min-width: fit-content !important;}
+}
 .ask-off {border: 1px solid rgba(49,51,63,0.15); border-radius: 8px; padding: 0.45rem 0.75rem; color: rgba(49,51,63,0.45);
           background: rgba(49,51,63,0.04); cursor: not-allowed; font-size: 0.95rem; white-space: nowrap; overflow: hidden;}
 button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
@@ -151,8 +157,8 @@ SHARED_KEY = os.environ.get("SHARED_LLM_API_KEY", "")
 # On the lean public app the shared key is fixed to Parley's gpt-5.4-mini, whatever the secrets say.
 SHARED_PROVIDER = "parley" if PUBLIC_LEAN else os.environ.get("SHARED_LLM_PROVIDER", "parley")
 SHARED_MODEL = "gpt-5.4-mini" if PUBLIC_LEAN else os.environ.get("SHARED_LLM_MODEL", "gpt-5.4-mini")
-# Dec 3 (Thom): the shared key is open to everyone, $3 per user (a Canvas user, else a visitor's
-# address), no daily or total cap unless Secrets set one. Per-run caps and rate limits stay.
+# Dec 3 (Thom): the shared key is open to everyone, $3 per user (a Canvas user, else a browser
+# session), no daily or total cap unless Secrets set one. Per-run caps and rate limits stay.
 SHARED_DAILY_CAP = env_float("SHARED_DAILY_CAP_USD", float("inf"))
 SHARED_TOTAL_CAP = env_float("SHARED_TOTAL_CAP_USD", float("inf"))
 SHARED_USER_CAP = env_float("SHARED_USER_CAP_USD", 3.00)
@@ -508,7 +514,8 @@ def client_id() -> str:
     """Who is asking, for rate limits that survive a page reload: a salted hash of the first
     X-Forwarded-For hop (the visitor's address behind Streamlit's proxy), else of the direct
     address, else this session. Never stored in clear. A client can forge the first hop, so
-    this is a speed bump; the global hourly limit and the dollar caps are the backstop."""
+    this is a speed bump; the global hourly limits and the per-run cap are the backstop (the
+    per-person AI budget keys on the Canvas user or the session instead: ai_user)."""
     raw = ""
     try:
         headers = st.context.headers
@@ -702,11 +709,12 @@ def on_parley(cfg: LLMConfig | None) -> bool:
 
 
 def ai_user() -> str:
-    """Who the per-user cap on the shared key counts against: the Canvas user (on any device or
-    address), else the visitor (client_id). A hash either way."""
-    if ss().get("source_mode") == "canvas" and (ss().get("canvas_profile") or {}).get("id") is not None:
+    """Who the per-user cap on the shared key counts against: the Canvas user (a hash; the same on
+    any device or address), else this browser session. Not the visitor's address: a room on one
+    wifi shares it, so one person could use up everyone's budget (review, Dec 3)."""
+    if ss().get("canvas") is not None and (ss().get("canvas_profile") or {}).get("id") is not None:
         return "u:" + canvas_owner()
-    return client_id()
+    return f"s:{ss().sid}"
 
 
 def cap_text(usd: float) -> str:
@@ -714,7 +722,8 @@ def cap_text(usd: float) -> str:
 
 
 def user_cap_msg() -> str:
-    return (f"You have used the app's AI budget for one person ({cap_text(SHARED_USER_CAP)}). "
+    return (f"Not enough is left of the app's AI budget for one person ({cap_text(SHARED_USER_CAP)}; "
+            f"${max(0.0, SHARED_USER_CAP - LEDGER.user_spend(ai_user())):.2f} left) for this. "
             + ("Connect your own Parley key (sidebar, under your Canvas connection) to keep using the AI. "
                if PUBLIC_OWN_PARLEY else "")
             + "The Quick plan still works.")
@@ -1709,7 +1718,8 @@ def ask_run(question: str) -> None:
         return
     cfg = llm_config()
     own = on_parley(cfg)
-    shared = not own and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    # The owner's unlocked session is not booked as visitors' spend (as for the AI plan).
+    shared = not own and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY and not owner_uncapped(cfg)
     if own and parley_left() < ask.COST_CAP:
         ss().ask_last = {"q": q, "notes": [], "sources": [], "status": "limit",
                          "a": f"Your Parley limit for this month is reached (${parley_spent():.2f} of "
@@ -2040,9 +2050,10 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
         if not ok:
             if msg.startswith("You have used"):
                 msg = user_cap_msg()
-            elif PUBLIC_LEAN:   # no own-key field on the public app
-                msg = msg.replace("Use your own key or try tomorrow", "Use the Quick plan or try tomorrow") \
-                         .replace("Use your own key.", "Use the Quick plan.")
+            elif PUBLIC_LEAN:   # a global cap set in Secrets: the Quick plan, or the student's own Parley key
+                alt = "Use the Quick plan" + (" or connect your own Parley key" if PUBLIC_OWN_PARLEY else "")
+                msg = msg.replace("Use your own key or try tomorrow", alt + ", or try tomorrow") \
+                         .replace("Use your own key.", alt + ".")
             st.error(msg)
             return
     try:

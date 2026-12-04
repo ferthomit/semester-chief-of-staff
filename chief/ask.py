@@ -256,8 +256,26 @@ def t_deadlines(ctx: Context, args: dict) -> dict:
             **({"note": "Only the first 40."} if len(rows) >= 40 else {})}
 
 
+# Students shorten titles: "PS6", "pset 6", "HW 6", "proj 3". Both the query and the titles are
+# expanded the same way before matching, so "PS6" finds "Problem Set 6" and "Homework 6" finds "HW6".
+_ABBREV = ((re.compile(r"\bp\s?sets?\s?(\d+)\b"), r"problem set \1"),
+           (re.compile(r"\bp\s?s\s?(\d+)\b"), r"problem set \1"),
+           (re.compile(r"\bhwk?\s?(\d+)\b"), r"homework \1"),
+           (re.compile(r"\bproj\s?(\d+)\b"), r"project \1"),
+           (re.compile(r"\bassignment\s?(\d+)\b"), r"assignment \1"),
+           (re.compile(r"\bhomework\s?(\d+)\b"), r"homework \1"),
+           (re.compile(r"\bproblem\s?set\s?(\d+)\b"), r"problem set \1"))
+
+
+def _canon(text: str) -> str:
+    t = _norm(text)
+    for rx, rep in _ABBREV:
+        t = rx.sub(rep, t)
+    return t
+
+
 def t_assignment(ctx: Context, args: dict) -> dict:
-    q = _norm(str(args.get("query") or ""))[:120]
+    q = _canon(str(args.get("query") or ""))[:120]
     if not q:
         return {"error": "Give part of the assignment's title."}
     cid, err = _find_course(ctx, args.get("course"))
@@ -267,7 +285,7 @@ def t_assignment(ctx: Context, args: dict) -> dict:
     for it in ctx.ws.items.values():
         if cid is not None and it.course_id != cid:
             continue
-        t = _norm(it.title)
+        t = _canon(it.title)
         score = difflib.SequenceMatcher(None, q, t).ratio() + sum(0.3 for w in q.split() if w in t.split())
         cands.append((score, it))
     cands.sort(key=lambda x: -x[0])

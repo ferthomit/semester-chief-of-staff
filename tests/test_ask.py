@@ -297,3 +297,18 @@ def test_canvas_modules_keep_only_links_on_the_canvas_host():
     assert rows[0]["url"].startswith("https://canvas.mit.edu/") and rows[1]["url"] is None
     src._api_pages = lambda *a, **k: (_ for _ in ()).throw(AssertionError("cached: no second call"))
     assert src.modules(1) == rows
+
+
+@pytest.mark.parametrize("query", ["PS6", "ps 6", "pset 6", "Problem Set #6", "point me to PS6"])
+def test_short_names_find_the_assignment(ws, query):
+    """Thom (Dec 3): "Can you point me to PS6 of FIN 556?" must find Problem Set 6 and list it."""
+    out, f = go(ws, [[("assignment", {"query": query, "course": "FIN 556"})],
+                     "Problem Set 6 is in FIN 556 DFE, due Sun Dec 6, 1:00 PM."],
+                q="Can you point me to PS6 of FIN 556?")
+    got = tool_json(f)
+    assert got["title"] == "Problem Set 6" and got["course"].startswith("FIN 556")
+    assert out.status == "ok" and out.refs[0]["kind"] == "item" and out.refs[0]["title"] == "Problem Set 6"
+
+
+def test_pointing_to_a_document_is_in_scope_for_the_model():
+    assert "Point to a course document" in ask.SYSTEM and "where a document is in Canvas" in ask.OUT_OF_SCOPE

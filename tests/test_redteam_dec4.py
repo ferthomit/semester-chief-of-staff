@@ -63,3 +63,47 @@ def test_6_the_ai_run_shows_one_updating_line_not_every_step():
     src = inspect.getsource(app.do_agent_run)
     assert 'st.status("The agent is reading your courses…", expanded=False)' in src
     assert "status.update(label=" in src and "so far" in src
+
+
+# --- The other red-team findings, Dec 4 (Thom: fix the logs; visitors use their own Parley key) ---
+PRIVATE = "SECRET course text https://calendar.example.com/private-SECRET.ics"
+
+
+def _ask(at, q="What's due this week?"):
+    at.chat_input(key="chat_in").set_value(q).run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_7_a_failing_chat_logs_its_type_and_frames_never_the_message(monkeypatch, capsys):
+    from chief import ask
+    monkeypatch.setenv("ALLOW_SHARED_AI", "1")
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setattr(ask, "run", lambda *a, **k: (_ for _ in ()).throw(RuntimeError(PRIVATE)))
+    _ask(new_app())
+    log = capsys.readouterr().err
+    assert "[semester-chief] ask_run failed: RuntimeError at " in log
+    assert "SECRET" not in log and "calendar.example.com" not in log
+
+
+def test_8_the_apps_key_is_off_for_visitors_by_default(monkeypatch):
+    monkeypatch.delenv("ALLOW_SHARED_AI", raising=False)
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    at = new_app()
+    side = " ".join(c.value for c in at.sidebar.caption)
+    assert "on the app's key" not in side and "connect your Parley key" in side
+
+
+def test_9_on_their_own_parley_key_a_student_has_no_question_limit(monkeypatch):
+    from chief import ask
+    monkeypatch.delenv("ALLOW_SHARED_AI", raising=False)
+    monkeypatch.setenv("ASK_PER_SESSION_PER_HOUR", "1")
+    monkeypatch.setattr(ask, "run", lambda *a, **k: ask.Answer("PS6 is due Sunday.", status="ok"))
+    at = new_app()
+    at.session_state["parley_key"] = "sk-test-not-real"
+    at.run()
+    for _ in range(3):
+        _ask(at)
+    answers = [t.get("a") for t in at.session_state["chat"]]
+    assert answers.count("PS6 is due Sunday.") == 3, answers
+    assert not any("many questions" in str(a) for a in answers)

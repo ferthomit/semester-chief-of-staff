@@ -608,6 +608,8 @@ def _prio_row(ctx: Context, r, pos: Optional[int] = None) -> dict:
 def t_priorities(ctx: Context, args: dict) -> dict:
     ranked = _ranked_now(ctx)
     week = summary.summarize(ranked, ctx.ws.now, ctx.ws.tzname, ctx.labels or ctx.ws.labels())
+    end = to_local(ctx.ws.now + timedelta(days=7), ctx.ws.tzname)
+    ctx.dates.add((end.month, end.day))            # "Priorities by Thu 12/10" is a date the tools gave
     by_id = {r.item.id: r for r in ranked}
     lists = [(week.urgent_title, week.urgent), ("Important, not urgent", week.important),
              ("On the horizon", week.horizon)]
@@ -651,6 +653,11 @@ def t_priorities(ctx: Context, args: dict) -> dict:
         out["list"], pos = where
         if where[0] in (week.urgent_title, "Important, not urgent"):
             out["position"] = pos
+            lines = dict(lists)[where[0]]               # the neighbours, to explain "why not first?"
+            for key, j in (("just_above", pos - 2), ("just_below", pos)):
+                if 0 <= j < len(lines) and lines[j].item_id in by_id:
+                    nb = _prio_row(ctx, by_id[lines[j].item_id])
+                    out[key] = {k: nb[k] for k in ("course", "title", "due", "score", "why") if k in nb}
     out.update({k: v for k, v in _prio_row(ctx, r).items() if k in ("score", "why", "start_by", "kind", "points")})
     if it.due_utc is not None:
         t = scorer.score_terms(it, ctx.ws.now)

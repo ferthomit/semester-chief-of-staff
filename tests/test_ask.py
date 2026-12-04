@@ -497,3 +497,39 @@ def test_the_method_text_matches_the_scorer():
 def test_the_chat_tip_mentions_the_priorities(monkeypatch):
     import app
     assert "how your priorities are ranked" in app.CHAT_TIP and "how your priorities are ranked" in ask.OUT_OF_SCOPE
+
+
+# --- Dec 4: the live model still declined the ranking question: a hint, then a code answer -------------
+RANKING_Q = "Can you explain how the priorities are being selected and ordered?"
+
+
+@pytest.mark.parametrize("q", [RANKING_Q, "How do you rank my priorities?", "Why is Problem Set 6 first in my priorities?",
+                               "how are priorities ordered", "What's the logic behind the ranking?"])
+def test_ranking_questions_are_recognized(q):
+    assert ask.is_priority_question(q)
+
+
+@pytest.mark.parametrize("q", ["What is due in FIN 556 DFE?", "Summarize Problem Set 6", "What is the capital of France?",
+                               "Where are the latest FIN 520 slides?", "Write my essay first"])
+def test_other_questions_are_not_ranking_questions(q):
+    assert not ask.is_priority_question(q)
+
+
+def test_a_ranking_question_tells_the_model_to_use_the_priorities_tool(ws):
+    _, f = go(ws, [[("priorities", {})], "Code ranks them."], q=RANKING_Q)
+    assert "call the priorities tool" in f.user
+    _, f2 = go(ws, [[("deadlines", {})], "Problem Set 6."], q="What is due in FIN 556 DFE?")
+    assert "priorities tool" not in f2.user
+
+
+@pytest.mark.parametrize("reply", ["[OUT_OF_SCOPE]", "I rank them by due date.", "[NOT_FOUND]"])
+def test_if_the_model_declines_a_ranking_question_code_answers_from_the_method(ws, reply):
+    out, _ = go(ws, [reply], q=RANKING_Q)
+    assert out.status == "ok" and out.text.startswith("Code ranks your priorities")
+    assert "50% urgency" in out.text and "Priorities by" in out.text and out.cost_usd > 0
+    assert len(out.text.split()) <= 150
+
+
+def test_other_declined_questions_still_get_the_scope_message(ws):
+    out, _ = go(ws, ["[OUT_OF_SCOPE]"], q="What is the capital of France?")
+    assert out.status == "out_of_scope" and out.text == ask.OUT_OF_SCOPE

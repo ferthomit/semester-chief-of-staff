@@ -32,7 +32,7 @@ class Fake:
 
     def step(self, tools):
         assert [t["name"] for t in tools] == ["courses", "deadlines", "assignment", "exams", "announcements",
-                                              "syllabus", "materials"]
+                                              "syllabus", "materials", "priorities"]
         t = self.turns.pop(0) if self.turns else "[NOT_FOUND]"
         u = Usage(cost_usd=self.cost)
         if isinstance(t, list):
@@ -415,3 +415,85 @@ def test_before_connect_the_chat_says_to_connect_first(monkeypatch):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
     at = new_app(demo=False)
     assert at.chat_input(key="chat_in").disabled and "Connect your Canvas in the sidebar first" in texts(at)
+
+
+# --- how the priorities are chosen and ordered (Thom, Dec 3: "Can you explain how the priorities are
+# being selected and ordered?" got "not something I can do") -------------------------------------------
+def test_the_chat_explains_how_priorities_are_chosen_from_a_method_written_by_code(ws):
+    from chief import summary
+    out, f = go(ws, [[("priorities", {})], "Code ranks them by urgency, weight and proximity."],
+                q="Can you explain how the priorities are being selected and ordered?")
+    assert out.status == "ok", out
+    r = tool_json(f)
+    assert r["method"] == ask.priority_method(summary.summarize(
+        [x for x in ws.ranked if not x.item.done], ws.now, ws.tzname, ws.labels()).urgent_title)
+    week = summary.summarize([x for x in ws.ranked if not x.item.done], ws.now, ws.tzname, ws.labels())
+    by_id = {x.item.id: x for x in ws.ranked}
+    shown = r[week.urgent_title]                                  # the lists exactly as the page shows them
+    assert [row["title"] for row in shown] == [by_id[ln.item_id].item.title for ln in week.urgent]
+    assert [row["position"] for row in shown] == list(range(1, len(shown) + 1))
+    assert [row["score"] for row in shown] == [by_id[ln.item_id].score for ln in week.urgent]
+    assert all(row["why"] and row["due"] for row in shown)
+    assert [row["title"] for row in r["Important, not urgent"]] == [by_id[ln.item_id].item.title for ln in week.important]
+    assert not out.sources                                        # nothing listed under a method answer
+    print(json.dumps(r, indent=1)[:3000])
+
+
+def test_the_chat_explains_where_one_item_is_and_why(ws):
+    out, f = go(ws, [[("priorities", {"item": "PS6"})], "Problem Set 6 is first: due soonest."],
+                q="Why is PS6 where it is in my priorities?")
+    r = tool_json(f)
+    assert r["item"] == "Problem Set 6" and r["list"].startswith(("Priorities by", "+N more", "Important"))
+    ranked = next(x for x in ws.ranked if x.item.title == "Problem Set 6")
+    assert r["score"] == ranked.score and r["why"] == ranked.reasons[:5]
+    parts = r["score_parts"]
+    assert 0 <= parts["urgency (0-1)"] <= 1 and 0 <= parts["proximity (0-1)"] <= 1 and parts["lead time (days)"] > 0
+    assert out.sources and out.sources[0][0] == "item"            # its Canvas page is listed
+    print(json.dumps(r, indent=1))
+
+
+def test_work_checked_in_as_done_is_explained_as_not_ranked(ws):
+    it = next(i for i in ws.items.values() if i.title == "Problem Set 6")
+    it.status = "submitted"
+    r = ask.t_priorities(ask.Context(ws=ws, labels=ws.labels()), {"item": "Problem Set 6"})
+    assert r["not_ranked"] == "done or checked in" and "score" not in r
+
+
+def test_the_score_parts_add_up_to_the_scorers_score(ws):
+    from chief import scorer
+    dated = [r for r in ws.ranked if r.bucket != "no_date"]
+    assert len(dated) > 10 and any(r.item.status == "missing" for r in dated)
+    for r in dated:
+        assert round(scorer.score_terms(r.item, ws.now)["score"], 1) == r.score, r.item.title
+
+
+def test_the_method_text_matches_the_scorer():
+    import inspect
+    from datetime import datetime, timezone
+
+    from chief import scorer, summary
+    from chief.models import Item
+
+    def item(kind, pts=None, title="x"):
+        return Item(id="i", course_id=1, course_name="C", title=title, kind=kind, source="canvas_assignment",
+                    due_utc=datetime(2026, 12, 10, tzinfo=timezone.utc), points=pts)
+    text = " ".join(ask.priority_method("Priorities by Thu 12/10"))
+    assert "Score = 50% urgency + 35% weight + 15% proximity" in text
+    src = inspect.getsource(scorer.rank)
+    assert "0.50 * urgency" in src and "0.35 * w" in src and "0.15 * proximity" in src
+    assert scorer.lead_days(item("exam")) == 5 and "exams 5 days" in text
+    assert scorer.lead_days(item("project", 0)) == 3 and scorer.lead_days(item("project", 1000)) == 7
+    assert scorer.lead_days(item("assignment", 0)) == 1 and scorer.lead_days(item("assignment", 1000)) == 3
+    assert "projects 3 to 7 days and assignments 1 to 3 days" in text
+    assert scorer.lead_days(item("quiz")) == scorer.lead_days(item("case_prep")) == 0.5 and "12 hours" in text
+    assert round(scorer.lead_days(item("reading")) * 24) == 7 and "about 7 hours" in text
+    w = scorer.KIND_WEIGHT
+    assert w["exam"] > w["project"] > w["assignment"] > w["case_prep"] > w["quiz"] > w["reading"]
+    assert scorer.weight(item("assignment", 50, "Optional problem set")) == scorer.weight(item("assignment", 50)) / 2
+    assert summary.MAX_LINES == 5 and summary.HORIZON_DAYS == 21 and summary.EXAM_WINDOW_DAYS == 60
+    assert "top 5" in text and "next 3 weeks" in text and "next 60 days" in text
+
+
+def test_the_chat_tip_mentions_the_priorities(monkeypatch):
+    import app
+    assert "how your priorities are ranked" in app.CHAT_TIP and "how your priorities are ranked" in ask.OUT_OF_SCOPE

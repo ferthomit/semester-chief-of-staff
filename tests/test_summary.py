@@ -142,7 +142,7 @@ def test_priorities_tab_is_minimal(lean):
     assert any(m.startswith("**Priorities by ") for m in md) and "**Important, not urgent**" in md
     labels = [str(e.label).replace("\\", "") for e in at.expander]
     assert any(l.startswith("1. ") for l in labels)                              # lines open their details
-    assert not any(l.startswith("⚠️ Warnings (") for l in labels)                 # AI-aimed text: under ⓘ (Dec 2)
+    assert not any(l.startswith("⚠️ Warnings (") for l in labels)                 # AI-aimed text: under Under the hood (Dec 2)
     from tests.test_lean import open_info, texts
     assert "Text aimed at an AI, item by item" in texts(open_info(at))
     assert any(l.startswith("Everything else (") for l in labels)

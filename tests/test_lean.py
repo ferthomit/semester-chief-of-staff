@@ -126,7 +126,7 @@ def tab_labels(at) -> list[str]:
 
 
 def to_my_canvas(at) -> AppTest:
-    """ⓘ → Demo student → Leave the demo (the sidebar radio is gone since Dec 2)."""
+    """Under the hood → Demo student → Leave the demo (the sidebar radio is gone since Dec 2)."""
     open_info(at)
     next(b for b in at.button if str(b.label).startswith("← ")).click().run()
     assert not at.exception, [e.value for e in at.exception]
@@ -135,10 +135,10 @@ def to_my_canvas(at) -> AppTest:
 
 
 def open_info(at) -> AppTest:
-    """The ⓘ window next to the title (lean app since Dec 1): How it works, Checks, Evals,
+    """The Under the hood window next to the title (lean app since Dec 1): How it works, Checks, Evals,
     Trace and, on the demo, the Demo data editor."""
     if not any(t.label == "How it works" for t in at.tabs):
-        button(at, "ⓘ").click().run()
+        button(at, "Under the hood").click().run()
         assert not at.exception, [e.value for e in at.exception]
     return at
 
@@ -174,7 +174,7 @@ def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == [] and has_button(at, "ⓘ")                      # one page since Dec 1: the rest is behind ⓘ
+    assert top == [] and has_button(at, "Under the hood")                      # one page since Dec 1: the rest is behind Under the hood
     labels = [str(t.label) for t in at.text_input] + [str(t.label) for t in at.sidebar.text_input]
     for hidden in ("API key", "Model", "Canvas URL", "Canvas access token", "Calendar link (optional .ics)",
                    "Owner passcode", "Check in", "What", "When should it email you?"):
@@ -571,7 +571,7 @@ def test_the_owner_gets_nothing_else(monkeypatch):
     no_model(monkeypatch)
     at = unlock(owner_app(monkeypatch))
     top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == [] and has_button(at, "ⓘ")                      # one page since Dec 1: the rest is behind ⓘ
+    assert top == [] and has_button(at, "Under the hood")                      # one page since Dec 1: the rest is behind Under the hood
     assert at.session_state["llm_mode"] == "shared"                    # the owner key is never used on the lean app
     pid = at.session_state["plan"].plan_id
     at.checkbox(key=f"confirm_{pid}_0").check().run()
@@ -736,7 +736,7 @@ def test_the_app_opens_on_my_canvas_and_the_demo_is_behind_info(monkeypatch):
     assert at.session_state["source_mode"] == "canvas" and at.session_state["plan"] is None
     assert not at.sidebar.radio                                         # no "Your data" choice any more
     assert "Canvas access token" in [str(t.label) for t in at.sidebar.text_input]
-    assert "Just looking?" in texts(at) and has_button(at, "ⓘ")
+    assert "Just looking?" in texts(at) and has_button(at, "Under the hood")
     for _ in range(2):                                                  # there and back, twice
         open_info(at)
         button(at, "Show the demo student").click().run()
@@ -892,7 +892,7 @@ def test_week_is_minimal_and_under_the_hood_opens_on_how_it_works(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     assert "The AI's overview" not in " ".join(str(e.label) for e in at.expander)
-    assert not tab_labels(at)                                                      # nothing until ⓘ is pressed
+    assert not tab_labels(at)                                                      # nothing until Under the hood is pressed
     at = open_info(at)
     hood = [lab for lab in tab_labels(at) if lab in ("How it works", "Checks on your data", "Evals", "Trace", "Demo data")]
     assert hood == ["How it works", "Checks on your data", "Evals", "Trace"]

@@ -43,12 +43,12 @@ def _quiet(monkeypatch):
 
 # --- helpers ----------------------------------------------------------------------------------
 def week_tab(at):
-    """The week: one page since Dec 2 (no tab bar; the ⓘ window is not part of it)."""
+    """The week: one page since Dec 2 (no tab bar; the Under the hood window is not part of it)."""
     return next((t for t in at.tabs if t.label == "Your week"), at.main)
 
 
 def close_info(at):
-    """Close the ⓘ window the way the student does: the page then runs again (on_dismiss="rerun")."""
+    """Close the Under the hood window the way the student does: the page then runs again (on_dismiss="rerun")."""
     if any(t.label == "How it works" for t in at.tabs):
         at.session_state["info_open"] = False     # what its on_dismiss callback does
         at.run()
@@ -151,7 +151,7 @@ def canvas(monkeypatch, cls=None):
 
 def connect(at, cal=None, auto_ai=False):
     if at.session_state["source_mode"] != "canvas":
-        to_my_canvas(at)                    # the "Your data" radio is behind ⓘ since Dec 2
+        to_my_canvas(at)                    # the "Your data" radio is behind Under the hood since Dec 2
     if auto_ai:
         from tests.test_lean import with_parley
         with_parley(at)                                    # tickable only with a Parley key (Dec 3)
@@ -313,7 +313,7 @@ def test_a4_the_limit_message_gives_the_wait_and_reset_still_works(monkeypatch):
             break
     msg = [w.value.replace("\\", "") for w in at.warning]
     assert msg == ["Too many recomputes this hour. Try again in about 60 minutes. Reset to generated demo "
-                   "(ⓘ → Demo student) still works."], msg
+                   "(Under the hood → Demo student) still works."], msg
     open_info(at)
     button(at, "Reset to generated demo").click().run()
     assert not at.warning and at.session_state["plan"].usage.get("replayed")
@@ -358,8 +358,8 @@ def test_a5_a_tap_on_demo_during_the_ai_run_after_connect_never_shows_the_real_p
     def load_syllabus(self, cid, *a, **k):
         at = holder["at"]
         if not fired and at.session_state["source_mode"] == "canvas":
-            fired.append(1)                    # what the browser sends when the student taps ⓘ (Dec 2: the
-            button(at, "ⓘ").click()           # demo is behind it), which stops this run
+            fired.append(1)                    # what the browser sends when the student taps Under the hood (Dec 2: the
+            button(at, "Under the hood").click()           # demo is behind it), which stops this run
             get_script_run_ctx().script_requests.request_rerun(RerunData(widget_states=at._tree.get_widget_states()))
         return real(self, cid, *a, **k)
     monkeypatch.setattr(Workspace, "load_syllabus", load_syllabus)
@@ -367,7 +367,7 @@ def test_a5_a_tap_on_demo_during_the_ai_run_after_connect_never_shows_the_real_p
     holder["at"] = at
     connect(at, auto_ai=True)
     assert fired
-    button(at, "Show the demo student").click().run()   # ⓘ is open: then Demo student
+    button(at, "Show the demo student").click().run()   # Under the hood is open: then Demo student
     assert at.session_state["source_mode"] == "demo"
     plan = at.session_state["plan"]
     assert plan is None or plan.student_name.startswith("Jordan")

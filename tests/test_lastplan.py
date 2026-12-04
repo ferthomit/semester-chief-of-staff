@@ -95,8 +95,8 @@ def test_connect_no_longer_runs_the_ai_by_itself(monkeypatch):
     scripted(monkeypatch)
     Browser().install(monkeypatch)
     at = _first_visit(monkeypatch, None)
-    box = at.sidebar.checkbox(key="auto_ai_off")
-    assert box.value is False and box.disabled                  # off by default; needs a Parley key (Dec 3)
+    box = at.sidebar.checkbox(key="auto_ai")
+    assert box.value is False and not box.disabled              # off by default; the app's key enables it (Dec 3)
     assert at.session_state["plan"].mode == "scorer_only" and not Scripted.made
     assert "appear with ✨ AI plan" in texts(at)
 

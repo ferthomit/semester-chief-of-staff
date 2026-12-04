@@ -19,7 +19,7 @@ The public URL runs a deliberately small version, so that what red-teamers can r
 - **ⓘ next to the title** (Dec 1; it was the *Under the hood* tab; since Dec 2 the app opens on My Canvas, and the fictional student is here, as *Demo student*, or with `?demo` in the link): *How it works* (how a plan is made, what code guarantees, your data and limits), *Checks on your data* (what each safeguard found in the data on screen and what it did: past "missing" items set aside, syllabus-only deadlines with quotes, duplicates, AI-aimed and hidden text, undated finals; [chief/checks.py](chief/checks.py)), the evals (held-out vs regression, and a plain-model baseline), the trace of every model and tool call, and the demo data you can edit (up to 200 KB / 500 items) or replace.
 - **Owner link** (unlisted, `/?owner`): a passcode box, nothing else. The right passcode lifts the daily/total caps and the rate limits for the owner's own runs; per-run caps stay.
 
-**Built, then pulled from the public app (for robustness):** real email (owner allow-list, SMTP), *Make it automatic* (a scheduled email from your own private GitHub copy), check-ins and your own deadlines, bring-your-own model key, and an MCP server for Claude. The code and tests are all here (tag `full-version`); run the full app locally with `PUBLIC_LEAN=0`. Live Canvas and the calendar link came back on Nov 29 as the session-only *My Canvas* connector above.
+**Built, then pulled from the public app (for robustness):** real email (owner allow-list, SMTP), *Make it automatic* (a scheduled email from your own private GitHub copy), check-ins and your own deadlines, bring-your-own model key, and an MCP server for Claude. The code and tests are all here (tag `full-version`); run the full app locally with `PUBLIC_LEAN=0`. Live Canvas and the calendar link came back on Nov 29 as the *My Canvas* connector above.
 
 ## How it works
 
@@ -73,7 +73,7 @@ PARLEY_API_KEY=... .venv/bin/python -m evals.baseline              # plain-model
 ## Deploy (Streamlit Community Cloud, free)
 
 1. share.streamlit.io → **Create app** → this repo, branch `main`, file `app.py`. It redeploys on every push to `main`, so keep `main` green.
-2. **Settings → Secrets:** `SHARED_LLM_API_KEY` (a Parley key) and optionally `RUN_CAP_USD` (default 0.10), `SHARED_DAILY_CAP_USD` (5), `SHARED_TOTAL_CAP_USD` (10), and `OWNER_PASSCODE` (20+ random characters: on the unlisted link `/?owner` the owner's own runs skip the daily/total caps and rate limits). See [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example). The lean app ignores the owner key, SMTP, Canvas and provider/model settings.
+2. **Settings → Secrets:** `SHARED_LLM_API_KEY` (a Parley key) and optionally `RUN_CAP_USD` (default 0.10), `SHARED_DAILY_CAP_USD` (5), `SHARED_TOTAL_CAP_USD` (10), and `OWNER_PASSCODE` (20+ random characters: on the unlisted link `/?owner` the owner's own runs skip the daily/total caps and rate limits). See [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example). The lean app ignores the owner key, SMTP, `CANVAS_URL` / `CANVAS_TOKEN` and provider/model settings; it does read `CANVAS_ALLOWED_HOSTS` and `PUBLIC_CONNECT`.
 
 ## Safety
 
@@ -91,7 +91,7 @@ Details: [docs/RED_TEAM.md](docs/RED_TEAM.md). Our iteration-hour playbook: [doc
 ## Repo map
 
 ```
-app.py                 Streamlit UI (lean: Priorities, Calendar, Under the hood; full adds Make it automatic)
+app.py                 Streamlit UI (lean: Your week, Under the hood; full: Priorities, Calendar, Make it automatic, Under the hood)
 chief/
   agent.py             loop, caps, fallback, Plan
   ask.py               Ask questions: a small read-only agent over the week on screen (prompt, 5 tools, caps)
@@ -111,7 +111,7 @@ chief/
   render.py, mailer.py plan -> text / markdown / html; the gated email (full app)
   sources/             data sources: the demo student, ICS (calendar in, .ics out), live Canvas (My Canvas: read-only; syllabus page, PDF or .docx from Files or Modules)
   sync.py              Canvas -> a folder (course files, Syllabus.md, Assignments.md, Announcements.md, DEADLINES.md); --save-token
-  checkin.py, schedule.py, digest.py, sync.py, netguard.py   full-app features
+  checkin.py, schedule.py, digest.py, sync.py   full-app features (netguard.py, the outbound-link checks, is used by both)
 recordings/            the recorded AI run of the default demo student
 scripts/               record_demo_run.py (re-record that run; --check is free), live_check.py (your own Canvas, locally)
 evals/                 cases (held-out, blind held-out, regression), runner, baseline, results

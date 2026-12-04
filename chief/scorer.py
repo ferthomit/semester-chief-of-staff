@@ -116,7 +116,7 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
         # tomorrow should not outrank a graded problem set due in a few days.
         score = 100.0 * (0.50 * urgency * (0.4 + 0.6 * min(w, 1.0)) + 0.35 * w + 0.15 * proximity)
 
-        if it.status == "missing":
+        if it.status == "missing" and hours_left < 0:   # a future item Canvas marks missing is still upcoming work
             days_late = -hours_left / 24.0
             reasons.insert(0, f"MISSING: was due {fmt_local(it.due_utc, tzname, it.time_known, now)} ({humanize_delta(it.due_utc, now)})")
             if days_late <= MISSING_GIVE_UP_DAYS:

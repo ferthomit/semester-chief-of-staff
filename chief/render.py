@@ -220,6 +220,12 @@ def plan_markdown(plan: Plan, links: bool = True) -> str:
     more = _more_line(plan)
     if more:
         md += [_mdesc(more)]
+    # Announced date changes for items not in the details (e.g. a past missing item): as in the email.
+    in_table = {ln.item_id for _, items in _week_lines(plan) for ln in items}
+    unlisted = [it for it in _unlisted_claims(plan) if it.id not in in_table]
+    if unlisted:
+        md += ["", _mdesc("Check these dates (an announcement may change them): "
+                          + "; ".join(f"{defang(it.course_name)}: {defang(it.title)}" for it in unlisted))]
     return "\n".join(md).rstrip() + "\n"
 
 
@@ -236,6 +242,8 @@ def plan_html(plan: Plan, footer: str = "") -> str:
             blocks.append(f'<p style="margin:4px 0 0;color:#475467">{esc(defang(more_line(plan.week)))}</p>')
     if plan.week and plan.week.exams:
         blocks.append(f'<p style="margin:12px 0 0"><b>Exam dates:</b> {esc(defang(", ".join(plan.week.exams)))}</p>')
+    if plan.week and plan.week.past:
+        blocks.append(f'<p style="margin:12px 0 0;color:#475467">{esc(defang(past_line(plan.week)))}</p>')
     more = _more_line(plan)
     if more:
         blocks.append(f'<p style="color:#b54708;font-weight:600">+ {esc(more)} (see the app)</p>')

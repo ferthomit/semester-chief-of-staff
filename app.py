@@ -148,6 +148,7 @@ PUBLIC_CONNECT = os.environ.get("PUBLIC_CONNECT", "1").strip().lower() not in {"
 # few students would publish their calendar to get one, and signing in with MIT's Outlook needs an
 # app registration MIT IT approves. A link saved earlier still works. PUBLIC_CALENDAR_LINK=1 shows it.
 PUBLIC_CALENDAR_LINK = os.environ.get("PUBLIC_CALENDAR_LINK", "0").strip().lower() in {"1", "true", "yes", "on"}
+CALENDAR_LINK_UI = PUBLIC_CALENDAR_LINK or not PUBLIC_LEAN     # the full app (PUBLIC_LEAN=0) keeps it
 
 
 def _open_on_canvas() -> bool:
@@ -1583,10 +1584,10 @@ def canvas_panel() -> None:
             can_remember = remember.available()
             st.caption("Connect shows your week from Canvas. The ✨ AI plan sends your course text (assignments, "
                        "syllabi, announcements" + ("; your calendar's event titles, if you add a calendar link"
-                                                   if PUBLIC_CALENDAR_LINK else "") + ") to the model; never "
+                                                   if CALENDAR_LINK_UI else "") + ") to the model; never "
                        "the token. " + ("Your browser remembers the connection, encrypted; this site's server keeps nothing."
                                     if can_remember else "This site's server keeps nothing."))
-            if PUBLIC_CALENDAR_LINK:
+            if CALENDAR_LINK_UI:
                 st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
             keep = st.checkbox("Remember me on this browser", value=True, disabled=not can_remember,
                                help="Untick on a shared or public computer: then nothing is kept once you close "
@@ -1614,7 +1615,13 @@ def canvas_panel() -> None:
             st.warning(f"Calendar link could not be read: {md(err)}")
         elif link:
             st.caption("Calendar link: connected.")
-        if PUBLIC_CALENDAR_LINK and (err or not link):   # a new link replaces a broken one (no Disconnect)
+        if err and not CALENDAR_LINK_UI and st.button("Remove calendar link", key="ics_remove",
+                                                     help="A link saved earlier stopped working: forget it."):
+            ss().ics_link, ss().ics_cache, ss().ics_error = "", None, ""
+            update_saved(c="")
+            calendar_changed()
+            st.rerun()
+        if CALENDAR_LINK_UI and (err or not link):       # a new link replaces a broken one (no Disconnect)
             with st.expander("Replace your calendar link" if link else "Add your calendar"):
                 st.text_input("Calendar link (optional .ics)", type="password", key="ics_url_add", help=ICS_HELP)
                 if st.button("Add calendar"):
@@ -1699,6 +1706,9 @@ def ask_unavailable() -> str:
     """Why the bar is grey ("" when it works)."""
     if not PUBLIC_ASK:
         return "Questions are switched off on this server."
+    if ss().source_mode == "canvas" and ss().canvas is None:
+        return ("Connect your Canvas in the sidebar first, or open the demo student "
+                "(Under the hood → Demo student).")
     if llm_config() is None:
         return ("Connect your Parley key to ask questions: sidebar → 🔑 Connect to Parley API "
                 "(under your Canvas connection)." if PUBLIC_OWN_PARLEY else
@@ -1809,61 +1819,53 @@ def chat_panel() -> None:
 
 
 def ask_run(question: str) -> None:
-    """Answer one question; the turn joins this session's chat (ask_last is the newest one)."""
-    chat_turns()                                      # a chat about other data is dropped first
-    ss().pop("ask_last", None)
-    rerun = False
-    try:
-        rerun = _ask_run(question)
-    finally:
-        last = ss().get("ask_last")
-        if last:
-            last.setdefault("for", data_identity())
-            ss().setdefault("chat", []).append(last)
-            ss().chat_for = data_identity()
+    """Answer one question; the turn joins this session's chat (ask_last is the newest one).
+    The turn goes into the chat list first: appending to that list is not a Streamlit yield
+    point, so a click during the answer (which reruns the page) never loses a paid answer."""
+    chat = chat_turns()                               # a chat about other data is dropped first
+    turn, rerun = _ask_run(question)
+    turn.setdefault("for", data_identity())
+    chat.append(turn)
+    ss().ask_last = turn
+    ss().chat_for = data_identity()
     if rerun:
         st.rerun()              # the sidebar shows this month's spend (and a disconnection at the limit)
 
 
-def _ask_run(question: str) -> bool:
-    """True when the page must be drawn again (own Parley key: the spend changed)."""
+def _ask_run(question: str) -> tuple[dict, bool]:
+    """(the turn, True when the page must be drawn again: own Parley key, the spend changed)."""
     if ss().get("plan_ws") is None:
-        ss().ask_last = {"q": str(question or "")[:ask.MAX_QUESTION], "notes": [], "sources": [], "status": "refused",
-                         "a": "Make a plan first (✨ AI plan or ⚡ Quick plan): questions are answered from it."}
-        return
+        return {"q": str(question or "")[:ask.MAX_QUESTION], "notes": [], "sources": [], "status": "refused",
+                         "a": "Make a plan first (✨ AI plan or ⚡ Quick plan): questions are answered from it."}, False
     q, msg = ask.check_question(question)
     if q is None:                                    # refused before any model call: free
-        ss().ask_last = {"q": str(question or "")[:ask.MAX_QUESTION], "a": msg, "notes": [], "sources": [],
-                         "status": "refused"}
-        return
+        return {"q": str(question or "")[:ask.MAX_QUESTION], "a": msg, "notes": [], "sources": [],
+                         "status": "refused"}, False
     cfg = llm_config()
     own = on_parley(cfg)
     # The owner's unlocked session is not booked as visitors' spend (as for the AI plan).
     shared = not own and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY and not owner_uncapped(cfg)
     if own and parley_left() < ask.COST_CAP:
-        ss().ask_last = {"q": q, "notes": [], "sources": [], "status": "limit",
+        return {"q": q, "notes": [], "sources": [], "status": "limit",
                          "a": f"Your Parley limit for this month is reached (${parley_spent():.2f} of "
-                              f"${parley_limit():.2f}): see the box under your Parley connection."}
-        return
+                              f"${parley_limit():.2f}): see the box under your Parley connection."}, False
     run_id = "ask-" + uuid.uuid4().hex
     full = LEDGER.hit_all([(f"ask:session:{ss().sid}", ASK_PER_SESSION, 3600),
                            (f"ask:client:{client_id()}", ASK_PER_CLIENT, 3600),
                            ("ask:global", ASK_GLOBAL_HOUR, 3600), ("ask:day", ASK_GLOBAL_DAY, 86400)])
     if full is not None:
-        ss().ask_last = {"q": q, "a": ("You've asked many questions this hour: try again later."
+        return {"q": q, "a": ("You've asked many questions this hour: try again later."
                                        if full.startswith("ask:session") else
                                        "Questions are busy right now (hourly or daily limit): try again later."),
-                         "notes": [], "sources": [], "status": "limit"}
-        return
+                         "notes": [], "sources": [], "status": "limit"}, False
     user = ai_user() if shared else ""
     if shared:
         ok, msg = LEDGER.reserve_shared(run_id, ask.COST_CAP, SHARED_DAILY_CAP, SHARED_TOTAL_CAP,
                                         user=user, user_cap=SHARED_USER_CAP)
         if not ok:
-            ss().ask_last = {"q": q, "a": (user_cap_msg() if msg.startswith("You have used") else
+            return {"q": q, "a": (user_cap_msg() if msg.startswith("You have used") else
                                            "The app's AI budget is used up for now: try again tomorrow."),
-                             "notes": [], "sources": [], "status": "limit"}
-            return
+                             "notes": [], "sources": [], "status": "limit"}, False
 
     def on_cost(usd: float) -> None:
         if shared:
@@ -1882,8 +1884,11 @@ def _ask_run(question: str) -> bool:
     ws = ss().get("plan_ws")
     history = [(t.get("q"), t.get("a")) for t in (ss().get("chat") or []) if t.get("status") == "ok"]
     try:
+        # A plan shown again from this browser reads from a tape: the chat's read-only extras
+        # (course modules, syllabus pages, Canvas links) use the live connection instead.
+        live = ss().get("canvas") if ss().source_mode == "canvas" else None
         out = ask.run(q, ws, cfg, labels=ws.labels(), on_cost=on_cost, budget_ok=budget_ok,
-                      history=history[-ask.HISTORY_TURNS:])
+                      history=history[-ask.HISTORY_TURNS:], live=live)
     except Exception as e:                           # the assistant never breaks the page
         import traceback                             # to the server log (Manage app → logs), never the page
         print("ask_run failed:\n" + traceback.format_exc(), file=sys.stderr, flush=True)
@@ -1891,9 +1896,8 @@ def _ask_run(question: str) -> bool:
     finally:
         if shared:
             LEDGER.release_shared(run_id)
-    ss().ask_last = {"q": q, "a": out.text, "notes": list(out.notes), "sources": list(out.sources),
-                     "refs": list(out.refs), "status": out.status, "cost": out.cost_usd, "for": data_identity()}
-    return own
+    return {"q": q, "a": out.text, "notes": list(out.notes), "sources": list(out.sources),
+            "refs": list(out.refs), "status": out.status, "cost": out.cost_usd, "for": data_identity()}, own
 
 
 def info_button() -> None:

@@ -24,7 +24,7 @@ from .models import CalendarEvent, Ranked
 from .prompt import SYSTEM_PROMPT, first_message
 from .summary import Week, summarize
 from .sources.base import Source, SourceError
-from .tools import TOOLS, PlanNote, Workspace, call_tool
+from .tools import ANNOUNCEMENT_DAYS, TOOLS, PlanNote, Workspace, call_tool
 
 # After the loop ends, the safety net (load every course the model skipped) gets this
 # many extra seconds beyond the run's time cap, then stops and says what it skipped.
@@ -207,7 +207,7 @@ def _gather_rest(ws: Workspace, deadline: float) -> list[str]:
     if skipped:
         ws.trace.append({"type": "safety_net", "loaded_courses": [c for c in skipped if c in ws.fetched_courses]})
     steps = [("calendar", lambda: ws.load_calendar(days_ahead=21)),
-             ("announcements", lambda: ws.load_announcements(days_back=21))]
+             ("announcements", lambda: ws.load_announcements(days_back=ANNOUNCEMENT_DAYS))]
     steps += [(f"syllabus {cid}", (lambda c=cid: ws.load_syllabus(c))) for cid in courses if cid not in ws.syllabus_text]
     for name, fn in steps:
         if time.monotonic() > deadline:

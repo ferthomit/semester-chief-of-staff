@@ -494,7 +494,8 @@ def init_state() -> None:
     s.setdefault("parley_key", "")            # the student's Parley key (session memory; remembered as "p")
     s.setdefault("parley_spend", {})          # {"m": "YYYY-MM", "u": dollars this app spent with it}
     s.setdefault("parley_full_v", True)       # ticked: up to 90% of the monthly credit; else $10
-    s.setdefault("ignored", {})               # mode -> {item id: {"label", "status"}}: overdue work given up            # run the AI plan by itself after Connect (off: Dec 1)
+    s.setdefault("ignored", {})               # mode -> {item id: {"label", "status"}}: overdue work the student says is submitted (or gave up)
+    s.setdefault("not_submitted", {})         # mode -> {item id: {"label"}}: "Submitted? No": stays overdue, not asked again
     s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
     s.setdefault("llm_mode", "shared" if SHARED_KEY else "own")
@@ -846,11 +847,20 @@ def ignored_now() -> dict:
     return ss().setdefault("ignored", {}).setdefault(ss().source_mode, {})
 
 
+def not_submitted_now() -> dict:
+    """Overdue work the student said was not submitted ("Submitted? No"): it stays overdue, asked once."""
+    return ss().setdefault("not_submitted", {}).setdefault(ss().source_mode, {})
+
+
 def apply_checkins(ws: Workspace) -> bool:
-    """Mark the items the student checked in as done, or ignored (they leave the plan). True if any changed."""
+    """Mark the items the student checked in as done, or ignored (they leave the plan). True if any changed.
+    A "Submitted? Yes" counts only while the item is past due: a deadline moved later brings it back."""
     changed = False
     for iid, info in list(ignored_now().items()):
         it = ws.items.get(iid)
+        if it is not None and "ignored_by_student" not in it.flags and not checkin.submitted_answer_applies(it, ws.now):
+            ignored_now().pop(iid, None)      # the date moved later: forget the old answer
+            continue
         if it is not None and "ignored_by_student" not in it.flags:
             info.setdefault("status", it.status)
             it.status = "submitted"           # off the ranking, like work handed in
@@ -930,9 +940,10 @@ def save_ignored() -> None:
     if data is None:
         return
     ids = list(ignored_now())[-MAX_IGNORED:]
-    while ids and remember.seal({**data, "x": ids}) is None:
-        ids.pop(0)
-    update_saved(x=ids)
+    nos = list(not_submitted_now())[-MAX_IGNORED:]
+    while (ids or nos) and remember.seal({**data, "x": ids, "n": nos}) is None:
+        (nos if len(nos) >= len(ids) else ids).pop(0)
+    update_saved(x=ids, n=nos)
 
 
 def ignore_item(iid: str, label: str) -> None:
@@ -943,7 +954,34 @@ def ignore_item(iid: str, label: str) -> None:
     save_ignored()
 
 
+def answer_submitted(iid: str, label: str, yes: bool) -> None:
+    """The answer to "Submitted?" on past-due work Canvas has no submission for (a team member
+    handed it in, on paper, outside Canvas...). Yes: done, off the plan. No: stays overdue, not asked again.
+    Canvas always wins: work Canvas shows as submitted or graded never asks."""
+    if yes:
+        not_submitted_now().pop(iid, None)
+        ignore_item(iid, label)
+    else:
+        not_submitted_now()[iid] = {"label": label[:200]}
+        save_ignored()
+
+
+def submitted_question(r, label: str, key: str, cols) -> None:
+    """"Submitted? Yes / No" for one past-due item, or a "Now submitted" button once answered No."""
+    if r.item.id in not_submitted_now():
+        cols[1].button("Submitted now", key=f"{key}_now_{r.item.id}", type="tertiary", on_click=answer_submitted,
+                       args=(r.item.id, label, True), help="Handed in since: off your plan.")
+        return
+    cols[1].button("Yes", key=f"{key}_yes_{r.item.id}", type="tertiary", on_click=answer_submitted,
+                   args=(r.item.id, label, True),
+                   help="You (or your team) handed it in: off your plan and the missing line. "
+                        + ("Remembered on this browser." if ss().get("memory_known") else "For this session."))
+    cols[2].button("No", key=f"{key}_no_{r.item.id}", type="tertiary", on_click=answer_submitted,
+                   args=(r.item.id, label, False), help="Still to do: it stays overdue and is not asked again.")
+
+
 def unignore_item(iid: str) -> None:
+    not_submitted_now().pop(iid, None)        # Restore asks again
     info = ignored_now().pop(iid, None) or {}
     for ws in _workspaces():
         it = ws.items.get(iid)
@@ -1340,6 +1378,8 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
     old = saved if saved is not None else (remember.unseal(ss().get("memory_known")) or {})
     ss().setdefault("ignored", {})["canvas"] = {str(i): {"label": ""} for i in (old.get("x") or [])
                                                 if isinstance(i, str)}
+    ss().setdefault("not_submitted", {})["canvas"] = {str(i): {"label": ""} for i in (old.get("n") or [])
+                                                      if isinstance(i, str)}
     if keep:
         ss().saved_forgotten = False
         if saved is not None and "a" in saved:
@@ -1348,7 +1388,8 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
             parley_restore(saved)
         payload = {"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
                    "s": {str(k): v for k, v in ss().short_names.items()}, "a": bool(ss().get("auto_ai")),
-                   "x": list(ss()["ignored"]["canvas"])[-MAX_IGNORED:], **parley_saved_fields()}
+                   "x": list(ss()["ignored"]["canvas"])[-MAX_IGNORED:],
+                   "n": list(ss()["not_submitted"]["canvas"])[-MAX_IGNORED:], **parley_saved_fields()}
         if saved is not None and isinstance(saved.get("i"), int):
             payload["i"] = saved["i"]        # the 90 days count from the first paste
         remember_connection(payload)
@@ -1654,6 +1695,7 @@ def canvas_panel() -> None:
             forget_saved()
             ss().parley_key = ""
             ss().setdefault("ignored", {})["canvas"] = {}
+            ss().setdefault("not_submitted", {})["canvas"] = {}
             ss().canvas = None
             ss().canvas_profile = None
             ss().canvas_courses = []
@@ -2351,7 +2393,22 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
     if week.exams:
         st.markdown(f"**Exam dates:** {md(', '.join(week.exams))}")
     if getattr(week, "past", None):
-        st.caption("⚠️ " + md(summary.past_line(week)))
+        if not details:
+            st.caption("⚠️ " + md(summary.past_line(week)))
+            return
+        # Past due, nothing submitted on Canvas: often a team member handed it in, or it was done
+        # outside Canvas. Ask once: "Submitted? Yes / No" (Yes: off the plan; No: stays overdue).
+        st.markdown(f"**Past due, no submission on Canvas ({len(week.past)})** · submitted?")
+        for ln in week.past:
+            r = idx.get(ln.item_id)
+            if r is None:
+                st.caption(md(ln.text))
+                continue
+            cols = st.columns([7, 1, 1], vertical_alignment="center")
+            course = (getattr(plan, "labels", None) or {}).get(r.item.course_id) or r.item.course_name
+            text = ln.text + (" · not submitted" if r.item.id in not_submitted_now() else "")
+            cols[0].markdown(md(text))
+            submitted_question(r, f"{course}: {r.item.title}", "week", cols)
 
 
 def show_plan(plan: Plan) -> None:
@@ -2404,7 +2461,7 @@ def show_plan(plan: Plan) -> None:
             for w in shown_warnings:
                 st.markdown(f"- {'🤖 ' if w in (getattr(plan, 'model_warnings', None) or []) else ''}{md(w)}")
 
-    listed = {ln.item_id for ln in (week.urgent + week.important)} if week is not None else set()
+    listed = {ln.item_id for ln in (week.urgent + week.important + week.past)} if week is not None else set()
     rest = [r for r in _ranked_index(plan).values() if r.item.id not in listed]
     if rest:
         with st.expander(f"Everything else ({len(rest)})"):
@@ -2416,12 +2473,9 @@ def show_plan(plan: Plan) -> None:
                 if r.bucket != "overdue":
                     st.markdown(line)
                     continue
-                c1, c2 = st.columns([8, 1], vertical_alignment="center")
-                c1.markdown(line)
-                c2.button("Ignore", key=f"ignore_{r.item.id}", type="tertiary", on_click=ignore_item,
-                          args=(r.item.id, f"{course}: {r.item.title}"),
-                          help="Given up for good: off your plan and the missing line. "
-                               + ("Remembered on this browser." if ss().get("memory_known") else "For this session."))
+                cols = st.columns([7, 1, 1], vertical_alignment="center")
+                cols[0].markdown(line + (" · not submitted" if r.item.id in not_submitted_now() else " · submitted?"))
+                submitted_question(r, f"{course}: {r.item.title}", "rest", cols)
     ignored = ignored_now()
     if ignored:
         titles = {}
@@ -2432,7 +2486,7 @@ def show_plan(plan: Plan) -> None:
                     titles[iid] = f"{(getattr(plan, 'labels', None) or {}).get(it.course_id) or it.course_name}: {it.title}"
         shown = [iid for iid in ignored if iid in titles or ignored[iid].get("label")]
         if shown:
-            with st.expander(f"Ignored ({len(shown)})"):
+            with st.expander(f"Submitted ({len(shown)})"):
                 for iid in shown:
                     c1, c2 = st.columns([8, 1], vertical_alignment="center")
                     c1.markdown(f"- {md(titles.get(iid) or ignored[iid].get('label'))}")

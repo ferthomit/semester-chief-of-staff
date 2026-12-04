@@ -447,7 +447,35 @@ def dedupe(items: list[Item], window_hours: float = 36.0) -> list[Item]:
             bisect.insort(dated.setdefault(it.course_id, []), (it.due_utc.timestamp(), idx))
         if it.source == "canvas_assignment":
             exact_canvas.setdefault((it.course_id, _norm_title(it.title)), []).append(idx)
+    _moved_exams(kept)
     return items
+
+
+MOVED_EXAM_DAYS = 21
+
+
+def _moved_exams(kept: list[Item]) -> None:
+    """A syllabus midterm or final whose date differs from the one Canvas gives (an assignment or
+    a calendar event) by more than the dedupe window: the exam moved, or the syllabus is old.
+    Canvas wins: the syllabus copy becomes a duplicate (its date stays as "check this date" on
+    the Canvas item). Only midterms and finals (weekly quizzes are many), only within
+    MOVED_EXAM_DAYS, and only when exactly one Canvas exam in the course matches.
+    (Dec 4 classmate feedback: the syllabus said Mon 12/7 for a midterm held Thu 12/3.)"""
+    canvas = [k for k in kept if k.source in ("canvas_assignment", "calendar_event")
+              and k.kind in ("exam", "quiz") and k.due_utc is not None]
+    for it in kept:
+        if it.source != "syllabus" or it.kind != "exam" or it.due_utc is None or is_duplicate(it):
+            continue
+        kw = _exam_keywords(it.title) & {"midterm", "final"}
+        if not kw:
+            continue
+        matches = [k for k in canvas if k.course_id == it.course_id
+                   and kw <= _exam_keywords(k.title)
+                   and abs((k.due_utc - it.due_utc).total_seconds()) <= MOVED_EXAM_DAYS * 86400
+                   and _numbers_agree(_tokens(k.title), _tokens(it.title))]
+        if len(matches) == 1:
+            it.flags.append(f"duplicate_of:{matches[0].id}")
+            _flag_date_conflict(matches[0], it)
 
 
 DATE_CONFLICT = "date_conflict:"

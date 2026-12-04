@@ -55,12 +55,20 @@ _BY = re.compile(r"\s+(?:by|before|due)\s+")
 
 _STOP = {"the", "my", "a", "an", "with", "for", "of", "and", "to", "in", "on", "i", "am", "im", "is",
          "all", "that", "this", "it", "just", "assignment", "now", "already", "finally"}
+_NUMBER_WORDS = {w: str(i) for i, w in enumerate(
+    "one two three four five six seven eight nine ten eleven twelve".split(), 1)}
 _SYNONYMS = [
     (re.compile(r"\bpsets?\b"), "problem set"),
     (re.compile(r"\bps (\d)"), r"problem set \1"),
     (re.compile(r"\bp set\b"), "problem set"),
     (re.compile(r"\b(?:hw|hwk|hmwk|homeworks)\b"), "homework"),
     (re.compile(r"\bmidterms\b"), "midterm"),
+    (re.compile(r"\bproj\b"), "project"),
+    (re.compile(r"\b(?:asst|assn|asgn|asgmt|assgn|assgt)\b"), "assignment"),
+    # "problem set five" -> "problem set 5" (only right after a work word: "one week" stays as is)
+    (re.compile(r"\b(problem set|homework|project|assignment|quiz|lab|case|exam|part) "
+                r"(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b"),
+     lambda m: f"{m.group(1)} {_NUMBER_WORDS[m.group(2)]}"),
 ]
 
 _WEEKDAYS = {"mon": 0, "monday": 0, "tue": 1, "tues": 1, "tuesday": 1, "wed": 2, "weds": 2, "wednesday": 2,
@@ -280,3 +288,9 @@ def own_item(d: dict) -> Optional[Item]:
                     kind="other", source="self", due_utc=due, time_known=bool(d.get("time_known", True)))
     except (KeyError, TypeError):
         return None
+
+
+def submitted_answer_applies(item: Item, now: datetime) -> bool:
+    """A "Submitted? Yes" counts only while the work is past due: a deadline the teacher moved
+    later brings it back onto the plan (and the old answer is forgotten)."""
+    return item.due_utc is None or item.due_utc <= now

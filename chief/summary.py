@@ -330,9 +330,9 @@ def past_line(w: Week) -> str:
                       for ln in w.past[:3])
     n = len(w.past)
     if n > 3:
-        items += f"; +{n - 3} more (under Everything else in the app)"
+        items += f"; +{n - 3} more (in the app)"
     return (f"Canvas marks {n} past deadline{'s' if n > 1 else ''} as missing: {items}. "
-            "See “Everything else” in the app (Ignore removes one you gave up).")
+            "Submitted it (or your team did)? Answer “Submitted?” in the app to clear it.")
 
 
 def _numbered(lines: list[Line]) -> list[str]:

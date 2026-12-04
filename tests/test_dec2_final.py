@@ -243,7 +243,9 @@ def test_r4_a_past_missing_exam_is_only_the_check_it_line():
     assert "Midterm" not in summary.spoken(plan.week)
     md = render.plan_markdown(plan)
     assert "Canvas marks 1 past deadline as missing" in md
-    assert "| 1 |" in md and "Midterm Exam" not in md.split("## Details", 1)[1]   # row 1 is Problem Set 6
+    details = md.split("## Details", 1)[1]
+    assert details.lstrip().startswith("### ") and "Problem Set 6" in details.split("###")[1]
+    assert "Midterm Exam" not in details
     assert "Canvas marks 1 past deadline as missing" in render.plan_html(plan)
 
 

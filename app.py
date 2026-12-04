@@ -1033,7 +1033,7 @@ def demo_controls() -> None:
 
 
 def sidebar_lean() -> None:
-    st.caption("Every deadline, even the ones only in a syllabus, ranked for this week.")
+    st.caption("Your Canvas courses, ranked for this week.")
     if PUBLIC_CONNECT and ss().source_mode == "demo" and ss().get("canvas") is not None:
         # Your Canvas stays connected while the demo is on screen; its name is not shown next to it.
         st.info("Showing the fictional demo student. Your Canvas is still connected.")

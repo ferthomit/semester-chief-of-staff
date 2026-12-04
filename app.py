@@ -205,10 +205,10 @@ ASK_PER_SESSION = env_int("ASK_PER_SESSION_PER_HOUR", 20)
 ASK_PER_CLIENT = env_int("ASK_PER_CLIENT_PER_HOUR", 200)
 ASK_GLOBAL_HOUR = env_int("ASK_PER_HOUR", 200)
 ASK_GLOBAL_DAY = env_int("ASK_PER_DAY", 500)
-# Dec 3: the AI runs on the team's shared key for everyone (ALLOW_SHARED_AI=0 in Secrets turns it off).
-# The student's own Parley key (chief/parley.py, Alexandre) stays optional: past the per-user cap,
-# or to use their own credits. PUBLIC_OWN_PARLEY=0 hides it.
-ALLOW_SHARED_AI = os.environ.get("ALLOW_SHARED_AI", "1").strip().lower() not in {"0", "false", "no", "off"}
+# Dec 4 (Thom, after the red team): visitors use their own Parley key; the team's key is no longer
+# open to everyone (ALLOW_SHARED_AI=1 in Secrets turns it back on). The unlocked owner keeps it.
+# On their own key a student has no question or run limits, only the monthly Parley guard.
+ALLOW_SHARED_AI = os.environ.get("ALLOW_SHARED_AI", "0").strip().lower() not in {"0", "false", "no", "off"}
 PUBLIC_OWN_PARLEY = os.environ.get("PUBLIC_OWN_PARLEY", "1").strip().lower() not in {"0", "false", "no", "off"}
 PARLEY_TRIES_PER_SESSION = env_int("PARLEY_TRIES_PER_SESSION_PER_HOUR", 10)   # each try asks Parley once:
 PARLEY_TRIES_PER_CLIENT = env_int("PARLEY_TRIES_PER_CLIENT_PER_HOUR", 60)     # not a key-checking service
@@ -763,7 +763,7 @@ def llm_config() -> LLMConfig | None:
         if own is not None:
             return own
         return (LLMConfig(provider=SHARED_PROVIDER, api_key=SHARED_KEY, model=SHARED_MODEL)
-                if SHARED_KEY and ALLOW_SHARED_AI else None)
+                if SHARED_KEY and (ALLOW_SHARED_AI or is_owner()) else None)
     if ss().llm_mode == "owner" and is_owner() and OWNER_KEY:
         return LLMConfig(provider=OWNER_PROVIDER, api_key=OWNER_KEY, model=OWNER_MODEL)
     if ss().llm_mode == "shared" and SHARED_KEY:
@@ -1116,7 +1116,7 @@ def sidebar_lean() -> None:
                    "other events in the week and the day-by-day view.")
     if parley_config() is not None:
         st.caption(f"AI: {md(parley.MODEL)} on your Parley key.")
-    elif SHARED_KEY and ALLOW_SHARED_AI:
+    elif SHARED_KEY and (ALLOW_SHARED_AI or is_owner()):
         day, _ = LEDGER.shared_spend()
         mine = LEDGER.user_spend(ai_user())
         st.caption(("Owner session: no caps · " if is_owner() else "")
@@ -1432,9 +1432,12 @@ def auto_ai_box() -> None:
 # ---------------------------------------------------------------------------
 # The student's own Parley key (chief/parley.py, Dec 3)
 # ---------------------------------------------------------------------------
-PARLEY_HELP = ("Optional. The AI (✨ AI plan, the automatic AI plan, Ask questions) runs on the app's key, up to "
-               f"{cap_text(SHARED_USER_CAP)} per person. Past that, or if you prefer, connect your own MIT Parley key: "
-               "the AI then uses your monthly Parley credits ($30 a month for MIT graduate students). Get a key at parley.mit.edu "
+PARLEY_HELP = (("Optional. The AI (✨ AI plan, the automatic AI plan, Ask questions) runs on the app's key, up to "
+                f"{cap_text(SHARED_USER_CAP)} per person. Past that, or if you prefer, connect your own MIT Parley key: "
+                if ALLOW_SHARED_AI else
+                "The AI (✨ AI plan, the automatic AI plan, Ask questions) runs on your own MIT Parley key, with no "
+                "question limit: ")
+               + "the AI then uses your monthly Parley credits ($30 a month for MIT graduate students). Get a key at parley.mit.edu "
                "→ Parley API. With Remember me, this browser keeps it encrypted, like your Canvas token; the "
                "server stores nothing, and the key is never sent anywhere but Parley.")
 PARLEY_FULL_LABEL = "Disconnect Parley automatically at 90% of my monthly credits"
@@ -1883,9 +1886,10 @@ def _ask_run(question: str) -> tuple[dict, bool]:
                          "a": f"Your Parley limit for this month is reached (${parley_spent():.2f} of "
                               f"${parley_limit():.2f}): see the box under your Parley connection."}, False
     run_id = "ask-" + uuid.uuid4().hex
-    full = LEDGER.hit_all([(f"ask:session:{ss().sid}", ASK_PER_SESSION, 3600),
-                           (f"ask:client:{client_id()}", ASK_PER_CLIENT, 3600),
-                           ("ask:global", ASK_GLOBAL_HOUR, 3600), ("ask:day", ASK_GLOBAL_DAY, 86400)])
+    # Dec 4 (red team: "asked many questions this hour"): no limit on the student's own key.
+    full = None if own else LEDGER.hit_all([(f"ask:session:{ss().sid}", ASK_PER_SESSION, 3600),
+                                            (f"ask:client:{client_id()}", ASK_PER_CLIENT, 3600),
+                                            ("ask:global", ASK_GLOBAL_HOUR, 3600), ("ask:day", ASK_GLOBAL_DAY, 86400)])
     if full is not None:
         return {"q": q, "a": ("You've asked many questions this hour: try again later."
                                        if full.startswith("ask:session") else
@@ -1923,8 +1927,9 @@ def _ask_run(question: str) -> tuple[dict, bool]:
         out = ask.run(q, ws, cfg, labels=ws.labels(), on_cost=on_cost, budget_ok=budget_ok,
                       history=history[-ask.HISTORY_TURNS:], live=live)
     except Exception as e:                           # the assistant never breaks the page
-        import traceback                             # to the server log (Manage app → logs), never the page
-        print("ask_run failed:\n" + traceback.format_exc(), file=sys.stderr, flush=True)
+        # Red team, Dec 4: the full traceback could carry course text into the server log. Type and
+        # file:line only, like every other failure (log_failure).
+        log_failure("ask_run", e)
         out = ask.Answer(f"The assistant could not answer ({type(e).__name__}).", status="error")
     finally:
         if shared:
@@ -2200,7 +2205,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             st.error(msg)
             return
     try:
-        buckets = [] if uncapped else [(f"run:session:{ss().sid}", RUNS_PER_SESSION, 3600)]
+        buckets = [] if (uncapped or own) else [(f"run:session:{ss().sid}", RUNS_PER_SESSION, 3600)]
         if shared:
             buckets += [(f"run:client:{client_id()}", SHARED_RUNS_PER_CLIENT, 3600),
                         ("run:shared:global", SHARED_RUNS_GLOBAL, 3600)]

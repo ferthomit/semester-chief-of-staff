@@ -77,7 +77,8 @@ def test_line_format_matches_the_weekly_plan():
     assert texts["c:1"] == "FIN 1: Problem Set 6 – Fri 12/4, 1pm"          # 18:00 UTC = 1 PM Eastern
     assert texts["c:2"] == "FIN 1: Memo – Sat 12/5, 8am"
     assert texts["s:1"] == "FIN 1: Midterm exam – Sun 12/6"                 # time not known: no clock
-    assert not any(ln.tags for ln in w.urgent)                              # no clutter: the source is in the details
+    # No clutter: only a syllabus-only date carries a tag, saying it may be wrong (Thom, Dec 3).
+    assert {ln.item_id: ln.tags for ln in w.urgent if ln.tags} == {"s:1": ["only in the syllabus, may be wrong"]}
     # A past deadline Canvas marks missing is never a priority: it is set apart as a check.
     assert "m:1" not in texts and [ln.item_id for ln in w.past] == ["m:1"]
     assert summary.past_line(w).startswith("Canvas marks 1 past deadline as missing: FIN 1: Team project (due Tue 12/1, 9am)")

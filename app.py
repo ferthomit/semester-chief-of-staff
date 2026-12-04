@@ -151,6 +151,15 @@ PUBLIC_CALENDAR_LINK = os.environ.get("PUBLIC_CALENDAR_LINK", "0").strip().lower
 CALENDAR_LINK_UI = PUBLIC_CALENDAR_LINK or not PUBLIC_LEAN     # the full app (PUBLIC_LEAN=0) keeps it
 
 
+def _link_says_demo() -> bool:
+    """?demo in the link: the demo student, even on a browser that remembers a Canvas connection
+    (Thom, Dec 3: a demo link must show the demo; the connection is kept for "Back to my Canvas")."""
+    try:
+        return "demo" in st.query_params
+    except Exception:
+        return False
+
+
 def _open_on_canvas() -> bool:
     """?canvas in the link: open on My Canvas with the sidebar open (a link to share). The lean
     app opens there anyway since Dec 2 (the demo is behind Under the hood), unless the link says ?demo."""
@@ -362,7 +371,7 @@ def browser_memory() -> None:
         return
     if remember.unseal(saved) is None:     # too old, or another server key: delete it
         forget_saved()
-    elif ss().canvas is None and ss().source_mode == "demo":
+    elif ss().canvas is None and ss().source_mode == "demo" and not _link_says_demo():
         ss().source_mode = "canvas"
         if not PUBLIC_LEAN:
             ss()["data_choice_full"] = "My Canvas"   # drawn after this (the lean app has no such radio)
@@ -1605,6 +1614,11 @@ def canvas_panel() -> None:
                    + (" · remembered on this browser" if ss().get("memory_known") else ""))
         if not names_:
             st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
+        if PUBLIC_LEAN and st.button("👀 Show the demo student", key="to_demo_side",
+                                     help="Jordan Lee, a fictional student with planted traps. Your Canvas stays "
+                                          "connected: \"Back to my Canvas\" returns to your week."):
+            switch_data("demo")
+            st.rerun()
         parley_panel()
         auto_ai_box()
         short_names_editor()

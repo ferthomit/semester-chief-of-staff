@@ -268,3 +268,35 @@ def test_a_dedicated_secret_comes_first(monkeypatch):
     monkeypatch.setenv("REMEMBER_SECRET", "a-dedicated-remember-secret-0123456789")
     assert remember.unseal(value) is None                       # REMEMBER_SECRET is now the key
     assert remember.unseal(remember.seal({"u": "x", "t": TOKEN}))["t"] == TOKEN
+
+
+# --- the demo student on a browser that remembers Canvas (Thom, Dec 3: "I am not able to use the demo data") ---
+def test_a_demo_link_shows_the_demo_on_a_browser_that_remembers_canvas(monkeypatch):
+    _canvas(monkeypatch)
+    _browser_sends(monkeypatch, remember.seal({"v": 1, "u": "https://canvas.mit.edu", "t": TOKEN}))
+    at = new_app(demo=True)                                      # the link says ?demo
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state["source_mode"] == "demo"
+    assert "fictional demo student" in texts(at)
+    plan = at.session_state["plan"]
+    assert plan is not None and plan.mode == "agent"             # the recorded AI run, at no cost
+    assert at.session_state["canvas"] is not None                # the connection is kept...
+    button(at, "← Back to my Canvas").click().run()              # ...for one click back
+    assert at.session_state["source_mode"] == "canvas" and "Riley" in texts(at)
+
+
+def test_a_connected_student_opens_the_demo_from_the_sidebar_and_comes_back(monkeypatch):
+    _canvas(monkeypatch)
+    _browser_sends(monkeypatch, remember.seal({"v": 1, "u": "https://canvas.mit.edu", "t": TOKEN}))
+    at = new_app(demo=False)
+    assert at.session_state["source_mode"] == "canvas" and "Riley" in texts(at)
+    side = next(b for b in at.sidebar.button if b.label == "👀 Show the demo student")
+    side.click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state["source_mode"] == "demo" and "fictional demo student" in texts(at)
+    assert at.session_state["plan"] is not None and "Riley" not in texts(at)
+    at.run()
+    assert at.session_state["source_mode"] == "demo"              # stays on the demo
+    button(at, "← Back to my Canvas").click().run()
+    assert at.session_state["source_mode"] == "canvas" and "Riley" in texts(at)

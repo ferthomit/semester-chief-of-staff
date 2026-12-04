@@ -2218,6 +2218,43 @@ def checkin_box() -> None:
                    + (" …" if len(own) > 5 else "") + " (Calendar tab)")
 
 
+def _wait_text(seconds: int) -> str:
+    mins = max(1, (int(seconds) + 59) // 60)
+    return f"about {mins} minute{'s' if mins > 1 else ''}"
+
+
+def ai_limit_reached(full: str, buckets: list) -> None:
+    """An hourly AI limit is reached (feedback, Dec 4: "times out", "can't run it more than 6 times").
+    Say which limit and when the next AI plan can start, and never leave the week empty: if no
+    plan is on screen, the free Quick plan (code only) is shown in its place."""
+    limit, window = next(((n, w) for b, n, w in buckets if b == full), (0, 3600))
+    when = _wait_text(LEDGER.retry_in(full, limit, window))
+    quick = "Use the Quick plan" if PUBLIC_LEAN else "Use your own key or the quick plan"
+    if full.startswith("run:session:"):
+        msg = (f"You've made {RUNS_PER_SESSION} AI plans this hour, the limit per visitor. "
+               f"The next one can start in {when}.")
+    elif full.startswith("run:client:"):
+        msg = f"Many AI plans came from your network this hour. The next one can start in {when}."
+    elif full.startswith("run:owner:"):
+        msg = f"The owner key reached its hourly limit. The next AI plan can start in {when}."
+    else:
+        msg = (f"The AI plan is at the app's hourly limit ({SHARED_RUNS_GLOBAL} plans an hour for everyone). "
+               f"The next one can start in {when}.")
+    shown = ss().get("plan") is not None
+    if not shown and allow_free_compute(quiet=True):
+        try:
+            make_quick_plan()
+            shown = True
+            msg += " Meanwhile, here is the Quick plan: the same ranking, by code, without the syllabi."
+        except SourceError:
+            pass
+    if shown and "Quick plan:" not in msg:
+        msg += " The plan on screen stays."
+    elif not shown:
+        msg += f" {quick} meanwhile."
+    st.error(msg)              # an error box, as before (tests/test_redteam_app.py reads it there)
+
+
 def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
     """A live run. On demo data (`key` set) a successful run is recorded for the shared cache,
     so the same data never pays twice."""
@@ -2255,17 +2292,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             buckets += [("run:owner:global", OWNER_RUNS_PER_HOUR, 3600)]
         full = LEDGER.hit_all(buckets) if buckets else None  # all or nothing: a refused run uses up no limit
         if full is not None:
-            if full.startswith("run:session:"):
-                st.error(f"You've run the agent {RUNS_PER_SESSION} times this hour. Use the quick plan, or try again later.")
-            elif full.startswith("run:client:"):
-                st.error("Many AI plans came from your network this hour. "
-                         + ("Use the Quick plan, or try again later." if PUBLIC_LEAN
-                            else "Use your own key, the quick plan, or try again later."))
-            elif full.startswith("run:owner:"):
-                st.error("The owner key reached its hourly limit. Use the quick plan, or try again later.")
-            else:
-                st.error("The shared key is busy (hourly limit). "
-                         + ("Use the Quick plan or try later." if PUBLIC_LEAN else "Use your own key or try later."))
+            ai_limit_reached(full, buckets)
             return
         try:
             ws = new_workspace()

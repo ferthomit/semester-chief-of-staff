@@ -2490,6 +2490,14 @@ def show_plan(plan: Plan) -> None:
     if not (PUBLIC_LEAN and ss().source_mode != "demo"):    # the public app never emails real data
         with st.expander("📧 Email this plan (approval gate)"):
             email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
+    else:
+        # Feedback, Dec 4: the video shows the email gate, but on your own Canvas it was simply
+        # missing. Say where it is and why, instead of hiding it (still nothing is ever sent).
+        with st.expander("📧 Email: shown on the demo student only"):
+            st.caption("This public app never emails your own Canvas data, so the approval gate from the video "
+                       "(exact preview, confirm, one Send per plan, into a demo outbox) runs on the fictional "
+                       "student: **Under the hood** → *Demo student*, or add `?demo` to the link. For your own "
+                       "week, use **📅 Deadlines (.ics)** and **⬇️ Plan (.md)** above.")
 
 
 def ics_items(plan: Plan, more: list, pws, own: list) -> list:

@@ -34,16 +34,18 @@ def test_2_the_demo_says_these_are_not_your_classes_and_one_click_opens_your_can
     assert at.session_state["source_mode"] == "canvas" and "Connect your Canvas" in texts(at)
 
 
-def test_4_quick_plan_says_what_it_did_and_why_the_order_did_not_move():
+def test_4_quick_plan_says_what_it_did_and_what_it_adds():
     at = new_app()                                            # the demo opens on the recorded AI plan
     assert at.session_state["plan"].mode == "agent"
     button(at, "⚡ Quick plan").click().run()
     assert at.session_state["plan"].mode == "scorer_only"
     toasts = " ".join(t.value for t in at.toast)
-    assert "Quick plan" in toasts and "ranked" in toasts and "Same order as the AI plan" in toasts
-    assert "by what to start first, not by date alone" in texts(at)
-    button(at, "⚡ Quick plan").click().run()                  # again: no AI plan before, no "same order"
-    assert "Same order as the AI plan" not in " ".join(t.value for t in at.toast)
+    assert "Quick plan" in toasts and "what to start first" in toasts and "duplicates merged" in toasts
+    assert "only in a syllabus" in toasts                      # after the AI plan: why the midterm is gone
+    assert "Same order" not in toasts                          # review: not true after a restored AI plan
+    assert "by what to start first, with start-by dates" in texts(at)
+    button(at, "⚡ Quick plan").click().run()                  # again: no AI plan before, no syllabus note
+    assert "only in a syllabus" not in " ".join(t.value for t in at.toast)
     assert "what to start first" in button(at, "⚡ Quick plan").help
 
 

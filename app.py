@@ -1673,15 +1673,17 @@ BUCKET_COLOR = {"overdue": "red", "today": "orange", "this_week": "blue", "start
 
 def quick_plan_toast(before: str | None) -> None:
     """Red team, Dec 4: "What is the quick plan button supposed to do? There is no change or explanation?"
-    A click says what it did, and why an AI plan's order did not move (code ranks both)."""
+    A click says what it did and what it adds over the Canvas calendar. Review, Dec 4: no "same order as the
+    AI plan" claim, since a restored AI plan was ranked at an earlier time and can differ."""
     plan = ss().get("plan")
     if plan is None:
         return
     n = len(plan.entries) + len(getattr(plan, "more", None) or [])
-    msg = (f"⚡ Quick plan: read {'Canvas' if ss().source_mode == 'canvas' else 'the data'} again and ranked "
-           f"{n} priorit{'y' if n == 1 else 'ies'} by code (no AI).")
+    msg = (f"⚡ Quick plan (free, no AI): {n} priorit{'y' if n == 1 else 'ies'} from "
+           f"{'Canvas' if ss().source_mode == 'canvas' else 'the data'} in one list across your courses, "
+           "ranked by what to start first, duplicates merged, a start-by date on big work.")
     if before in ("agent", "agent_fallback"):
-        msg += " Same order as the AI plan, since code ranks both; the AI's notes and syllabus-only dates are gone."
+        msg += " Dates found only in a syllabus (like an exam) are not in it: the ✨ AI plan finds those."
     st.toast(msg)
 
 
@@ -2010,10 +2012,11 @@ def tab_priorities() -> None:
                        help=(ai_help + " Same data as a recorded run: replayed at $0." if cached
                              else ai_help if cfg else no_ai))
     run_quick = c2.button("⚡ Quick plan (free)", key="quick_plan",
-                          help="Reads Canvas again and ranks what it lists with a due date by what to start "
+                          help="Everything Canvas lists with a due date, read again and ranked by what to start "
                                "first, not by date alone: an exam or a big project comes before a small "
                                "assignment due sooner, big work gets a start-by date, duplicates are merged. "
-                               "Code only: free, a few seconds. Same order as the ✨ AI plan, without its notes.")
+                               "Code only: free, a few seconds. Ranked by the same code as the ✨ AI plan, without its "
+                               "notes and the dates found only in a syllabus.")
 
     # Right after Connect: the week from Canvas at once (code only); then the AI plan reads the
     # syllabi and replaces it. The AI run starts at the end of main(), after every tab is drawn
@@ -2391,7 +2394,7 @@ def show_plan(plan: Plan) -> None:
     u = plan.usage or {}
     more = list(getattr(plan, "more", None) or [])
     made = {"agent": "AI plan", "scorer_only": "Quick plan (code only: what Canvas lists with a due date, ranked "
-                                                "by what to start first, not by date alone)",
+                                                "by what to start first, with start-by dates for big work)",
             "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
     if u.get("restored_made"):
         made = (f"Your last AI plan, made {lastplan.age_text(int(u['restored_made']))} and shown again at $0. "

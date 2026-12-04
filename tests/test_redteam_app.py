@@ -618,3 +618,12 @@ def test_a_failing_tab_is_contained(monkeypatch):
     assert any("This tab could not be shown (RuntimeError)" in e.value for e in at.error)
     assert has_button(at, "Reset demo data")
     assert has_button(at, "Reset to generated demo")                 # the other tabs still render
+
+
+
+def test_the_full_app_keeps_the_calendar_link_field_without_the_switch(monkeypatch):
+    """PUBLIC_CALENDAR_LINK only hides the field on the public (lean) app (review, Dec 3)."""
+    monkeypatch.delenv("PUBLIC_CALENDAR_LINK", raising=False)
+    at = new_app()
+    at.sidebar.radio[0].set_value("My Canvas").run()
+    assert any(t.label.startswith("Calendar link") for t in at.sidebar.text_input)

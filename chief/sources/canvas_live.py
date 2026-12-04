@@ -818,42 +818,41 @@ class CanvasSource:
     MODULE_FETCHES = 6                   # big modules whose items are fetched one by one, per course
 
     def modules(self, course_id: int) -> Optional[list[dict[str, Any]]]:
-        """The course's module items as [{module, title, type, url}] (read-only, cached for this
-        connection), or None when this account may not list them. `url` is the item's Canvas page,
-        kept only when it is on this Canvas host. Used by the chat to point to slides and readings."""
+        """The course's module items as [{module, title, type, url}] (read-only; cached like every
+        other Canvas read, CACHE_TTL_S), or None when this account may not list them. `url` is the
+        item's Canvas page, kept only when it is on this Canvas host. Used by the chat to point to
+        slides and readings."""
         cid = _course_id(course_id)
-        cache = self.__dict__.setdefault("_modules_cache", {})
-        if cid in cache:
-            return cache[cid]
-        mods, denied = self._api_pages(f"/courses/{cid}/modules", [("include[]", "items"), ("per_page", "100")],
-                                       what=f"the modules of course {cid}", missing_ok=True)
-        if denied:
-            cache[cid] = None
-            return None
-        out: list[dict[str, Any]] = []
-        fetched = 0
-        for m in mods:
-            items = m.get("items")
-            if not isinstance(items, list):          # Canvas leaves "items" out of big modules
-                mid = _as_int(m.get("id"))
-                if mid is None or mid <= 0 or fetched >= self.MODULE_FETCHES:
-                    continue
-                fetched += 1
-                items = self._api_list(f"/courses/{cid}/modules/{mid}/items", [("per_page", "100")],
-                                       what=f"the module items of course {cid}", missing_ok=True)
-            for it in items:
-                if not isinstance(it, dict) or it.get("type") == "SubHeader" or not it.get("title"):
-                    continue
-                url = it.get("html_url")
-                ok = isinstance(url, str) and urlsplit(url).scheme == "https" and urlsplit(url).hostname == self.host
-                out.append({"module": str(m.get("name") or "")[:120], "title": str(it.get("title"))[:200],
-                            "type": str(it.get("type") or "")[:20], "url": url if ok else None})
-                if len(out) >= self.MODULE_ITEMS_MAX:
-                    break
-            if len(out) >= self.MODULE_ITEMS_MAX:
-                break
-        cache[cid] = out
-        return out
+
+        def load() -> Optional[list[dict[str, Any]]]:
+            mods, denied = self._api_pages(f"/courses/{cid}/modules", [("include[]", "items"), ("per_page", "100")],
+                                           what=f"the modules of course {cid}", missing_ok=True)
+            if denied:
+                return None
+            out: list[dict[str, Any]] = []
+            fetched = 0
+            for m in mods:
+                items = m.get("items")
+                if not isinstance(items, list):          # Canvas leaves "items" out of big modules
+                    mid = _as_int(m.get("id"))
+                    if mid is None or mid <= 0 or fetched >= self.MODULE_FETCHES:
+                        continue
+                    fetched += 1
+                    items = self._api_list(f"/courses/{cid}/modules/{mid}/items", [("per_page", "100")],
+                                           what=f"the module items of course {cid}", missing_ok=True)
+                for it in items:
+                    if not isinstance(it, dict) or it.get("type") == "SubHeader" or not it.get("title"):
+                        continue
+                    url = it.get("html_url")
+                    ok = (isinstance(url, str) and urlsplit(url).scheme == "https"
+                          and urlsplit(url).hostname == self.host)
+                    out.append({"module": str(m.get("name") or "")[:120], "title": str(it.get("title"))[:200],
+                                "type": str(it.get("type") or "")[:20], "url": url if ok else None})
+                    if len(out) >= self.MODULE_ITEMS_MAX:
+                        return out
+            return out
+
+        return self._cached(("modules", cid), load)
 
     def download_file(self, url: str, sink: Any, *, max_bytes: int, max_seconds: Optional[float] = None) -> bool:
         """Stream a Canvas file into `sink` (a binary file object) under the same rules as

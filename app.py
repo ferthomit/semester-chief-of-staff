@@ -1671,6 +1671,20 @@ def canvas_panel() -> None:
 BUCKET_COLOR = {"overdue": "red", "today": "orange", "this_week": "blue", "start_now": "violet", "later": "gray", "no_date": "gray"}
 
 
+def quick_plan_toast(before: str | None) -> None:
+    """Red team, Dec 4: "What is the quick plan button supposed to do? There is no change or explanation?"
+    A click says what it did, and why an AI plan's order did not move (code ranks both)."""
+    plan = ss().get("plan")
+    if plan is None:
+        return
+    n = len(plan.entries) + len(getattr(plan, "more", None) or [])
+    msg = (f"⚡ Quick plan: read {'Canvas' if ss().source_mode == 'canvas' else 'the data'} again and ranked "
+           f"{n} priorit{'y' if n == 1 else 'ies'} by code (no AI).")
+    if before in ("agent", "agent_fallback"):
+        msg += " Same order as the AI plan, since code ranks both; the AI's notes and syllabus-only dates are gone."
+    st.toast(msg)
+
+
 def make_quick_plan() -> None:
     with st.spinner("Reading your courses from Canvas…"
                     if ss().source_mode == "canvas" else "Ranking…"):
@@ -1734,8 +1748,6 @@ CHAT_TIP = ("Ask about your courses: what's due, an assignment's instructions, e
             "announcements, what the syllabus says, where the slides and readings are in Canvas, or how your "
             "priorities are ranked. An AI "
             "answers from your course data only, and links the Canvas pages it used.")
-CHAT_EXAMPLES = ("What's due this week?", "Summarize Problem Set 6", "Where are the latest FIN 520 slides?",
-                 "How is FIN 533 graded?")
 
 
 def chat_is_open() -> bool:
@@ -1812,7 +1824,6 @@ def chat_panel() -> None:
         with st.container(height=480, border=False, key="chatlog"):
             if not turns:
                 st.caption(CHAT_TIP)
-                st.caption("Try: " + " · ".join(f"*{md(e)}*" for e in CHAT_EXAMPLES))
             for t in turns:
                 chat_turn(t)
             slot = st.empty()
@@ -1953,6 +1964,8 @@ def tab_priorities() -> None:
     now = current_now(tzname)
     who = (str(prof.get("name") or "").split() or [""])[0]
     title = f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}"
+    if ss().source_mode == "demo":
+        title += " · fictional demo student"     # red team, Dec 4: "these aren't my classes"
     if PUBLIC_LEAN:
         # How the plan is made, the checks, evals, trace (and the demo editor) sit behind one
         # small button, not in a tab of their own (Dec 1).
@@ -1967,9 +1980,18 @@ def tab_priorities() -> None:
     if bad_tz:
         st.warning(md(bad_tz))
     if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
-        # On a phone the sidebar starts closed: say where your own courses are.
-        st.caption("**Fictional demo student.** Your own courses: open the sidebar (**»** at the top left), paste "
-                   "a Canvas token, Connect. **Under the hood** → *Demo student* changes the date or the data.")
+        # Red team, Dec 4: "the classes are hardcoded, these aren't my classes". They are the fictional
+        # demo student's: say so where the classes are, with one click to your own Canvas.
+        connected = ss().get("canvas") is not None
+        d1, d2 = st.columns([4, 1.3], vertical_alignment="center")
+        d1.info("**These are not your classes:** Jordan Lee is a fictional demo student. "
+                + ("Your Canvas is still connected." if connected else
+                   "To see your own, press **Use my Canvas** and paste a Canvas token in the sidebar "
+                   "(**»** at the top left on a phone)."))
+        if d2.button("← Back to my Canvas" if connected else "Use my Canvas", key="demo_to_canvas",
+                     type="primary"):
+            switch_data("canvas")
+            st.rerun()
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
@@ -1988,8 +2010,10 @@ def tab_priorities() -> None:
                        help=(ai_help + " Same data as a recorded run: replayed at $0." if cached
                              else ai_help if cfg else no_ai))
     run_quick = c2.button("⚡ Quick plan (free)", key="quick_plan",
-                          help="Everything Canvas lists with a due date, ranked by code in a few seconds. "
-                               "Free, no AI.")
+                          help="Reads Canvas again and ranks what it lists with a due date by what to start "
+                               "first, not by date alone: an exam or a big project comes before a small "
+                               "assignment due sooner, big work gets a start-by date, duplicates are merged. "
+                               "Code only: free, a few seconds. Same order as the ✨ AI plan, without its notes.")
 
     # Right after Connect: the week from Canvas at once (code only); then the AI plan reads the
     # syllabi and replaces it. The AI run starts at the end of main(), after every tab is drawn
@@ -2021,8 +2045,10 @@ def tab_priorities() -> None:
             forget()                                       # a click means "read Canvas again"
             ss().deadlines_cache = None
         ss().ics_cache = None
+        before = getattr(ss().get("plan"), "mode", None)
         try:
             make_quick_plan()
+            quick_plan_toast(before)
         except SourceError as e:
             st.error(md(e))
     elif auto and not auto_ai and restore_last_plan():
@@ -2212,7 +2238,10 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
         box = ss().setdefault("agent_box", {})
         box.clear()
         box["for"] = data_identity()      # a result for other data (mode switch, new connection) is dropped
-        with st.status("The agent is reading your courses…", expanded=True) as status:
+        # Red team, Dec 4: the run printed a line per step and per tool call. One label that updates;
+        # the details stay inside, folded (and in Under the hood → Trace).
+        seen = {"steps": 0, "tools": 0}
+        with st.status("The agent is reading your courses…", expanded=False) as status:
             def on_event(ev: dict) -> None:
                 # Book spend FIRST, before any st.* call: a click or a closed tab makes the next
                 # st.* call raise, and the money is already spent.
@@ -2220,6 +2249,10 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                     LEDGER.add_shared_spend(float(ev.get("cost_usd") or 0.0), run_id, user=user)
                 if own and ev.get("type") == "llm":
                     book_parley(float(ev.get("cost_usd") or 0.0))
+                if ev.get("type") in ("tool", "llm"):
+                    seen["tools" if ev.get("type") == "tool" else "steps"] += 1
+                    status.update(label=f"The agent is reading your courses… step {seen['steps']}, "
+                                        f"{seen['tools']} tool call{'' if seen['tools'] == 1 else 's'} so far")
                 if ev.get("type") == "tool":
                     args = ", ".join(f"{k}={v}" for k, v in (ev.get("args") or {}).items() if k != "notes")[:80]
                     mark = "⚠️" if ev.get("is_error") else "🔧"
@@ -2357,7 +2390,8 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
 def show_plan(plan: Plan) -> None:
     u = plan.usage or {}
     more = list(getattr(plan, "more", None) or [])
-    made = {"agent": "AI plan", "scorer_only": "Quick plan (code only: what Canvas lists with a due date)",
+    made = {"agent": "AI plan", "scorer_only": "Quick plan (code only: what Canvas lists with a due date, ranked "
+                                                "by what to start first, not by date alone)",
             "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
     if u.get("restored_made"):
         made = (f"Your last AI plan, made {lastplan.age_text(int(u['restored_made']))} and shown again at $0. "

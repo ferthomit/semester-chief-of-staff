@@ -74,8 +74,7 @@ def test_without_a_parley_key_no_ai_runs_on_the_team_key(monkeypatch):
     no_model(monkeypatch)
     at = new_app()                                      # the demo: its recorded AI plan still replays at $0
     assert "connect your parley key" in texts(at.sidebar).lower()
-    bar = next(m.value for m in at.markdown if 'class="ask-off"' in m.value)
-    assert 'title="Connect your Parley key to ask questions' in bar
+    assert at.chat_input(key="chat_in").disabled and "Connect your Parley key to ask questions" in texts(at)
     at, _ = connected(monkeypatch)
     ai = next(b for b in at.button if b.key == "ai_plan")
     assert ai.disabled and "Connect your Parley key" in str(ai.help)
@@ -185,11 +184,9 @@ def test_a_question_is_counted_and_refused_at_the_limit(monkeypatch):
     scripted(monkeypatch)
     button(at, "⚡ Quick plan (free)").click().run()
     monkeypatch.setattr(llm, "make_provider", Fake([[("courses", {})], "You have these courses."]))
-    at.text_input(key="ask_q").set_value("Which courses do I have?")
-    button(at, "Ask").click().run()
+    at.chat_input(key="chat_in").set_value("Which courses do I have?").run()
     assert at.session_state["ask_last"]["status"] == "ok"
     assert parley.spent(at.session_state["parley_spend"]) == pytest.approx(0.002)
     at.session_state["parley_spend"] = {"m": parley.month(), "u": 26.99}
-    at.text_input(key="ask_q").set_value("And my exams?")
-    button(at, "Ask").click().run()
+    at.chat_input(key="chat_in").set_value("And my exams?").run()
     assert at.session_state["ask_last"]["status"] == "limit" and "Parley limit" in at.session_state["ask_last"]["a"]

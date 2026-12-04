@@ -191,8 +191,9 @@ def test_plan_md_has_the_week_and_the_details_the_app_shows():
 def test_each_plan_button_says_what_it_does():
     at = new_app()
     helps = {str(b.label): str(b.help or "") for b in at.button}
-    assert "syllabi included" in helps["✨ AI plan"]
-    assert "scoring" not in helps["⚡ Quick plan (free)"].lower() and "no syllabus-only" in helps["⚡ Quick plan (free)"]
+    assert "why it matters now" in helps["✨ AI plan"] and "marked to check" in helps["✨ AI plan"]
+    quick = helps["⚡ Quick plan (free)"]
+    assert "scoring" not in quick.lower() and "Everything Canvas lists with a due date" in quick
     cal = next(str(d.help or "") for d in at.get("download_button") if "Deadlines" in str(d.proto.label))
     assert "Every open deadline of the semester" in cal
 

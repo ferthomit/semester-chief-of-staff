@@ -109,14 +109,26 @@ _CSS = """
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 12px;}
 h4 {margin-bottom: 0 !important;}
 .st-key-info button, .st-key-info button p {white-space: nowrap; text-overflow: clip;}
+.st-key-chat_show button, .st-key-chat_show button p {white-space: nowrap; text-overflow: clip;}
 @media (min-width: 640px) {
-  [data-testid="stHorizontalBlock"]:has(.st-key-info) {flex-wrap: nowrap !important;}
-  [data-testid="stHorizontalBlock"]:has(.st-key-info) > [data-testid="stColumn"] {min-width: 0 !important;}
-  [data-testid="stHorizontalBlock"]:has(.st-key-info) > [data-testid="stColumn"]:has(.st-key-info)
+  [data-testid="stHorizontalBlock"]:has(.st-key-info):not(:has(.st-key-chatpanel)) {flex-wrap: nowrap !important;}
+  [data-testid="stHorizontalBlock"]:has(.st-key-info):not(:has(.st-key-chatpanel)) > [data-testid="stColumn"]
+    {min-width: 0 !important;}
+  [data-testid="stHorizontalBlock"]:has(.st-key-info):not(:has(.st-key-chatpanel)) > [data-testid="stColumn"]:has(.st-key-info)
     {flex: 0 0 auto !important; width: auto !important; min-width: fit-content !important;}
 }
-.ask-off {border: 1px solid rgba(49,51,63,0.15); border-radius: 8px; padding: 0.45rem 0.75rem; color: rgba(49,51,63,0.45);
-          background: rgba(49,51,63,0.04); cursor: not-allowed; font-size: 0.95rem; white-space: nowrap; overflow: hidden;}
+/* The chat (Dec 3): a panel at the right of the week, like the sidebar on the left. */
+[data-testid="stMainBlockContainer"]:has(.st-key-chatpanel), .block-container:has(.st-key-chatpanel) {max-width: 1480px;}
+@media (min-width: 640px) {
+  [data-testid="stColumn"]:has(.st-key-chatpanel):not(:has([data-testid="stColumn"] .st-key-chatpanel)) {
+    position: sticky; top: 3.75rem; align-self: flex-start;
+    border-left: 1px solid rgba(128,128,128,0.28); padding-left: 1.1rem;}
+  .st-key-chatlog {height: calc(100vh - 14.5rem) !important; min-height: 240px;}
+}
+@media (max-width: 639px) {
+  .st-key-chatlog {height: auto !important; max-height: 75vh;}
+}
+.st-key-chatpanel [data-testid="stChatMessage"] {padding: 0.45rem 0.6rem;}
 button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
 input:focus-visible, textarea:focus-visible {outline: 3px solid #A31F34 !important; outline-offset: 2px;}
 </style>
@@ -132,6 +144,10 @@ PUBLIC_LEAN = os.environ.get("PUBLIC_LEAN", "1").strip().lower() not in {"0", "f
 # memory only, read-only calls, canvas.mit.edu only) and your calendar link (Outlook/Google ICS).
 # One secret switches them off again: PUBLIC_CONNECT = "0".
 PUBLIC_CONNECT = os.environ.get("PUBLIC_CONNECT", "1").strip().lower() not in {"0", "false", "no", "off"}
+# Adding a calendar link (an Outlook / Google ICS address, pasted once) is hidden since Dec 3:
+# few students would publish their calendar to get one, and signing in with MIT's Outlook needs an
+# app registration MIT IT approves. A link saved earlier still works. PUBLIC_CALENDAR_LINK=1 shows it.
+PUBLIC_CALENDAR_LINK = os.environ.get("PUBLIC_CALENDAR_LINK", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _open_on_canvas() -> bool:
@@ -1566,10 +1582,12 @@ def canvas_panel() -> None:
                             "as a password for your Canvas site).")
             can_remember = remember.available()
             st.caption("Connect shows your week from Canvas. The ✨ AI plan sends your course text (assignments, "
-                       "syllabi, announcements) and, if you add a calendar link, your event titles to the model; never "
+                       "syllabi, announcements" + ("; your calendar's event titles, if you add a calendar link"
+                                                   if PUBLIC_CALENDAR_LINK else "") + ") to the model; never "
                        "the token. " + ("Your browser remembers the connection, encrypted; this site's server keeps nothing."
                                     if can_remember else "This site's server keeps nothing."))
-            st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
+            if PUBLIC_CALENDAR_LINK:
+                st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
             keep = st.checkbox("Remember me on this browser", value=True, disabled=not can_remember,
                                help="Untick on a shared or public computer: then nothing is kept once you close "
                                     "the tab. Ticked, anyone who opens this site on this browser sees your courses "
@@ -1596,7 +1614,7 @@ def canvas_panel() -> None:
             st.warning(f"Calendar link could not be read: {md(err)}")
         elif link:
             st.caption("Calendar link: connected.")
-        if err or not link:              # a new link replaces a broken one (no Disconnect needed)
+        if PUBLIC_CALENDAR_LINK and (err or not link):   # a new link replaces a broken one (no Disconnect)
             with st.expander("Replace your calendar link" if link else "Add your calendar"):
                 st.text_input("Calendar link (optional .ics)", type="password", key="ics_url_add", help=ICS_HELP)
                 if st.button("Add calendar"):
@@ -1688,25 +1706,127 @@ def ask_unavailable() -> str:
     return ""
 
 
-ASK_TIP = ("Ask about the courses on this page: an assignment's summary, deadlines by course or dates, "
-           "exam details, recent announcements. An AI answers from this data only; check what matters.")
+CHAT_TIP = ("Ask about your courses: what's due, an assignment's instructions, exam details, recent "
+            "announcements, what the syllabus says, or where the slides and readings are in Canvas. An AI "
+            "answers from your course data only, and links the Canvas pages it used.")
+CHAT_EXAMPLES = ("What's due this week?", "Summarize Problem Set 6", "Where are the latest FIN 520 slides?",
+                 "How is FIN 533 graded?")
 
 
-def ask_bar() -> None:
-    why = ask_unavailable()
-    if why:      # grey bar; the reason shows when the mouse is over it (fixed text, escaped anyway)
-        st.markdown(f'<div class="ask-off" title="{html_escape(why)}">🔒 Ask questions</div>', unsafe_allow_html=True)
-        return
-    with st.form("ask_form", border=False, clear_on_submit=False):
-        a, b = st.columns([5, 1], vertical_alignment="bottom")
-        q = a.text_input("Ask questions", key="ask_q", max_chars=ask.MAX_QUESTION, label_visibility="collapsed",
-                         placeholder="Ask questions", help=ASK_TIP)
-        go = b.form_submit_button("Ask", help=ASK_TIP)
-    if go:
-        ask_run(q)
+def chat_is_open() -> bool:
+    return bool(ss().get("chat_open", True))
+
+
+def set_chat_open(value: bool) -> None:
+    ss().chat_open = bool(value)
+
+
+def chat_turns() -> list:
+    """This session's chat, for the data on screen only (switching to the demo or to another
+    Canvas connection starts a new chat)."""
+    if ss().get("chat_for") != data_identity():
+        ss().chat, ss().chat_for = [], data_identity()
+    return ss().setdefault("chat", [])
+
+
+REF_ICONS = {"item": "📝", "announcement": "📢", "syllabus": "📘", "material": "📄"}
+
+
+def linked_answer(text: str, refs: list) -> str:
+    """The answer as Markdown: plain text, with each document title it names linked to Canvas.
+    Links come from Canvas data (refs), never from the model, and only for live Canvas."""
+    text = str(text or "")
+    spans: list[tuple[int, int, str]] = []
+    if live_links():
+        syllabi = sum(1 for r in refs if r.get("kind") == "syllabus")
+        for r in sorted(refs, key=lambda r: -len(str(r.get("title") or ""))):
+            title, url = str(r.get("title") or ""), https_or_none(r.get("url"))
+            if not url or len(title) < 4 or (r.get("kind") == "syllabus" and syllabi > 1):
+                continue
+            i = text.lower().find(title.lower())
+            if i >= 0 and not any(a < i + len(title) and i < b for a, b, _ in spans):
+                spans.append((i, i + len(title), url))
+    out, pos = [], 0
+    for a, b, url in sorted(spans):
+        out += [md(text[pos:a]), md_link(text[a:b], url)]
+        pos = b
+    out.append(md(text[pos:]))
+    return "".join(out)
+
+
+def ref_line(r: dict) -> str:
+    name = f"{r.get('course') or ''} · {r.get('title') or ''}".strip(" ·")
+    where = f" (in *{md(r['module'])}*)" if r.get("module") else ""
+    return f"{REF_ICONS.get(r.get('kind'), '📄')} {item_link(name, r.get('url'))}{where}"
+
+
+def chat_turn(t: dict) -> None:
+    with st.chat_message("user"):
+        st.markdown(md(t.get("q")))
+    with st.chat_message("assistant"):
+        refs = [r for r in (t.get("refs") or []) if isinstance(r, dict)]
+        st.markdown(linked_answer(t.get("a"), refs))
+        for n in t.get("notes") or []:
+            st.caption(f"⚠️ {md(n)}")
+        if refs:
+            st.markdown("\n".join(f"- {ref_line(r)}" for r in refs))
+            if not live_links():
+                st.caption("Links open in Canvas when you connect your own Canvas (the demo student's is fictional).")
+
+
+def chat_panel() -> None:
+    """The chat at the right of the week: every turn of this session, newest at the bottom, and
+    a box for the next question (no length limit to speak of). Hidden with Hide »."""
+    with st.container(key="chatpanel"):
+        h1, h2 = st.columns([4, 1.4], vertical_alignment="center")
+        h1.markdown("**💬 Ask about your courses**")
+        h2.button("Hide »", key="chat_hide", type="tertiary", on_click=set_chat_open, args=(False,),
+                  help="Hide the chat (💬 Chat at the top brings it back).")
+        turns = chat_turns()
+        why = ask_unavailable()
+        with st.container(height=480, border=False, key="chatlog"):
+            if not turns:
+                st.caption(CHAT_TIP)
+                st.caption("Try: " + " · ".join(f"*{md(e)}*" for e in CHAT_EXAMPLES))
+            for t in turns:
+                chat_turn(t)
+            slot = st.empty()
+        q = st.chat_input("Ask about your courses…", key="chat_in", disabled=bool(why))
+        if why:
+            st.caption(md(why))
+        elif turns:
+            st.caption("AI answers from your course data; check what matters.")
+        if q and not why:
+            with slot.container():
+                with st.chat_message("user"):
+                    st.markdown(md(q))
+                with st.chat_message("assistant"):
+                    with st.spinner("Looking in your courses…"):
+                        ask_run(q)
+            if ss().get("chat"):
+                with slot.container():
+                    chat_turn(ss().chat[-1])
 
 
 def ask_run(question: str) -> None:
+    """Answer one question; the turn joins this session's chat (ask_last is the newest one)."""
+    chat_turns()                                      # a chat about other data is dropped first
+    ss().pop("ask_last", None)
+    rerun = False
+    try:
+        rerun = _ask_run(question)
+    finally:
+        last = ss().get("ask_last")
+        if last:
+            last.setdefault("for", data_identity())
+            ss().setdefault("chat", []).append(last)
+            ss().chat_for = data_identity()
+    if rerun:
+        st.rerun()              # the sidebar shows this month's spend (and a disconnection at the limit)
+
+
+def _ask_run(question: str) -> bool:
+    """True when the page must be drawn again (own Parley key: the spend changed)."""
     if ss().get("plan_ws") is None:
         ss().ask_last = {"q": str(question or "")[:ask.MAX_QUESTION], "notes": [], "sources": [], "status": "refused",
                          "a": "Make a plan first (✨ AI plan or ⚡ Quick plan): questions are answered from it."}
@@ -1760,9 +1880,10 @@ def ask_run(question: str) -> None:
         return day < SHARED_DAILY_CAP and total < SHARED_TOTAL_CAP and LEDGER.user_allowed(user, SHARED_USER_CAP)
 
     ws = ss().get("plan_ws")
+    history = [(t.get("q"), t.get("a")) for t in (ss().get("chat") or []) if t.get("status") == "ok"]
     try:
-        with st.spinner("Looking in your courses…"):
-            out = ask.run(q, ws, cfg, labels=ws.labels(), on_cost=on_cost, budget_ok=budget_ok)
+        out = ask.run(q, ws, cfg, labels=ws.labels(), on_cost=on_cost, budget_ok=budget_ok,
+                      history=history[-ask.HISTORY_TURNS:])
     except Exception as e:                           # the assistant never breaks the page
         import traceback                             # to the server log (Manage app → logs), never the page
         print("ask_run failed:\n" + traceback.format_exc(), file=sys.stderr, flush=True)
@@ -1771,47 +1892,17 @@ def ask_run(question: str) -> None:
         if shared:
             LEDGER.release_shared(run_id)
     ss().ask_last = {"q": q, "a": out.text, "notes": list(out.notes), "sources": list(out.sources),
-                     "status": out.status, "cost": out.cost_usd, "for": data_identity()}
-    if own:
-        st.rerun()              # the sidebar shows this month's spend (and a disconnection at the limit)
-
-
-def ask_answer() -> None:
-    """The last answer, right under the bar (this session only; one at a time)."""
-    last = ss().get("ask_last")
-    if not last:
-        return
-    if last.get("for") is not None and last.get("for") != data_identity():
-        ss().pop("ask_last", None)
-        return
-    ws = ss().get("plan_ws")
-    with st.container(border=True):
-        c1, c2 = st.columns([12, 1], vertical_alignment="top")
-        c1.markdown(f"**You asked:** {md(last.get('q'))}")
-        c2.button("✕", key="ask_clear", type="tertiary", help="Clear", on_click=lambda: ss().pop("ask_last", None))
-        icon = "🤖 " if last.get("status") == "ok" else ""
-        st.markdown(icon + md(last.get("a")))
-        for n in last.get("notes") or []:
-            st.caption(f"⚠️ {md(n)}")
-        links = []
-        for kind, sid in last.get("sources") or []:
-            if kind == "item" and ws is not None and sid in ws.items:
-                it = ws.items[sid]
-                name = f"{ws.labels().get(it.course_id) or it.course_name}: {it.title}"
-                links.append(item_link(name, it.url) if live_links() else md(name))
-            elif kind == "announcement" and ws is not None and sid in ws.announcements:
-                a = ws.announcements[sid]
-                links.append(md(f"{ws.labels().get(a.course_id) or a.course_name}: {a.title} (announcement)"))
-        if links:
-            st.caption("Sources: " + " · ".join(links))
-        if last.get("status") == "ok":
-            st.caption("An AI answered from the course data on this page only. It can be wrong: check the sources.")
+                     "refs": list(out.refs), "status": out.status, "cost": out.cost_usd, "for": data_identity()}
+    return own
 
 
 def info_button() -> None:
     """Under the hood opens the window; it stays open across runs (its forms and buttons rerun the page)
     until the student closes it (on_dismiss) or an action closes it on purpose."""
     with st.container(horizontal=True, horizontal_alignment="right"):
+        if PUBLIC_LEAN and not chat_is_open():
+            st.button("💬 Chat", key="chat_show", type="secondary", on_click=set_chat_open, args=(True,),
+                      help="Open the chat at the right: ask about your courses and find documents in Canvas.")
         _info_button()
 
 
@@ -1846,13 +1937,10 @@ def tab_priorities() -> None:
     if PUBLIC_LEAN:
         # How the plan is made, the checks, evals, trace (and the demo editor) sit behind one
         # small button, not in a tab of their own (Dec 1).
-        h1, h3, h2 = st.columns([4, 5, 2], vertical_alignment="center")
+        h1, h2 = st.columns([5, 3], vertical_alignment="center")
         h1.markdown(title)
-        with h3:
-            ask_bar()
         with h2:
             info_button()
-        ask_answer()
     else:
         st.markdown(title)
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
@@ -1870,19 +1958,19 @@ def tab_priorities() -> None:
     cached = cached_run(key)
     no_ai = (("Connect your Parley key to use the AI plan (sidebar, under your Canvas connection). "
               if PUBLIC_OWN_PARLEY else "The AI is not available on this server right now. ")
-             + "Quick plan ranks the Canvas data with the same rule, by code; it doesn't read syllabi, so "
-               "syllabus-only exams and milestones are missing."
+             + "Quick plan ranks everything Canvas lists with a due date, by code, for free."
              if PUBLIC_LEAN else "Add an API key in the sidebar, or use the quick plan.")
     # A fixed key: the button keeps its identity when its help text changes (cache state), so a
     # click is never dropped.
-    ai_help = ("Reads every course with the AI, syllabi included: adds the deadlines Canvas doesn't list "
-               "and explains each priority (about a minute).")
+    ai_help = ("Same ranking as the Quick plan, plus the AI reads your syllabi, announcements and the "
+               "instructions of your top assignments: one line per priority on why it matters now, and any "
+               "dated item a syllabus mentions that Canvas doesn't list, marked to check (about a minute).")
     run_ai = c1.button("✨ AI plan", key="ai_plan", type="primary", disabled=cfg is None and cached is None,
                        help=(ai_help + " Same data as a recorded run: replayed at $0." if cached
                              else ai_help if cfg else no_ai))
     run_quick = c2.button("⚡ Quick plan (free)", key="quick_plan",
-                          help="Your week from Canvas in a few seconds, by code only: free, no AI, "
-                               "but no syllabus-only deadlines.")
+                          help="Everything Canvas lists with a due date, ranked by code in a few seconds. "
+                               "Free, no AI.")
 
     # Right after Connect: the week from Canvas at once (code only); then the AI plan reads the
     # syllabi and replaces it. The AI run starts at the end of main(), after every tab is drawn
@@ -1930,11 +2018,11 @@ def tab_priorities() -> None:
     if (auto and auto_ai and ss().plan is not None) or resume:
         if cfg is None:
             ss().pop("auto_ai_pending", None)
-            st.caption("The AI step isn't available right now, so syllabus-only deadlines are missing from this plan.")
+            st.caption("The AI step isn't available right now: this plan has what Canvas lists with a due date.")
         elif int(ss().get("auto_ai_tries") or 0) < AUTO_AI_TRIES:
             with progress:
-                st.caption("Here is your week from Canvas. The AI plan is now reading your syllabi and "
-                           "announcements for deadlines Canvas doesn't list (about a minute).")
+                st.caption("Here is your week from Canvas. The AI plan is now reading your syllabi, "
+                           "announcements and assignment instructions (about a minute).")
             ss().auto_ai_pending = True
             _RUN.auto_slot = progress
         else:
@@ -2216,7 +2304,7 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
     if getattr(week, "incomplete", False):
         st.warning(summary.INCOMPLETE + " Press Quick plan to try again.")
     nothing = ("Nothing is due in the next 7 days." if plan is not None and plan.mode == "agent"
-               else "Nothing due on Canvas in the next 7 days (syllabus-only deadlines come with the AI plan).")
+               else "Nothing due on Canvas in the next 7 days (the AI plan also checks your syllabi).")
     sections = [(week.urgent, "Nothing found." if getattr(week, "incomplete", False) else nothing),
                 (week.important, "Nothing big further out.")]
     for n, (lines, empty) in enumerate(sections):
@@ -2250,7 +2338,7 @@ def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
 def show_plan(plan: Plan) -> None:
     u = plan.usage or {}
     more = list(getattr(plan, "more", None) or [])
-    made = {"agent": "AI plan", "scorer_only": "Quick plan (code only, no syllabus reading)",
+    made = {"agent": "AI plan", "scorer_only": "Quick plan (code only: what Canvas lists with a due date)",
             "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
     if u.get("restored_made"):
         made = (f"Your last AI plan, made {lastplan.age_text(int(u['restored_made']))} and shown again at $0. "
@@ -2272,7 +2360,8 @@ def show_plan(plan: Plan) -> None:
             st.warning(f"{passed} deadline{'s' if passed > 1 else ''} in this plan passed since it was made: "
                        "press ⚡ Quick plan for your week as it is now.")
     elif plan.mode == "scorer_only" and ss().source_mode == "canvas" and llm_config() is not None:
-        st.caption("Syllabus-only deadlines (exams, cases, milestones Canvas doesn't list) appear with ✨ AI plan.")
+        st.caption("✨ AI plan also reads your syllabi, announcements and instructions: why each priority "
+                   "matters now, and dates Canvas doesn't list (to check).")
 
     week = getattr(plan, "week", None)
     if week is not None:
@@ -3354,7 +3443,13 @@ def main() -> None:
         log_failure("sidebar", e)
         st.sidebar.error(f"The sidebar could not be shown ({type(e).__name__}).")
     shown = LEAN_TABS if PUBLIC_LEAN else TABS
-    if len(shown) == 1:
+    if len(shown) == 1 and PUBLIC_LEAN and chat_is_open():
+        page, side = st.columns([2.15, 1], gap="medium")     # the chat at the right, hideable (Dec 3)
+        with page:
+            guarded(shown[0][1], "reset_demo_0")
+        with side:
+            guarded(chat_panel, None, "The chat could not be shown", where="chat_panel")
+    elif len(shown) == 1:
         guarded(shown[0][1], "reset_demo_0")        # one page: no tab bar
     else:
         tabs = st.tabs([name for name, _ in shown])

@@ -136,3 +136,17 @@ class DemoSource:
     def personal_ics(self) -> Optional[str]:
         ics = self.snap.get("ics")
         return str(ics) if ics else None
+
+    def modules(self, course_id: int) -> Optional[list[dict[str, Any]]]:
+        """Course module items [{module, title, type, url}]: the snapshot's "modules" if it has
+        them, else the generated demo student's (fictional, no links; not part of the snapshot, so
+        the recorded demo run still replays). None for other data."""
+        m = self.snap.get("modules")
+        if isinstance(m, dict):
+            rows = m.get(str(course_id)) or m.get(course_id) or []
+            return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+        meta = self.snap.get("meta") if isinstance(self.snap.get("meta"), dict) else {}
+        if meta.get("generator") == "chief.synth" and meta.get("anchor_date"):
+            from chief.synth import make_modules
+            return make_modules(str(meta["anchor_date"]), course_id)
+        return None

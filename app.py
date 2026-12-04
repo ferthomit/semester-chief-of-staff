@@ -108,6 +108,7 @@ _CSS = """
 [data-testid="stExpander"] summary p {font-size: 0.95rem; line-height: 1.35;}
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 12px;}
 h4 {margin-bottom: 0 !important;}
+.st-key-info button, .st-key-info button p {white-space: nowrap;}
 .ask-off {border: 1px solid rgba(49,51,63,0.15); border-radius: 8px; padding: 0.45rem 0.75rem; color: rgba(49,51,63,0.45);
           background: rgba(49,51,63,0.04); cursor: not-allowed; font-size: 0.95rem; white-space: nowrap; overflow: hidden;}
 button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
@@ -1814,7 +1815,7 @@ def close_info_and_rerun() -> None:
 
 def tab_priorities() -> None:
     if PUBLIC_LEAN and ss().source_mode == "canvas" and ss().canvas is None:
-        h1, h2 = st.columns([6, 2], vertical_alignment="center")
+        h1, h2 = st.columns([5, 2], vertical_alignment="center")
         h1.markdown("#### Your week")
         with h2:
             info_button()
@@ -1833,7 +1834,7 @@ def tab_priorities() -> None:
     if PUBLIC_LEAN:
         # How the plan is made, the checks, evals, trace (and the demo editor) sit behind one
         # small button, not in a tab of their own (Dec 1).
-        h1, h3, h2 = st.columns([6, 6, 2], vertical_alignment="center")
+        h1, h3, h2 = st.columns([4, 5, 2], vertical_alignment="center")
         h1.markdown(title)
         with h3:
             ask_bar()

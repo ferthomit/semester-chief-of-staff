@@ -428,7 +428,7 @@ def test_a6_a_remembered_link_known_to_be_bad_is_never_called_connected(monkeypa
     _ics(monkeypatch)
     browser(monkeypatch, {"v": 1, "u": "https://canvas.mit.edu", "t": TOKEN,
                           "c": "http://calendar.example.com/x.ics", "s": {}})
-    at = new_app()
+    at = new_app(demo=False)                     # a returning browser opens the plain link (?demo shows the demo)
     assert at.session_state["canvas"] is not None
     assert "Calendar link: connected." not in [c.value for c in at.sidebar.caption]
     assert any("Only https" in w.value for w in at.sidebar.warning)
@@ -441,7 +441,7 @@ def test_a7_save_names_in_another_tab_does_not_bring_the_token_back(monkeypatch)
     b = browser(monkeypatch)                                                  # one browser, two tabs
     tab_a = connect(new_app())
     assert remember.unseal(b.value)["t"] == TOKEN
-    tab_b = new_app()                                                        # connects from memory
+    tab_b = new_app(demo=False)                                              # connects from memory
     assert tab_b.session_state["canvas"] is not None
     button(tab_b, "Disconnect").click().run()
     assert b.value == ""
@@ -452,7 +452,7 @@ def test_a7_save_names_in_another_tab_does_not_bring_the_token_back(monkeypatch)
     tab_a.sidebar.text_input(key="ics_url_add").set_value("https://cal.example.com/late.ics")
     button(tab_a, "Add calendar").click().run()
     assert b.value == ""
-    assert new_app().session_state["canvas"] is None                          # the next visit does not reconnect
+    assert new_app(demo=False).session_state["canvas"] is None                # the next visit does not reconnect
 
 
 def test_a7_without_another_tab_names_and_calendar_are_still_remembered(monkeypatch):

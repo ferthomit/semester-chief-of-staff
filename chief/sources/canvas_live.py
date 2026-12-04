@@ -679,6 +679,16 @@ class CanvasSource:
                 tz = _course_time_zone(c.get("time_zone"))
                 if tz:  # the course's own zone (syllabus times are read in it); else the profile's
                     row["time_zone"] = tz
+                # Canvas always includes the requesting student's own enrollment(s) in a course
+                # row's "enrollments" (no extra include[] needed): course_section_id tells us
+                # which section is actually theirs, so a recitation/lecture event for a section
+                # the student is not in can be filtered out (a course-level calendar query
+                # returns one child event per section, not just the student's own).
+                enrollments = c.get("enrollments") if isinstance(c.get("enrollments"), list) else []
+                sids = sorted({sid for sid in (_as_int(e.get("course_section_id")) for e in enrollments
+                                               if isinstance(e, dict)) if sid is not None})
+                if sids:
+                    row["section_ids"] = sids
                 if in_real_term(c):
                     out.append(row)
                 else:

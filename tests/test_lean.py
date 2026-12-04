@@ -822,6 +822,19 @@ def test_calendar_off_means_not_sent_and_fetched_once(monkeypatch):
     assert at.session_state["plan_ws"].ics_events == []          # off: neither shown nor sent
 
 
+def test_calendar_toggle_also_works_on_the_demo_student(monkeypatch):
+    """Dec 4 red team: 'Show my calendar events' did nothing while viewing the demo student
+    (the toggle's on_change callback used to bail out for anything but source_mode == 'canvas')."""
+    no_model(monkeypatch)
+    at = new_app()
+    assert at.session_state["source_mode"] == "demo"
+    assert at.session_state["plan_ws"].ics_events          # the demo's personal calendar (lectures, career fair...)
+    at.sidebar.toggle(key="show_calendar").set_value(False).run()
+    assert at.session_state["plan_ws"].ics_events == []
+    at.sidebar.toggle(key="show_calendar").set_value(True).run()
+    assert at.session_state["plan_ws"].ics_events
+
+
 def test_a_failing_calendar_link_says_so_and_can_be_added_after_connect(monkeypatch):
     import chief.sources.ics as ics
     from chief.sources.ics import IcsError

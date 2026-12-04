@@ -774,9 +774,10 @@ def export_ics(
     """A VCALENDAR with one VEVENT per open, dated item (done, undated and duplicate-flagged
     items skipped; an id that appears twice is exported once).
 
-    Known due time: a 15-minute event starting at the due time (UTC). Unknown time
-    ("time TBC"): an all-day event on the local due day in `tzname` (UTC if `tzname` is
-    not a valid zone). High-stakes items (exams, projects, 50+ points, or a date another source
+    Deadlines are all-day events on the local due day in `tzname` (UTC if `tzname` is not a
+    valid zone), the time in the title: "(due 11:59 PM)" (Dec 4, classmate feedback: a 15-minute
+    event at 11:59 PM showed as a 12 AM event). Due exactly at midnight: the day before, "(due
+    midnight)". Exams with a known time keep a timed event (the student must be there). High-stakes items (exams, projects, 50+ points, or a date another source
     disputes) get a DISPLAY alarm one day before. The description carries the syllabus quote a
     date was read from and any "check this date" note. icalendar does all the escaping; we only
     remove control characters."""
@@ -800,14 +801,21 @@ def export_ics(
             continue  # the item it duplicates is exported instead
         try:
             due = _as_utc(item.due_utc)
-            day = due.astimezone(tz).date()
+            local = due.astimezone(tz)
+            day = local.date()
+            at_midnight = item.time_known and (local.hour, local.minute) == (0, 0)
+            if at_midnight:
+                day -= timedelta(days=1)       # due at 12:00 AM = the end of the day before
             day_after = day + timedelta(days=1)
         except (OverflowError, ValueError):  # e.g. year 9999 in a zone ahead of UTC
             continue
         seen.add(item.id)
         only_syllabus = item.source == "syllabus"     # not posted in Canvas: said in the title and first line
+        timed = item.time_known and item.kind == "exam"
+        when = ("due midnight" if at_midnight else f"due {local.hour % 12 or 12}:{local.minute:02d} "
+                f"{'AM' if local.hour < 12 else 'PM'}") if item.time_known and not timed else "due"
         summary = _clean(f"{item.course_name}: {item.title} "
-                         + ("(due, syllabus date: may be wrong)" if only_syllabus else "(due)"))
+                         + (f"({when}, syllabus date: may be wrong)" if only_syllabus else f"({when})"))
         link = _safe_link(item.url)
 
         uid = _clean(item.id).replace("\n", " ")
@@ -819,7 +827,7 @@ def export_ics(
         # import (Google) update it instead of adding a copy (Dec 3).
         ev.add("sequence", _sequence(stamp))
         ev.add("last-modified", stamp)
-        if item.time_known:
+        if timed:
             ev.add("dtstart", due)
             ev.add("duration", timedelta(minutes=15))
         else:

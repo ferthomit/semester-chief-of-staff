@@ -59,6 +59,22 @@ def test_no_claim_without_both_an_item_and_a_change(text):
     assert claims.find(ITEMS, [ann(1, text)]) == {}
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("Problem Set 6 is due Friday 12/11.", {"canvas:1:1"}),       # no change word, another date (classmate feedback, Dec 4)
+    ("Reminder: Problem Set 6 is due Thursday 12/3.", set()),      # the Canvas date (Thu 12/3, 9pm ET): nothing to check
+    ("Reminder: Problem Set 6 is due tomorrow.", set()),           # posted Wed 12/2: tomorrow is the Canvas day
+    ("The Harbor memo is due Dec 9.", {"canvas:1:4"}),
+    ("Office hours on Dec 9.", set()),                             # a date, but no item named
+])
+def test_an_announcement_giving_another_date_is_a_claim(text, expected):
+    found = claims.find(ITEMS, [ann(1, text)], NOW, TZ)
+    assert set(found) == expected, found
+
+
+def test_without_now_only_change_words_count():
+    assert claims.find(ITEMS, [ann(1, "Problem Set 6 is due Friday 12/11.")]) == {}
+
+
 def test_only_items_of_the_announcement_course():
     found = claims.find(ITEMS, [ann(1, "Problem Set 6 is extended to Friday.", course=2)])
     assert set(found) == {"canvas:2:1"}
@@ -143,3 +159,14 @@ def test_the_app_shows_the_badge_on_the_named_item(lean_app):
     assert any(i.title == target["name"] and claims.has_claim(i) for i in listed)
     labels = " ".join(plain_label for plain_label in (str(e.label).replace("\\", "") for e in at.expander))
     assert "Check this date" in text or "check date" in labels or "check date" in text
+
+
+@pytest.mark.parametrize("text,title", [
+    ("proj 2 is extended.", "Project 2"),
+    ("Asst 3 is extended to Monday.", "Assignment 3"),
+    ("Problem set five is postponed.", "Problem Set 5"),
+    ("PS5 is now due Friday.", "Problem Set 5"),
+])
+def test_short_names_in_announcements(text, title):
+    items = [it("canvas:9:1", title, 2)]
+    assert set(claims.find(items, [ann(1, text)])) == {"canvas:9:1"}

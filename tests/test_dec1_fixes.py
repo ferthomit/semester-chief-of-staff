@@ -294,10 +294,10 @@ def test_each_plan_button_says_what_it_does():
     assert "Every open deadline of the semester" in cal
 
 
-def test_the_missing_line_points_to_everything_else():
+def test_past_due_work_asks_submitted():
     at = new_app()
     t = texts(at)
-    assert "Canvas marks 1 past deadline as missing" in t and "See “Everything else” in the app" in t
+    assert "Past due, no submission on Canvas (1)" in t and "submitted?" in t
     assert "data error" not in t
 
 

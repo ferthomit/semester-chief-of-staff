@@ -16,7 +16,11 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
+from datetime import datetime
+from typing import Optional
+
 from .checkin import norm
+from .dates import local_day, parse_date_in_text
 from .models import Announcement, Item
 
 FLAG = "change_claim:"
@@ -58,8 +62,22 @@ def mentions(sentence: str, item: Item) -> bool:
     return len(words) >= 2 and len(words & stoks) >= 2
 
 
-def find(items: Iterable[Item], announcements: Iterable[Announcement]) -> dict[str, list[dict]]:
-    """{item id: [{"announcement": id, "course": name, "excerpt": sentence}]} for open items."""
+def other_date(sentence: str, item: Item, now: Optional[datetime], tzname: Optional[str]) -> bool:
+    """The sentence gives this item a date other than its Canvas date ("PS5 is due Friday 12/11"
+    with no change word). `now`: when the announcement was posted ("tomorrow" counts from then);
+    None (old callers): this check is off."""
+    if now is None:
+        return False
+    got = parse_date_in_text(sentence, local_day(now, tzname), tzname, title=item.title)
+    if got is None:
+        return False
+    return item.due_utc is None or local_day(got.due_utc, tzname) != local_day(item.due_utc, tzname)
+
+
+def find(items: Iterable[Item], announcements: Iterable[Announcement],
+         now: Optional[datetime] = None, tzname: Optional[str] = None) -> dict[str, list[dict]]:
+    """{item id: [{"announcement": id, "course": name, "excerpt": sentence}]} for open items:
+    a sentence that names the item and uses a change word, or (with `now`) gives it another date."""
     by_course: dict[int, list[Item]] = {}
     for it in items:
         if not it.done:
@@ -70,10 +88,9 @@ def find(items: Iterable[Item], announcements: Iterable[Announcement]) -> dict[s
         if not cands:
             continue
         for sent in _sentences(a):
-            if not CHANGE.search(sent):
-                continue
+            changed = bool(CHANGE.search(sent))
             for it in cands:
-                if mentions(sent, it):
+                if mentions(sent, it) and (changed or other_date(sent, it, a.posted_utc or now if now else None, tzname)):
                     lst = out.setdefault(it.id, [])
                     if len(lst) < MAX_CLAIMS_PER_ITEM and all(c["announcement"] != a.id for c in lst):
                         lst.append({"announcement": a.id, "course": a.course_name, "excerpt": sent[:220]})

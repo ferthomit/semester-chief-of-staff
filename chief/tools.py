@@ -41,6 +41,10 @@ SYLLABUS_PAST_DAYS = 1           # syllabus dates accepted from now - 1 day ...
 SYLLABUS_AHEAD_DAYS = 60         # ... to now + 60 days
 
 
+# Announcements read for "check this date" (code only): an extension posted weeks ago still counts.
+ANNOUNCEMENT_DAYS = 60
+
+
 @dataclass
 class Workspace:
     """Everything one agent run has gathered. Shared by all tools."""
@@ -169,7 +173,7 @@ class Workspace:
             raise first_error
         if unreachable >= 2:
             return                          # no point waiting on announcements, calendar and syllabi
-        for name, step in (("announcements", lambda: self.load_announcements(days_back=21)),
+        for name, step in (("announcements", lambda: self.load_announcements(days_back=ANNOUNCEMENT_DAYS)),
                            ("calendar", lambda: self.load_calendar(days_ahead=21))):
             try:
                 step()
@@ -245,7 +249,7 @@ class Workspace:
     def rank(self) -> list[Ranked]:
         normalize.dedupe(list(self.items.values()))
         # Announcements that claim a change get a "check this date" flag; never a new date or order.
-        self.change_claims = claims.find(self.items.values(), self.announcements.values())
+        self.change_claims = claims.find(self.items.values(), self.announcements.values(), self.now, self.tzname)
         claims.mark(self.items, self.change_claims)
         self.ranked = scorer.rank(list(self.items.values()), self.now, self.tzname)
         return self.ranked

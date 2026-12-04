@@ -269,7 +269,7 @@ def test_r5_plan_md_keeps_the_check_this_date_warning_and_counts_extra_past_item
     ws, plan = plan_for(rows)
     assert len(plan.week.past) == 4
     line = summary.past_line(plan.week)
-    assert "Canvas marks 4 past deadlines as missing" in line and "+1 more (under Everything else in the app)" in line
+    assert "Canvas marks 4 past deadlines as missing" in line and "+1 more (in the app)" in line
     memo = next(e.ranked.item for e in plan.entries if e.ranked.item.title == "Group memo 1")
     memo.flags = list(memo.flags or []) + ["date_conflict:announcement"]       # an announcement moved it
     md = render.plan_markdown(plan)

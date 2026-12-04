@@ -525,9 +525,9 @@ def test_export_round_trip_basic_fields():
     assert str(cal["X-WR-CALNAME"]) == "My deadlines"
     (ev,) = evs
     assert str(ev["UID"]) == "canvas:201:5001@semester-chief-of-staff"
-    assert str(ev["SUMMARY"]) == f"FIN 101 Imaginary Finance: {tricky} (due)"
-    assert ev["DTSTART"].dt == utc(2026, 12, 4, 4, 59)
-    assert ev["DURATION"].dt == timedelta(minutes=15)
+    assert str(ev["SUMMARY"]) == f"FIN 101 Imaginary Finance: {tricky} (due 11:59 PM)"
+    assert ev["DTSTART"].dt == date(2026, 12, 3)            # all day on the NY due day (Dec 4)
+    assert ev["DTEND"].dt == date(2026, 12, 4) and "DURATION" not in ev
     assert ev["DTSTAMP"].dt == NOW
     assert str(ev["URL"]) == "https://canvas.example.edu/courses/201/assignments/5001"
     desc = str(ev["DESCRIPTION"])
@@ -611,7 +611,7 @@ def test_export_replaces_control_characters_but_keeps_newlines():
     text = export_ics([item], cal_name="Mine ", now_utc=NOW)
     assert text.splitlines() == text.split("\r\n")[:-1]  # no stray line breaks of any kind
     cal, (ev,) = vevents(text)
-    assert str(ev["SUMMARY"]) == "FIN 101 : Part A X-INJECTED:1  \nPart B (due)"
+    assert str(ev["SUMMARY"]) == "FIN 101 : Part A X-INJECTED:1  \nPart B (due 11:59 PM)"
     assert "X-INJECTED" not in ev
     assert str(cal["X-WR-CALNAME"]) == "Mine "
 
@@ -627,12 +627,23 @@ def test_export_reads_back_through_parse_ics():
     text = export_ics(items, now_utc=NOW)
     events = parse_ics(text, utc(2026, 12, 1), utc(2026, 12, 8))
     assert [e.title for e in events] == [
-        "FIN 101 Imaginary Finance: Midterm (due)",       # all-day Dec 3 starts at NY midnight
-        "FIN 101 Imaginary Finance: Problem Set 4 (due)",  # Dec 4 04:59Z
+        "FIN 101 Imaginary Finance: Midterm (due)",                # all-day Dec 3 starts at NY midnight
+        "FIN 101 Imaginary Finance: Problem Set 4 (due 11:59 PM)",  # all-day Dec 3 too (04:59Z Dec 4)
     ]
-    assert events[0].start_utc == utc(2026, 12, 3, 5)
-    assert events[1].start_utc == utc(2026, 12, 4, 4, 59)
-    assert events[1].end_utc == utc(2026, 12, 4, 5, 14)
+    assert events[0].start_utc == utc(2026, 12, 3, 5) and events[1].start_utc == utc(2026, 12, 3, 5)
+
+
+def test_deadlines_are_all_day_with_the_time_in_the_title():
+    """Dec 4 classmate feedback: an 11:59 PM deadline showed as a 12 AM event."""
+    items = [make_item(id="canvas:201:1"),                                   # 11:59 PM NY on Dec 3
+             make_item(id="canvas:201:2", due_utc=utc(2026, 12, 4, 5, 0)),  # exactly midnight NY
+             make_item(id="canvas:201:3", title="Final exam", kind="exam", due_utc=utc(2026, 12, 4, 14, 0))]
+    _, evs = vevents(export_ics(items, now_utc=NOW))
+    by = {str(e["UID"]).split("@")[0]: e for e in evs}
+    assert by["canvas:201:1"]["DTSTART"].dt == date(2026, 12, 3) and "(due 11:59 PM)" in str(by["canvas:201:1"]["SUMMARY"])
+    assert by["canvas:201:2"]["DTSTART"].dt == date(2026, 12, 3) and "(due midnight)" in str(by["canvas:201:2"]["SUMMARY"])
+    assert by["canvas:201:3"]["DTSTART"].dt == utc(2026, 12, 4, 14, 0)    # an exam keeps its time
+    assert str(by["canvas:201:3"]["SUMMARY"]).endswith("Final exam (due)")
 
 
 def test_export_empty_is_valid_calendar():

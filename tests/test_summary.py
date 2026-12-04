@@ -150,7 +150,7 @@ def test_priorities_tab_is_minimal(lean):
     plan = at.session_state["plan"]
     assert any("Midterm exam" in ln.text for ln in plan.week.urgent + plan.week.important)   # syllabus-only, found by the AI
     assert not any(ln.item_id.startswith("canvas:104:10405") for ln in plan.week.urgent)      # the 'missing' pitch book
-    assert plan.week.past and "Canvas marks" in " ".join(m.value for m in at.caption)
+    assert plan.week.past and any(m.startswith("**Past due, no submission on Canvas (") for m in md)   # asks "submitted?"
 
 
 def test_one_week_card_whose_lines_open_their_details(lean):

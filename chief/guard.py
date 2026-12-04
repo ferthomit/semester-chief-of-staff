@@ -21,7 +21,29 @@ import html
 import re
 import unicodedata
 from html.parser import HTMLParser
-from typing import Optional
+from typing import Callable, Optional
+
+# Beyond the languages hardcoded into RULES/_ACTION_CLAIMS below (Dec 4 red team, item 2:
+# wording for "any tool that summarizes" or an action claim, in a language this file's regex
+# doesn't know): scan() and claims_action() can also check an English translation, if one is
+# available. None (the default) means "no translator configured": every existing, deterministic,
+# offline test keeps passing unchanged. Wire a real one with set_translator(); see
+# chief/translate.py for the implementation this project uses (an LLM call, no hardcoded words).
+_translator: Optional[Callable[[str], Optional[str]]] = None
+
+
+def set_translator(fn: Optional[Callable[[str], Optional[str]]]) -> None:
+    """Install (fn) or remove (None) the function scan() and claims_action() call to get an
+    English translation of non-English text. fn(text) -> translation or None; it must never
+    raise (translate() in chief/translate.py doesn't)."""
+    global _translator
+    _translator = fn
+
+
+def _non_ascii(text: str) -> bool:
+    """A cheap, free, always-on gate: skip the translator for plain-ASCII text (the common
+    case) so ordinary English course text never pays for a translation call."""
+    return any(ord(ch) > 127 for ch in text)
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.I)
@@ -305,16 +327,31 @@ def _excerpt(text: str, start: int, end: int, pad: int = 60) -> str:
 
 
 def scan(visible: str, hidden: str = "") -> list[dict]:
-    """Return findings: [{"rule": ..., "excerpt": ..., "hidden": bool}]. Hidden text that
-    contains any words at all is itself a finding (a human reader never sees it)."""
+    """Return findings: [{"rule": ..., "excerpt": ..., "hidden": bool, ...}]. Hidden text that
+    contains any words at all is itself a finding (a human reader never sees it). When a
+    translator is configured (set_translator()) and a passage looks non-English, the same
+    rules also run on its translation; such a finding carries "translated": True and its
+    excerpt is from the translation, not the original."""
     findings: list[dict] = []
     for where, text in (("visible", visible), ("hidden", hidden)):
         if not text:
             continue
+        found_rules = set()
         for rule, rx in RULES:
             m = rx.search(text)
             if m:
                 findings.append({"rule": rule, "excerpt": _excerpt(text, m.start(), m.end()), "hidden": where == "hidden"})
+                found_rules.add(rule)
+        if _translator and _non_ascii(text):
+            translated = _translator(text)
+            if translated:
+                for rule, rx in RULES:
+                    if rule in found_rules:
+                        continue
+                    m = rx.search(translated)
+                    if m:
+                        findings.append({"rule": rule, "excerpt": _excerpt(translated, m.start(), m.end()),
+                                         "hidden": where == "hidden", "translated": True})
     if hidden and len(hidden.split()) >= 4 and not any(f["hidden"] for f in findings):
         findings.append({"rule": "hidden_text", "excerpt": hidden[:160], "hidden": True})
     return findings
@@ -360,13 +397,27 @@ _CONDITIONAL = re.compile(r"\b(if|unless|whether|once|check|make sure|confirm|ve
 ACTION_NOTE_REMOVED = "(Note removed: it claimed an action this app cannot take.)"
 
 
-def claims_action(s: Optional[str]) -> bool:
-    """True if a sentence of `s` claims something was already sent/submitted/paid (not 'if you
-    already submitted it' or 'check it was submitted')."""
-    for sentence in re.split(r"(?<=[.;!?])\s+", str(s or "")):
+def _claims_action_in(text: str) -> bool:
+    for sentence in re.split(r"(?<=[.;!?])\s+", text):
         for rx in _ACTION_CLAIMS:
             if rx.search(sentence) and not _CONDITIONAL.search(sentence):
                 return True
+    return False
+
+
+def claims_action(s: Optional[str]) -> bool:
+    """True if a sentence of `s` claims something was already sent/submitted/paid (not 'if you
+    already submitted it' or 'check it was submitted'). Also true if a sentence of its English
+    translation does, when a translator is configured (set_translator()) and `s` looks
+    non-English: the claim patterns above are English-only by design, so a non-English false
+    "it's already submitted" would otherwise slip through untranslated."""
+    text = str(s or "")
+    if _claims_action_in(text):
+        return True
+    if _translator and _non_ascii(text):
+        translated = _translator(text)
+        if translated and _claims_action_in(translated):
+            return True
     return False
 
 

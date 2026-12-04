@@ -128,8 +128,10 @@ def course_map(courses: list[dict[str, Any]]) -> dict[int, Course]:
         except (KeyError, TypeError, ValueError):
             continue
         name = guard.plain(str(c.get("name") or ""), 200) or f"Course {cid}"
+        sids = c.get("section_ids")
+        section_ids = tuple(sorted({int(s) for s in sids})) if isinstance(sids, list) and sids else ()
         out[cid] = Course(id=cid, name=name, code=guard.plain(str(c.get("course_code") or ""), 60),
-                          time_zone=_valid_zone(c.get("time_zone")))
+                          time_zone=_valid_zone(c.get("time_zone")), section_ids=section_ids)
     return out
 
 
@@ -212,14 +214,28 @@ NOT_EXAM_EVENT_RE = re.compile(r"\breview\b|\boffice hours?\b"
                                re.I)
 
 
+def _codes_of_event(raw: dict[str, Any]) -> list[str]:
+    codes = [str(raw.get("effective_context_code") or ""), str(raw.get("context_code") or "")]
+    codes += [c.strip() for c in str(raw.get("all_context_codes") or "").split(",")]
+    return codes
+
+
 def _course_of_event(raw: dict[str, Any]) -> Optional[int]:
     """The course an event belongs to. A section-level event (a lecture time for "Section A")
     has context_code "course_section_<id>"; Canvas gives its course in effective_context_code
     (and in all_context_codes). Without this it showed as a plain "event" with no course."""
-    codes = [str(raw.get("effective_context_code") or ""), str(raw.get("context_code") or "")]
-    codes += [c.strip() for c in str(raw.get("all_context_codes") or "").split(",")]
-    for cc in codes:
+    for cc in _codes_of_event(raw):
         m = re.fullmatch(r"course_(\d+)", cc)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _section_of_event(raw: dict[str, Any]) -> Optional[int]:
+    """The section a section-level event is for ("course_section_<id>" in any context code),
+    or None if the event is not tied to a specific section."""
+    for cc in _codes_of_event(raw):
+        m = re.fullmatch(r"course_section_(\d+)", cc)
         if m:
             return int(m.group(1))
     return None
@@ -235,6 +251,14 @@ def calendar_event(raw: dict[str, Any], courses: dict[int, Course]) -> Optional[
     if start is None:
         return None
     cid = _course_of_event(raw)
+    # A course-level calendar query returns one child event per section (e.g. three recitation
+    # times), not just the student's own: when we know which section(s) are actually theirs
+    # (Course.section_ids, from their own Canvas enrollment), drop a section event for a
+    # section they are not in, so they don't see every other section's recitation too.
+    course = courses.get(cid) if cid is not None else None
+    sid = _section_of_event(raw)
+    if sid is not None and course is not None and course.section_ids and sid not in course.section_ids:
+        return None
     return CalendarEvent(
         id=f"event:{raw.get('id')}",
         title=guard.plain(str(raw.get("title") or ""), 200) or "(no title)",

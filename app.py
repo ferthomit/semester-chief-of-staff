@@ -10,6 +10,7 @@ Deploy:        Streamlit Community Cloud (see README).
 from __future__ import annotations
 
 import hmac
+from html import escape as html_escape
 import logging
 import json
 import os
@@ -78,7 +79,7 @@ try:
             from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
             from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
             from chief.llm import LLMConfig  # noqa: E402
-            from chief import mailer, netguard, remember, render, replay  # noqa: E402
+            from chief import ask, lastplan, mailer, netguard, parley, remember, render, replay  # noqa: E402
             from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
             from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
             from chief.tools import Workspace  # noqa: E402
@@ -107,6 +108,8 @@ _CSS = """
 [data-testid="stExpander"] summary p {font-size: 0.95rem; line-height: 1.35;}
 [data-testid="stVerticalBlockBorderWrapper"] {border-radius: 12px;}
 h4 {margin-bottom: 0 !important;}
+.ask-off {border: 1px solid rgba(49,51,63,0.15); border-radius: 8px; padding: 0.45rem 0.75rem; color: rgba(49,51,63,0.45);
+          background: rgba(49,51,63,0.04); cursor: not-allowed; font-size: 0.95rem; white-space: nowrap; overflow: hidden;}
 button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible, a:focus-visible,
 input:focus-visible, textarea:focus-visible {outline: 3px solid #A31F34 !important; outline-offset: 2px;}
 </style>
@@ -125,9 +128,14 @@ PUBLIC_CONNECT = os.environ.get("PUBLIC_CONNECT", "1").strip().lower() not in {"
 
 
 def _open_on_canvas() -> bool:
-    """?canvas in the link: open on My Canvas with the sidebar open (a link to share)."""
+    """?canvas in the link: open on My Canvas with the sidebar open (a link to share). The lean
+    app opens there anyway since Dec 2 (the demo is behind ⓘ), unless the link says ?demo."""
     try:
-        return PUBLIC_CONNECT and "canvas" in st.query_params
+        if not PUBLIC_CONNECT:
+            return False
+        if PUBLIC_LEAN:
+            return "demo" not in st.query_params
+        return "canvas" in st.query_params
     except Exception:
         return False
 
@@ -155,6 +163,17 @@ ICS_CACHE_S = 600                # a calendar link is fetched at most every 10 m
 AUTO_AI_TRIES = 2                # the AI run after Connect is restarted at most once if a click stopped it
 _RUN = threading.local()         # per script run (each session's run has its own thread)
 SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 100)   # a class trying it in the same hour
+# "Ask questions" (chief/ask.py, Dec 3): the same limits as the team's chat draft (#7).
+PUBLIC_ASK = os.environ.get("PUBLIC_ASK", "1").strip().lower() not in {"0", "false", "no", "off"}
+ASK_PER_SESSION = env_int("ASK_PER_SESSION_PER_HOUR", 20)
+ASK_PER_CLIENT = env_int("ASK_PER_CLIENT_PER_HOUR", 200)
+ASK_GLOBAL_HOUR = env_int("ASK_PER_HOUR", 200)
+ASK_GLOBAL_DAY = env_int("ASK_PER_DAY", 500)
+# Dec 3 (Alexandre): every AI feature runs on the student's own MIT Parley key (chief/parley.py).
+# The team's shared key is only used if ALLOW_SHARED_AI=1 is set in Secrets (off by default).
+ALLOW_SHARED_AI = os.environ.get("ALLOW_SHARED_AI", "0").strip().lower() in {"1", "true", "yes", "on"}
+PARLEY_TRIES_PER_SESSION = env_int("PARLEY_TRIES_PER_SESSION_PER_HOUR", 10)   # each try asks Parley once:
+PARLEY_TRIES_PER_CLIENT = env_int("PARLEY_TRIES_PER_CLIENT_PER_HOUR", 60)     # not a key-checking service
 # Free but CPU-bound actions (quick plan, deadlines recompute, check-ins, demo data, free evals).
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
 FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 2000)   # a room on one wifi: one visitor
@@ -297,6 +316,9 @@ def browser_memory() -> None:
     if isinstance(want, str) and want != ss().get("memory_sent"):
         browser_memory_sync()              # a save or delete still on its way: send it before the slow
         #                                    work below (Canvas loading, the AI plan), so leaving early keeps it
+    last = lastplan.read()                 # the last AI plan this browser keeps (chief.lastplan)
+    if last is not None and last != ss().get("lastplan_seen"):     # a new answer from the browser
+        ss().lastplan_seen = ss().lastplan_known = last
     saved = remember.read()
     if saved is None:                      # no answer yet: ask now, not after the whole page
         if not getattr(_RUN, "memory_mounted", False):
@@ -313,7 +335,8 @@ def browser_memory() -> None:
         forget_saved()
     elif ss().canvas is None and ss().source_mode == "demo":
         ss().source_mode = "canvas"
-        ss()["data_choice" if PUBLIC_LEAN else "data_choice_full"] = "My Canvas"   # drawn after this
+        if not PUBLIC_LEAN:
+            ss()["data_choice_full"] = "My Canvas"   # drawn after this (the lean app has no such radio)
         reset_student_state(own_too=True)
 
 
@@ -324,6 +347,14 @@ def browser_memory_sync() -> None:
         remember.mount(ss().get("memory_want"), ss().get("memory_known"), ss().get("memory_expect"))
         _RUN.memory_mounted = True
         ss().memory_sent = ss().get("memory_want")     # reached the browser (this run was not stopped first)
+
+
+def last_plan_sync() -> None:
+    """End of every run, once: store, delete or ask for the last AI plan (chief.lastplan). Only
+    here, not with the early send above: a plan made during this run must leave with it."""
+    if PUBLIC_CONNECT:
+        known = ss().get("lastplan_known")
+        lastplan.mount(ss().pop("lastplan_want", None), None if known is None else lastplan.fingerprint(known))
 
 
 def saved_connection() -> dict | None:
@@ -337,9 +368,52 @@ def saved_connection() -> dict | None:
 
 
 def forget_saved() -> None:
-    """Delete the remembered connection from this browser."""
+    """Delete the remembered connection from this browser, and the last AI plan with it."""
     ss().saved_forgotten = True
     ss().memory_want, ss().memory_known, ss().memory_expect = "", "", None   # unconditional
+    forget_last_plan()
+
+
+def forget_last_plan() -> None:
+    ss().lastplan_want, ss().lastplan_known = "", ""
+
+
+def canvas_owner() -> str:
+    return lastplan.owner_of(str(getattr(ss().get("canvas"), "base_url", "") or ""), ss().get("canvas_profile") or {})
+
+
+def keep_last_plan(tape: dict, turns: list, plan: Plan, ws: Workspace, cfg: LLMConfig) -> None:
+    """After an AI plan on live Canvas: keep it on this browser (only if the connection itself
+    is remembered there), so the next visit within 24 h can show it again at $0."""
+    if not ss().get("memory_known") or plan.mode != "agent":
+        return
+    try:
+        payload = lastplan.pack(tape=tape, turns=turns, plan=plan, ws=ws, cfg=cfg, owner=canvas_owner(),
+                                hidden_courses=getattr(ss().get("canvas"), "hidden_courses", None))
+        value = lastplan.seal(payload)
+    except Exception:
+        value = None
+    if value:
+        ss().lastplan_want = ss().lastplan_known = value
+
+
+def restore_last_plan() -> bool:
+    """Show this browser's last AI plan again if it is recent (chief.lastplan). False if there
+    is none, it is too old, or the code no longer makes exactly that plan."""
+    if ss().source_mode != "canvas" or ss().get("canvas") is None:
+        return False
+    payload = lastplan.unseal(ss().get("lastplan_known"), canvas_owner())
+    if payload is None:
+        return False
+    got = lastplan.restore(payload)
+    if got is None:
+        return False
+    plan, ws = got
+    if apply_checkins(ws):                   # ignored or checked-in work stays out
+        plan = rebuilt(ws, plan)
+    ss().plan, ss().plan_ws = plan, ws
+    ss().deadlines_cache = None
+    return True
 
 
 def remember_connection(data: dict, expect: str | None = None) -> None:
@@ -378,6 +452,11 @@ def init_state() -> None:
     s.setdefault("ics_url", "")               # owned by the Calendar link widget (gone once connected)
     s.setdefault("ics_link", "")              # the link kept after Connect (no widget owns this key)
     s.setdefault("plan", None)
+    s.setdefault("auto_ai", False)
+    s.setdefault("parley_key", "")            # the student's Parley key (session memory; remembered as "p")
+    s.setdefault("parley_spend", {})          # {"m": "YYYY-MM", "u": dollars this app spent with it}
+    s.setdefault("parley_full_v", True)       # ticked: up to 90% of the monthly credit; else $10
+    s.setdefault("ignored", {})               # mode -> {item id: {"label", "status"}}: overdue work given up            # run the AI plan by itself after Connect (off: Dec 1)
     s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
     s.setdefault("llm_mode", "shared" if SHARED_KEY else "own")
@@ -406,6 +485,7 @@ def reset_student_state(own_too: bool = False) -> None:
     ss().pop("auto_ai_pending", None)
     ss().pop("auto_ai_tries", None)
     ss().pop("demo_changed", None)
+    ss().pop("ask_last", None)                         # an answer belongs to the data it was asked about
     (ss().get("agent_box") or {}).pop("done", None)   # an AI run a click stopped belongs to the old data
     if own_too:
         ss().own_deadlines = []
@@ -454,7 +534,8 @@ def allow_free_compute(quiet: bool = False) -> bool:
             mins = max(1, int((3600 - (now - sorted(hits)[len(hits) - FREE_RUNS_PER_SESSION]) + 59) // 60))
             wait = f"Try again in about {mins} minute{'s' if mins != 1 else ''}."
         st.warning(f"Too many recomputes this hour. {wait}"
-                   + (" Reset to generated demo (Under the hood → Demo data) still works."
+                   + ((" Reset to generated demo (ⓘ → Demo student) still works." if PUBLIC_LEAN
+                       else " Reset to generated demo (Under the hood → Demo data) still works.")
                       if ss().get("source_mode") == "demo" else ""))
     return False
 
@@ -597,12 +678,28 @@ def owner_link() -> bool:
 def owner_uncapped(cfg: LLMConfig | None) -> bool:
     """The lean app's owner, on the shared key: no daily/total cap, no rate limit, not booked
     against visitors' caps. Per-run limits (model calls, tool calls, dollars, seconds) stay."""
-    return PUBLIC_LEAN and is_owner() and cfg is not None and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    return (PUBLIC_LEAN and is_owner() and cfg is not None and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+            and not on_parley(cfg))
+
+
+def parley_config() -> LLMConfig | None:
+    key = str(ss().get("parley_key") or "")
+    return LLMConfig(provider="parley", api_key=key, model=parley.MODEL) if key else None
+
+
+def on_parley(cfg: LLMConfig | None) -> bool:
+    """True when this config is the student's own Parley key (its spend is counted against their limit)."""
+    key = str(ss().get("parley_key") or "")
+    return bool(key) and cfg is not None and cfg.api_key == key
 
 
 def llm_config() -> LLMConfig | None:
-    if PUBLIC_LEAN:  # one shared key, fixed model; nothing a visitor types
-        return LLMConfig(provider=SHARED_PROVIDER, api_key=SHARED_KEY, model=SHARED_MODEL) if SHARED_KEY else None
+    if PUBLIC_LEAN:  # the student's own Parley key; the team's key only if the server allows it
+        own = parley_config()
+        if own is not None:
+            return own
+        return (LLMConfig(provider=SHARED_PROVIDER, api_key=SHARED_KEY, model=SHARED_MODEL)
+                if SHARED_KEY and ALLOW_SHARED_AI else None)
     if ss().llm_mode == "owner" and is_owner() and OWNER_KEY:
         return LLMConfig(provider=OWNER_PROVIDER, api_key=OWNER_KEY, model=OWNER_MODEL)
     if ss().llm_mode == "shared" and SHARED_KEY:
@@ -679,9 +776,24 @@ def _workspaces() -> list[Workspace]:
     return out
 
 
+MAX_IGNORED = 80
+
+
+def ignored_now() -> dict:
+    """Overdue work the student chose to ignore, for the data on screen (demo or Canvas)."""
+    return ss().setdefault("ignored", {}).setdefault(ss().source_mode, {})
+
+
 def apply_checkins(ws: Workspace) -> bool:
-    """Mark the items the student checked in as done (they leave the plan). True if any changed."""
+    """Mark the items the student checked in as done, or ignored (they leave the plan). True if any changed."""
     changed = False
+    for iid, info in list(ignored_now().items()):
+        it = ws.items.get(iid)
+        if it is not None and "ignored_by_student" not in it.flags:
+            info.setdefault("status", it.status)
+            it.status = "submitted"           # off the ranking, like work handed in
+            it.flags.append("ignored_by_student")
+            changed = True
     for iid in dict(ss().get("done_ids") or {}):
         it = ws.items.get(iid)
         if it is not None and not it.done:
@@ -745,6 +857,39 @@ def _undo_done(iid: str) -> None:
             it.flags.remove("checked_in_done")
             it.status = str(info.get("status") or "open")
     refresh_plan()
+
+
+def save_ignored() -> None:
+    """Keep the ignored items with the connection this browser remembers (ids only; the oldest
+    go first if the sealed value would be too long). Nothing is kept without Remember me."""
+    if ss().source_mode != "canvas":
+        return
+    data = remember.unseal(ss().get("memory_known"))
+    if data is None:
+        return
+    ids = list(ignored_now())[-MAX_IGNORED:]
+    while ids and remember.seal({**data, "x": ids}) is None:
+        ids.pop(0)
+    update_saved(x=ids)
+
+
+def ignore_item(iid: str, label: str) -> None:
+    ignored_now()[iid] = {"label": label[:200]}
+    for ws in _workspaces():
+        apply_checkins(ws)
+    refresh_plan()
+    save_ignored()
+
+
+def unignore_item(iid: str) -> None:
+    info = ignored_now().pop(iid, None) or {}
+    for ws in _workspaces():
+        it = ws.items.get(iid)
+        if it is not None and "ignored_by_student" in it.flags:
+            it.flags.remove("ignored_by_student")
+            it.status = str(info.get("status") or "open")
+    refresh_plan()
+    save_ignored()
 
 
 def _choose(iid: str, label: str) -> None:
@@ -832,8 +977,39 @@ def handle_checkin(text: str) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 # Sidebar
 # ---------------------------------------------------------------------------
+def switch_data(mode: str) -> None:
+    """Demo student <-> My Canvas (from the ⓘ window, or Connect while the demo is shown)."""
+    if mode == ss().source_mode:
+        return
+    ss().source_mode = mode
+    reset_student_state(own_too=True)
+    if mode == "canvas" and ss().get("canvas") is not None:
+        ss().auto_plan = True       # back to a connected Canvas: rebuild the week (last AI plan or Quick plan)
+
+
+def demo_switch_tab() -> None:
+    """ⓘ → Demo student: show the fictional student (and its editor), or go back."""
+    if ss().source_mode != "demo":
+        st.markdown("See the app on **Jordan Lee**, a fictional student: 8 courses with planted traps "
+                    "(a deadline only in a syllabus, a duplicate, text aimed at an AI, a past \"missing\" item…). "
+                    "Nothing of yours is used.")
+        if st.button("Show the demo student", type="primary", key="to_demo"):
+            switch_data("demo")
+            close_info_and_rerun()
+        return
+    if PUBLIC_CONNECT:
+        if st.button("← Back to my Canvas" if ss().get("canvas") is not None else "← Leave the demo",
+                     key="to_canvas"):
+            switch_data("canvas")
+            close_info_and_rerun()
+    demo_controls()
+    st.divider()
+    tab_demo()
+
+
 def demo_controls() -> None:
-    st.caption("Jordan Lee: 8 fictional courses with planted traps (see *Under the hood → Checks on your data*).")
+    st.caption("Jordan Lee: 8 fictional courses with planted traps (see *Checks on your data*)."
+               if PUBLIC_LEAN else "Jordan Lee: 8 fictional courses with planted traps (see *Under the hood → Checks on your data*).")
     lo, hi = DEMO_DATE_MIN, DEMO_DATE_MAX
     if not (lo <= ss().demo_anchor <= hi):          # never reachable through the widget; belt and braces
         ss().demo_anchor = DEFAULT_ANCHOR
@@ -847,6 +1023,8 @@ def demo_controls() -> None:
     if d != ss().demo_anchor:
         ss().demo_anchor = d
         set_snapshot(None, None)
+        if PUBLIC_LEAN:
+            close_info_and_rerun()      # in the ⓘ window: close it and show the week on that date
     if ss().demo_now_override:
         st.info(f"Eval case loaded: now = {md(fmt_local(ss().demo_now_override, current_tz(current_source())))}")
         if st.button("Back to the generated demo"):
@@ -856,67 +1034,31 @@ def demo_controls() -> None:
 
 def sidebar_lean() -> None:
     st.caption("Every deadline, even the ones only in a syllabus, ranked for this week.")
-    if PUBLIC_CONNECT:
-        mode = st.radio("Your data", ["Demo student", "My Canvas"],
-                        index=0 if ss().source_mode == "demo" else 1, horizontal=True, key="data_choice")
-        new_mode = "demo" if mode.startswith("Demo") else "canvas"
-        if new_mode != ss().source_mode:
-            ss().source_mode = new_mode
-            reset_student_state(own_too=True)
+    if PUBLIC_CONNECT and ss().source_mode == "demo" and ss().get("canvas") is not None:
+        # Your Canvas stays connected while the demo is on screen; its name is not shown next to it.
+        st.info("Showing the fictional demo student. Your Canvas is still connected.")
+        if st.button("← Back to my Canvas", key="to_canvas_side"):
+            switch_data("canvas")
+            st.rerun()
+    elif PUBLIC_CONNECT:
+        canvas_panel()              # the demo student is behind ⓘ since Dec 2
     else:
         st.markdown("**Demo student (fictional)**")
-    if ss().source_mode == "demo":
-        demo_controls()
-    else:
-        canvas_panel()
     st.toggle("Show my calendar events", key="show_calendar", value=True, on_change=calendar_changed,
               help="Your own calendar (the demo student's, or your Outlook / Google link): interviews and "
                    "other events in the week and the day-by-day view.")
-    if SHARED_KEY:
+    if parley_config() is not None:
+        st.caption(f"AI: {md(parley.MODEL)} on your Parley key.")
+    elif SHARED_KEY and ALLOW_SHARED_AI:
         day, total = LEDGER.shared_spend()
         st.caption(("Owner session: no daily cap · " if is_owner() else "")
                    + f"AI: {md(SHARED_MODEL)} on the app's key · today ${day:.2f} of ${SHARED_DAILY_CAP:.0f}")
     else:
-        st.caption("AI: unavailable right now (the Quick plan still works).")
+        st.caption("AI: connect your Parley key (under your Canvas connection). The Quick plan works without it.")
     if owner_link() or is_owner():
         owner_panel_lean()
     st.divider()
-    keep_it_sidebar()
     st.caption(f"[Open source]({REPO_URL}) · nothing is stored on the server")
-
-
-SETUP_PROMPT = """Set up Semester chief of staff for me on this computer: my Canvas courses kept in a \
-Google Drive folder by course (files, syllabi, assignment instructions, announcements, every deadline), \
-updated in the background every 2 hours, and a short weekly plan if I want one.
-1. Clone https://github.com/ferthomit/semester-chief-of-staff into my home folder (not inside Google \
-Drive), or git pull if it is already there.
-2. Read docs/YOUR_CLAUDE.md in it and follow it step by step. Ask me only for what you can't find yourself.
-Never ask me to paste my Canvas token or any password into this chat: I will type the token into a \
-terminal when the guide says so."""
-# Opens Claude Code in the Claude desktop app with the prompt typed in; nothing runs until the
-# student reads it and presses Enter (support.claude.com: "Open Claude Desktop with a link").
-SETUP_LINK = "claude://code/new?q=" + urllib.parse.quote(SETUP_PROMPT, safe="")
-SETUP_LABEL = "🤖 Set it up in my Claude"
-
-
-def keep_it_sidebar() -> None:
-    """The way out of this site: hand the setup to the student's own Claude."""
-    st.caption("**Keep it in your own Claude.** This site is the free trial. One click sets it up on your "
-               "computer: courses in Google Drive, updated in the background.")
-    st.link_button(SETUP_LABEL, SETUP_LINK, type="primary")
-    with st.expander("No Claude desktop app? Copy the setup prompt"):
-        st.caption("Paste it into Claude Code (in the Claude desktop app or a terminal). "
-                   "Get the app at [claude.com/download](https://claude.com/download).")
-        st.code(SETUP_PROMPT, language="text", wrap_lines=True)   # long lines: no sideways scroll on a phone
-
-
-def keep_it_footer() -> None:
-    """Under the plan: the same hand-off, for visitors who never open the sidebar (phones)."""
-    st.divider()
-    a, b = st.columns([3, 2], vertical_alignment="center")
-    a.caption("Useful? Keep it in your own Claude: the button opens the Claude desktop app on your laptop "
-              "(on a phone, open this page on your laptop later).")
-    b.link_button(SETUP_LABEL, SETUP_LINK)
 
 
 def owner_panel_lean() -> None:
@@ -1071,9 +1213,13 @@ def _course_label(c: dict) -> str:
     return names.label(c.get("course_code"), c.get("name"))
 
 
-def connect_canvas(url: str, token: str, saved: dict | None = None) -> None:
+def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool = True) -> None:
     """Connect (Enter or a click), rate-limited, then the plan builds itself. `saved`: the
-    connection this browser remembers (a returning student pastes nothing)."""
+    connection this browser remembers (a returning student pastes nothing). `keep`: remember
+    it on this browser (unticked on a shared computer: nothing is stored, and an older
+    remembered connection is deleted)."""
+    if saved is None and PUBLIC_LEAN:
+        switch_data("canvas")       # Connect pressed while the demo student was shown
     if not str(token or "").strip():
         st.warning("Paste your Canvas token first.")
         return
@@ -1121,9 +1267,25 @@ def connect_canvas(url: str, token: str, saved: dict | None = None) -> None:
     # keep the link under a key no widget owns.
     ss().ics_link = str((saved or {}).get("c") or "" if saved is not None else ss().get("ics_url") or "").strip()
     ss().ics_cache, ss().ics_error = None, ""
-    ss().saved_forgotten = False
-    remember_connection({"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
-                         "s": {str(k): v for k, v in ss().short_names.items()}})
+    # Overdue work ignored before: from the remembered connection (a returning browser), or kept
+    # from the one this paste replaces (a new token for the same student).
+    old = saved if saved is not None else (remember.unseal(ss().get("memory_known")) or {})
+    ss().setdefault("ignored", {})["canvas"] = {str(i): {"label": ""} for i in (old.get("x") or [])
+                                                if isinstance(i, str)}
+    if keep:
+        ss().saved_forgotten = False
+        if saved is not None and "a" in saved:
+            ss().auto_ai = bool(saved.get("a"))       # before the box is drawn on this run
+        if saved is not None:
+            parley_restore(saved)
+        payload = {"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
+                   "s": {str(k): v for k, v in ss().short_names.items()}, "a": bool(ss().get("auto_ai")),
+                   "x": list(ss()["ignored"]["canvas"])[-MAX_IGNORED:], **parley_saved_fields()}
+        if saved is not None and isinstance(saved.get("i"), int):
+            payload["i"] = saved["i"]        # the 90 days count from the first paste
+        remember_connection(payload)
+    else:
+        forget_saved()                       # not on this browser, and not an older connection either
     reset_student_state(own_too=True)
     if courses:
         ss().auto_plan = True       # the Priorities tab builds the plan by itself: no extra click
@@ -1168,6 +1330,159 @@ def short_names_editor() -> None:
                        + (f" and {len(hidden) - 4} more" if len(hidden) > 4 else "") + ".")
 
 
+def _auto_ai_changed() -> None:
+    update_saved(a=bool(ss().get("auto_ai")))
+
+
+def auto_ai_on() -> bool:
+    """The box counts only with the student's own Parley key (Dec 3)."""
+    return bool(ss().get("auto_ai")) and parley_config() is not None
+
+
+def auto_ai_box() -> None:
+    """Off by default (Dec 1): Connect shows the last AI plan if it is under 24 h old, else a
+    free Quick plan; the student presses ✨ AI plan when they want a new one. Tickable only once
+    a Parley key is connected (Dec 3)."""
+    has_key = parley_config() is not None
+    if has_key:
+        st.checkbox("Run the AI plan automatically when I connect", key="auto_ai", on_change=_auto_ai_changed,
+                    help="Off: you see your last AI plan if it is less than 24 hours old (free), otherwise a free "
+                         "Quick plan from Canvas; press ✨ AI plan when you want a new one. On: each connection "
+                         "also reads your syllabi with the AI (about a minute), on your Parley credits.")
+    else:   # not bound to "auto_ai": the saved choice is kept for when the key comes back
+        st.checkbox("Run the AI plan automatically when I connect", value=False, disabled=True,
+                    key="auto_ai_off", help="Connect your Parley key first: the AI plan runs on your own Parley credits.")
+
+
+# ---------------------------------------------------------------------------
+# The student's own Parley key (chief/parley.py, Dec 3)
+# ---------------------------------------------------------------------------
+PARLEY_HELP = ("Every AI feature (✨ AI plan, the automatic AI plan, Ask questions) runs on your own MIT Parley key "
+               "and your monthly Parley credits ($30 a month for MIT graduate students). Get a key at parley.mit.edu "
+               "→ Parley API. With Remember me, this browser keeps it encrypted, like your Canvas token; the "
+               "server stores nothing, and the key is never sent anywhere but Parley.")
+PARLEY_FULL_LABEL = "Disconnect Parley automatically at 90% of my monthly credits"
+
+
+def parley_spent() -> float:
+    return parley.spent(ss().get("parley_spend"))
+
+
+def parley_limit() -> float:
+    return parley.limit(bool(ss().get("parley_full_v", True)))
+
+
+def parley_left() -> float:
+    return max(0.0, parley_limit() - parley_spent())
+
+
+def parley_saved_fields() -> dict:
+    sp = ss().get("parley_spend") or {}
+    return {"p": str(ss().get("parley_key") or ""), "pm": str(sp.get("m") or ""), "pu": float(sp.get("u") or 0.0),
+            "pf": bool(ss().get("parley_full_v", True))}
+
+
+def parley_restore(saved: dict) -> None:
+    """From the remembered connection (a returning browser)."""
+    key, _ = parley.clean_key(saved.get("p")) if saved.get("p") else (None, "")
+    ss().parley_key = key or ""
+    ss().parley_spend = {"m": str(saved.get("pm") or ""), "u": saved.get("pu") or 0.0}
+    ss().parley_full_v = bool(saved.get("pf", True))
+    ss().pop("parley_full_box", None)
+
+
+def parley_cut(msg: str) -> None:
+    """Stop using the key: forgotten in this session and on this browser (no Streamlit call: safe mid-run)."""
+    ss().parley_key = ""
+    ss().parley_msg = msg
+    update_saved(**parley_saved_fields())
+
+
+def book_parley(usd: float) -> None:
+    """Count what a model call cost on the student's key; past the limit, disconnect it.
+    No Streamlit call here: it runs before anything that a click could interrupt."""
+    ss().parley_spend = parley.add(ss().get("parley_spend"), usd)
+    if parley_spent() >= parley_limit() and ss().get("parley_key"):
+        parley_cut(f"Parley was disconnected: this app spent ${parley_spent():.2f} of your credits this month "
+                   f"(your limit: ${parley_limit():.2f}).")
+    else:
+        update_saved(pm=ss().parley_spend["m"], pu=ss().parley_spend["u"])
+
+
+def connect_parley(raw: str) -> None:
+    key, msg = parley.clean_key(raw)
+    if key is None:
+        ss().parley_msg = msg
+        return
+    if parley_left() <= 0:
+        ss().parley_msg = (f"This app already spent ${parley_spent():.2f} of your Parley credits this month (your "
+                           f"limit: ${parley_limit():.2f}). Tick the box below to allow up to 90% of them, or wait "
+                           "for next month.")
+        return
+    full = LEDGER.hit_all([(f"parley:session:{ss().sid}", PARLEY_TRIES_PER_SESSION, 3600),
+                           (f"parley:client:{client_id()}", PARLEY_TRIES_PER_CLIENT, 3600)])
+    if full is not None:
+        ss().parley_msg = "Too many Parley key attempts this hour. Try again later."
+        return
+    with st.spinner("Checking your key with Parley…"):
+        got = parley.check_key(key)
+    if got == "rejected":
+        ss().parley_msg = "Parley rejected this key. Copy it again from parley.mit.edu → Parley API."
+        return
+    ss().parley_key = key
+    ss().parley_msg = ("" if got == "ok" else
+                       "Parley could not be reached to check the key; it is connected, and the first AI call will tell.")
+    ss().pop("parley_in", None)
+    update_saved(**parley_saved_fields())
+    st.rerun()
+
+
+def disconnect_parley() -> None:
+    ss().parley_key = ""
+    update_saved(p="")
+
+
+def _parley_full_changed() -> None:
+    ss().parley_full_v = bool(ss().get("parley_full_box"))
+    update_saved(**parley_saved_fields())
+    if ss().get("parley_key") and parley_left() <= 0:
+        parley_cut(f"Parley was disconnected: this app already spent ${parley_spent():.2f} this month "
+                   f"(your limit is now ${parley_limit():.2f}).")
+
+
+def parley_panel() -> None:
+    """Under "Connected as": connect the student's Parley key, its limit and this month's spend."""
+    msg = ss().pop("parley_msg", "")
+    if parley_config() is not None:
+        st.caption(f"✅ **Parley connected** · {md(parley.MODEL)} on your credits")
+    else:
+        with st.popover("🔑 Connect to Parley API", help=PARLEY_HELP):
+            with st.form("parley_connect", border=False, enter_to_submit=True):
+                raw = st.text_input("Parley API key", type="password", key="parley_in",
+                                    help="Kept in this session, and encrypted in this browser with Remember me.")
+                st.caption("1. Open parley.mit.edu and sign in with your MIT account.\n"
+                           "2. **Parley API** → generate a key, copy it.\n"
+                           "3. Paste it here and press **Enter**.")
+                go = st.form_submit_button("Connect Parley", type="primary")
+            if go:
+                connect_parley(raw)
+                msg = ss().pop("parley_msg", "")
+    if msg:
+        (st.info if msg.startswith("Parley could not be reached") else st.warning)(md(msg))
+    if "parley_full_box" not in ss():
+        ss().parley_full_box = bool(ss().get("parley_full_v", True))
+    st.checkbox(PARLEY_FULL_LABEL, key="parley_full_box", on_change=_parley_full_changed,
+                help=f"Ticked: the app may use your Parley key until it has spent "
+                     f"${parley.limit(True):.0f} this month (90% of the ${parley.MONTHLY_CREDIT:.0f} monthly credit), "
+                     f"then disconnects it. Unticked: it disconnects at ${parley.SAFE_LIMIT:.0f}. It counts only what "
+                     "this app spends (in this browser); your other uses of the key are not seen.")
+    st.caption(f"App spending for the month = ${parley_spent():.2f} (disconnects at ${parley_limit():.2f})")
+    if parley_config() is not None and st.button("Disconnect Parley", key="parley_off",
+                                                  help="Forget the Parley key in this session and on this browser."):
+        disconnect_parley()
+        st.rerun()
+
+
 def canvas_panel() -> None:
     allowed = os.environ.get("CANVAS_ALLOWED_HOSTS", "canvas.mit.edu")
     if ss().canvas is None:
@@ -1185,9 +1500,9 @@ def canvas_panel() -> None:
         with st.form("canvas_connect", border=False, enter_to_submit=True):
             url = st.text_input("Canvas URL", value=f"https://{allowed.split(',')[0].strip().lstrip('*.')}")
             token = st.text_input("Canvas access token", type="password",
-                                  help="This browser remembers it, encrypted, so you paste it once here (until it "
-                                       "expires or you Disconnect; other browsers and private windows ask again); "
-                                       "the server stores nothing. The app only makes "
+                                  help="With *Remember me* ticked, this browser remembers it, encrypted, so you paste "
+                                       "it once here (until it expires or you Disconnect; other browsers and private "
+                                       "windows ask again); the server stores nothing. The app only makes "
                                        "read (GET) calls, but a token carries your full Canvas permissions: delete "
                                        "it in Canvas when you stop using it.")
             settings = https_or_none(str(url or "").strip().rstrip("/") + "/profile/settings")
@@ -1197,17 +1512,24 @@ def canvas_panel() -> None:
                             "the bottom.\n"
                             "2. **+ New access token**. Purpose: `chief of staff`. Expires: the end of the term.\n"
                             "3. **Generate token**, copy it, paste it above, and press **Enter**.\n"
-                            "4. This browser remembers it, encrypted, until it expires or you Disconnect. Another "
-                            "browser, your phone or a private window asks again, and Canvas shows a token only once: "
-                            "keep it in your password manager (e.g. Apple Passwords, as a password for your Canvas "
-                            "site), or keep everything in your own Claude (bottom of this sidebar).")
-            st.caption("Connect builds your plan with the AI: it sends your course text (assignments, syllabi, "
-                       "announcements) and, if you add a calendar link, your event titles to the model; never the "
-                       "token. Your browser remembers the connection, encrypted; this site's server keeps nothing.")
+                            "4. With *Remember me* ticked, this browser remembers it, encrypted, until it expires "
+                            "or you Disconnect. Another browser, your phone or a private window asks again, and "
+                            "Canvas shows a token only once: keep it in your password manager (e.g. Apple Passwords, "
+                            "as a password for your Canvas site).")
+            can_remember = remember.available()
+            st.caption("Connect shows your week from Canvas. The ✨ AI plan sends your course text (assignments, "
+                       "syllabi, announcements) and, if you add a calendar link, your event titles to the model; never "
+                       "the token. " + ("Your browser remembers the connection, encrypted; this site's server keeps nothing."
+                                    if can_remember else "This site's server keeps nothing."))
             st.text_input("Calendar link (optional .ics)", type="password", key="ics_url", help=ICS_HELP)
+            keep = st.checkbox("Remember me on this browser", value=True, disabled=not can_remember,
+                               help="Untick on a shared or public computer: then nothing is kept once you close "
+                                    "the tab. Ticked, anyone who opens this site on this browser sees your courses "
+                                    "until you Disconnect or the token expires.") if can_remember else False
             go = st.form_submit_button("Connect", type="primary")
         if go:
-            connect_canvas(url, token)
+            connect_canvas(url, token, keep=bool(keep))
+        auto_ai_box()
     else:
         prof = ss().canvas_profile or {}
         first = (str(prof.get("name") or "").split() or ["you"])[0]
@@ -1216,6 +1538,8 @@ def canvas_panel() -> None:
                    + (" · remembered on this browser" if ss().get("memory_known") else ""))
         if not names_:
             st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
+        parley_panel()
+        auto_ai_box()
         short_names_editor()
         link = str(ss().get("ics_link") or "")
         # A link known to be bad (it failed, or was saved before links were checked) is never "connected".
@@ -1239,8 +1563,10 @@ def canvas_panel() -> None:
                         update_saved(c=new)
                         calendar_changed()
                         st.rerun()
-        if st.button("Disconnect", help="Forget the token on this browser and in this session."):
+        if st.button("Disconnect", help="Forget the Canvas token (and your Parley key) on this browser and in this session."):
             forget_saved()
+            ss().parley_key = ""
+            ss().setdefault("ignored", {})["canvas"] = {}
             ss().canvas = None
             ss().canvas_profile = None
             ss().canvas_courses = []
@@ -1300,7 +1626,160 @@ def week_note() -> str:
     return ""
 
 
+# ---------------------------------------------------------------------------
+# Ask questions (chief/ask.py): a read-only agent over the week on screen
+# ---------------------------------------------------------------------------
+def ask_unavailable() -> str:
+    """Why the bar is grey ("" when it works)."""
+    if not PUBLIC_ASK:
+        return "Questions are switched off on this server."
+    if llm_config() is None:
+        return ("Connect your Parley key to ask questions: sidebar → 🔑 Connect to Parley API "
+                "(under your Canvas connection).")
+    return ""
+
+
+ASK_TIP = ("Ask about the courses on this page: an assignment's summary, deadlines by course or dates, "
+           "exam details, recent announcements. An AI answers from this data only; check what matters.")
+
+
+def ask_bar() -> None:
+    why = ask_unavailable()
+    if why:      # grey bar; the reason shows when the mouse is over it (fixed text, escaped anyway)
+        st.markdown(f'<div class="ask-off" title="{html_escape(why)}">🔒 Ask questions</div>', unsafe_allow_html=True)
+        return
+    with st.form("ask_form", border=False, clear_on_submit=False):
+        a, b = st.columns([5, 1], vertical_alignment="bottom")
+        q = a.text_input("Ask questions", key="ask_q", max_chars=ask.MAX_QUESTION, label_visibility="collapsed",
+                         placeholder="Ask questions", help=ASK_TIP)
+        go = b.form_submit_button("Ask", help=ASK_TIP)
+    if go:
+        ask_run(q)
+
+
+def ask_run(question: str) -> None:
+    if ss().get("plan_ws") is None:
+        ss().ask_last = {"q": str(question or "")[:ask.MAX_QUESTION], "notes": [], "sources": [], "status": "refused",
+                         "a": "Make a plan first (✨ AI plan or ⚡ Quick plan): questions are answered from it."}
+        return
+    q, msg = ask.check_question(question)
+    if q is None:                                    # refused before any model call: free
+        ss().ask_last = {"q": str(question or "")[:ask.MAX_QUESTION], "a": msg, "notes": [], "sources": [],
+                         "status": "refused"}
+        return
+    cfg = llm_config()
+    own = on_parley(cfg)
+    shared = not own and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    if own and parley_left() < ask.COST_CAP:
+        ss().ask_last = {"q": q, "notes": [], "sources": [], "status": "limit",
+                         "a": f"Your Parley limit for this month is reached (${parley_spent():.2f} of "
+                              f"${parley_limit():.2f}): see the box under your Parley connection."}
+        return
+    run_id = "ask-" + uuid.uuid4().hex
+    full = LEDGER.hit_all([(f"ask:session:{ss().sid}", ASK_PER_SESSION, 3600),
+                           (f"ask:client:{client_id()}", ASK_PER_CLIENT, 3600),
+                           ("ask:global", ASK_GLOBAL_HOUR, 3600), ("ask:day", ASK_GLOBAL_DAY, 86400)])
+    if full is not None:
+        ss().ask_last = {"q": q, "a": ("You've asked many questions this hour: try again later."
+                                       if full.startswith("ask:session") else
+                                       "Questions are busy right now (hourly or daily limit): try again later."),
+                         "notes": [], "sources": [], "status": "limit"}
+        return
+    if shared:
+        ok, msg = LEDGER.reserve_shared(run_id, ask.COST_CAP, SHARED_DAILY_CAP, SHARED_TOTAL_CAP)
+        if not ok:
+            ss().ask_last = {"q": q, "a": "The app's AI budget is used up for now: try again tomorrow.",
+                             "notes": [], "sources": [], "status": "limit"}
+            return
+
+    def on_cost(usd: float) -> None:
+        if shared:
+            LEDGER.add_shared_spend(usd, run_id)
+        if own:
+            book_parley(usd)
+
+    def budget_ok() -> bool:
+        if own:
+            return parley_spent() < parley_limit()
+        if not shared:
+            return True
+        day, total = LEDGER.shared_spend()
+        return day < SHARED_DAILY_CAP and total < SHARED_TOTAL_CAP
+
+    ws = ss().get("plan_ws")
+    try:
+        with st.spinner("Looking in your courses…"):
+            out = ask.run(q, ws, cfg, labels=ws.labels(), on_cost=on_cost, budget_ok=budget_ok)
+    except Exception as e:                           # the assistant never breaks the page
+        out = ask.Answer(f"The assistant could not answer ({type(e).__name__}).", status="error")
+    finally:
+        if shared:
+            LEDGER.release_shared(run_id)
+    ss().ask_last = {"q": q, "a": out.text, "notes": list(out.notes), "sources": list(out.sources),
+                     "status": out.status, "cost": out.cost_usd, "for": data_identity()}
+    if own:
+        st.rerun()              # the sidebar shows this month's spend (and a disconnection at the limit)
+
+
+def ask_answer() -> None:
+    """The last answer, right under the bar (this session only; one at a time)."""
+    last = ss().get("ask_last")
+    if not last:
+        return
+    if last.get("for") is not None and last.get("for") != data_identity():
+        ss().pop("ask_last", None)
+        return
+    ws = ss().get("plan_ws")
+    with st.container(border=True):
+        c1, c2 = st.columns([12, 1], vertical_alignment="top")
+        c1.markdown(f"**You asked:** {md(last.get('q'))}")
+        c2.button("✕", key="ask_clear", type="tertiary", help="Clear", on_click=lambda: ss().pop("ask_last", None))
+        icon = "🤖 " if last.get("status") == "ok" else ""
+        st.markdown(icon + md(last.get("a")))
+        for n in last.get("notes") or []:
+            st.caption(f"⚠️ {md(n)}")
+        links = []
+        for kind, sid in last.get("sources") or []:
+            if kind == "item" and ws is not None and sid in ws.items:
+                it = ws.items[sid]
+                name = f"{ws.labels().get(it.course_id) or it.course_name}: {it.title}"
+                links.append(item_link(name, it.url) if live_links() else md(name))
+            elif kind == "announcement" and ws is not None and sid in ws.announcements:
+                a = ws.announcements[sid]
+                links.append(md(f"{ws.labels().get(a.course_id) or a.course_name}: {a.title} (announcement)"))
+        if links:
+            st.caption("Sources: " + " · ".join(links))
+        if last.get("status") == "ok":
+            st.caption("An AI answered from the course data on this page only. It can be wrong: check the sources.")
+
+
+def info_button() -> None:
+    """ⓘ opens the window; it stays open across runs (its forms and buttons rerun the page)
+    until the student closes it (on_dismiss) or an action closes it on purpose."""
+    with st.container(horizontal=True, horizontal_alignment="right"):
+        _info_button()
+
+
+def _info_button() -> None:
+    if st.button("ⓘ", key="info", type="tertiary",
+                 help="How this plan is made · Demo student · Checks on your data · Evals · Trace"):
+        ss().info_open = True       # drawn at the end of main(), after the week has handled this run
+
+def close_info_and_rerun() -> None:
+    ss().info_open = False
+    st.rerun()
+
+
 def tab_priorities() -> None:
+    if PUBLIC_LEAN and ss().source_mode == "canvas" and ss().canvas is None:
+        h1, h2 = st.columns([14, 1], vertical_alignment="center")
+        h1.markdown("#### Your week")
+        with h2:
+            info_button()
+        st.info("**Connect your Canvas** in the sidebar (**»** at the top left on a phone): paste a token, "
+                "press Connect. Your week appears at once.\n\nJust looking? **ⓘ** → *Demo student* shows the "
+                "app on a fictional student.")
+        return
     if not canvas_ready():
         return
     src = current_source()
@@ -1308,27 +1787,46 @@ def tab_priorities() -> None:
     tzname = current_tz(src)
     now = current_now(tzname)
     who = (str(prof.get("name") or "").split() or [""])[0]
-    st.markdown(f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}")
+    title = f"#### {md(who) + chr(39) + 's week' if who else 'Your week'}"
+    if PUBLIC_LEAN:
+        # How the plan is made, the checks, evals, trace (and the demo editor) sit behind one
+        # small button, not in a tab of their own (Dec 1).
+        h1, h3, h2 = st.columns([7, 7, 1], vertical_alignment="center")
+        h1.markdown(title)
+        with h3:
+            ask_bar()
+        with h2:
+            info_button()
+        ask_answer()
+    else:
+        st.markdown(title)
     st.caption(f"{md(fmt_local(now, tzname))} · {md(tzname)}" + (" · fictional demo student" if ss().source_mode == "demo" else " · live Canvas"))
+    bad_tz = tz_warning(src, tzname)       # also in the plan's warnings (demo); here it is never folded away
+    if bad_tz:
+        st.warning(md(bad_tz))
     if PUBLIC_LEAN and PUBLIC_CONNECT and ss().source_mode == "demo":
         # On a phone the sidebar starts closed: say where your own courses are.
-        st.caption("**See your own courses:** open the sidebar (**»** at the top left) → *Your data* → **My Canvas**, "
-                   "paste a Canvas token, Connect. Your week appears by itself.")
+        st.caption("**Fictional demo student.** Your own courses: open the sidebar (**»** at the top left), paste "
+                   "a Canvas token, Connect. **ⓘ** → *Demo student* changes the date or the data.")
 
     c1, c2, _ = st.columns([1, 1.3, 1.5])
     cfg = llm_config()
     key = demo_cache_key()
     cached = cached_run(key)
-    no_ai = ("The AI plan isn't available on this server right now. Quick plan ranks the Canvas data with the same "
-             "rule, by code; it doesn't read syllabi, so syllabus-only exams and milestones are missing."
+    no_ai = ("Connect your Parley key to use the AI plan (sidebar, under your Canvas connection). Quick plan ranks "
+             "the Canvas data with the same rule, by code; it doesn't read syllabi, so syllabus-only exams and "
+             "milestones are missing."
              if PUBLIC_LEAN else "Add an API key in the sidebar, or use the quick plan.")
     # A fixed key: the button keeps its identity when its help text changes (cache state), so a
     # click is never dropped.
+    ai_help = ("Reads every course with the AI, syllabi included: adds the deadlines Canvas doesn't list "
+               "and explains each priority (about a minute).")
     run_ai = c1.button("✨ AI plan", key="ai_plan", type="primary", disabled=cfg is None and cached is None,
-                       help=("Same data as a recorded run: replayed at $0." if cached else None if cfg else no_ai))
+                       help=(ai_help + " Same data as a recorded run: replayed at $0." if cached
+                             else ai_help if cfg else no_ai))
     run_quick = c2.button("⚡ Quick plan (free)", key="quick_plan",
-                          help="The same scoring rule, by code only, on the Canvas data (it does not read syllabi). "
-                               "No AI, no key needed.")
+                          help="Your week from Canvas in a few seconds, by code only: free, no AI, "
+                               "but no syllabus-only deadlines.")
 
     # Right after Connect: the week from Canvas at once (code only); then the AI plan reads the
     # syllabi and replaces it. The AI run starts at the end of main(), after every tab is drawn
@@ -1342,6 +1840,15 @@ def tab_priorities() -> None:
     if run_ai or run_quick:
         ss().pop("auto_ai_pending", None)                  # the student took over
     auto = live and bool(ss().pop("auto_plan", False)) and not (run_ai or run_quick)
+    auto_ai = auto_ai_on()
+    if run_ai or run_quick:
+        ss().pop("restore_pending", None)
+    elif live and ss().get("restore_pending") and ss().get("lastplan_known") is not None:
+        # The browser's answer came after the Quick plan was drawn: switch to the saved AI plan.
+        ss().pop("restore_pending", None)
+        plan_now = ss().get("plan")
+        if plan_now is None or plan_now.mode == "scorer_only":
+            restore_last_plan()
     resume = (live and bool(ss().get("auto_ai_pending")) and not (run_ai or run_quick)
               and ss().plan is not None and ss().plan.mode == "scorer_only")   # a click stopped it: go on
     progress = st.container()
@@ -1355,12 +1862,16 @@ def tab_priorities() -> None:
             make_quick_plan()
         except SourceError as e:
             st.error(md(e))
+    elif auto and not auto_ai and restore_last_plan():
+        pass                                               # the last AI plan, under 24 h old, at $0
     elif auto and allow_free_compute():
         try:
             make_quick_plan()
         except SourceError as e:
             st.error(md(e))
-    if (auto and ss().plan is not None) or resume:
+        if not auto_ai and ss().get("lastplan_known") is None:
+            ss().restore_pending = True                    # the browser has not answered yet
+    if (auto and auto_ai and ss().plan is not None) or resume:
         if cfg is None:
             ss().pop("auto_ai_pending", None)
             st.caption("The AI step isn't available right now, so syllabus-only deadlines are missing from this plan.")
@@ -1401,7 +1912,6 @@ def tab_priorities() -> None:
     show_plan(plan)
     if PUBLIC_LEAN:
         day_by_day(plan)
-        keep_it_footer()
 
 
 def day_by_day(plan: Plan) -> None:
@@ -1470,6 +1980,13 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
     uncapped = owner_uncapped(cfg)          # lean owner: no caps, no rate limits, not booked as visitors' spend
     shared = (not uncapped) and ss().llm_mode == "shared" and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
     owner_run = ss().llm_mode == "owner" and is_owner() and bool(OWNER_KEY) and cfg.api_key == OWNER_KEY
+    own = on_parley(cfg)
+    if own:
+        shared = False
+        if parley_left() < min(RUN_CAP, 0.02):
+            st.error(f"Your Parley limit for this month is reached (${parley_spent():.2f} of ${parley_limit():.2f}). "
+                     "Use the Quick plan, or tick the box in the sidebar to allow up to 90% of your credits.")
+            return
     run_id = uuid.uuid4().hex
     if shared:
         # Reserve the per-run cap first: refused unless spend + runs in progress + this run fit.
@@ -1506,8 +2023,14 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
         except SourceError as e:
             st.error(md(e))
             return
+        tape = None
+        if ss().source_mode == "canvas":
+            tape = lastplan.TapeRecorder(ws.source)   # what Canvas answered, to show this plan again later
+            ws.source = tape
 
         def budget_check(cost_so_far: float):
+            if own and parley_spent() >= parley_limit():
+                return "your Parley limit for this month was reached"
             if not shared:
                 return None
             day, total = LEDGER.shared_spend()  # already includes this run's spend (booked per call)
@@ -1524,6 +2047,8 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                 # st.* call raise, and the money is already spent.
                 if shared and ev.get("type") == "llm":
                     LEDGER.add_shared_spend(float(ev.get("cost_usd") or 0.0), run_id)
+                if own and ev.get("type") == "llm":
+                    book_parley(float(ev.get("cost_usd") or 0.0))
                 if ev.get("type") == "tool":
                     args = ", ".join(f"{k}={v}" for k, v in (ev.get("args") or {}).items() if k != "notes")[:80]
                     mark = "⚠️" if ev.get("is_error") else "🔧"
@@ -1534,7 +2059,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                                 f"${float(ev.get('cost_usd') or 0):.4f}")
                 elif ev.get("type") == "fallback":
                     st.markdown(f"↩️ falling back to the code-only plan: {md(ev.get('reason'))}")
-            limits = RunLimits(max_cost_usd=RUN_CAP)
+            limits = RunLimits(max_cost_usd=min(RUN_CAP, parley_left()) if own else RUN_CAP)
             recorder = replay.RecordingProvider(cfg)
             plan = run_agent(ws, cfg, limits, on_event=on_event, budget_check=budget_check, provider=recorder)
             box["done"] = (plan, ws)       # a plain dict: no Streamlit call, so no click can stop this line
@@ -1550,6 +2075,8 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                 ss().replay_failed.discard(key)     # the fresh recording is served from now on
             except Exception:
                 pass
+        if tape is not None:
+            keep_last_plan(tape.tape, recorder.turns, plan, ws, cfg)
         try:
             if apply_checkins(ws):   # work the student already checked in as done stays out
                 plan = rebuilt(ws, plan)
@@ -1557,6 +2084,9 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             pass
         ss().plan, ss().plan_ws = plan, ws
         box.clear()
+        if own:
+            ss().pop("auto_ai_pending", None)   # what run_auto_ai does after this call
+            st.rerun()          # the sidebar shows this month's spend (and a disconnection at the limit)
     finally:
         if shared:
             LEDGER.release_shared(run_id)
@@ -1583,55 +2113,6 @@ def claim_badge(plan: Plan, it) -> None:
                     "The date above is the one in Canvas.")
 
 
-def read_aloud_doc(text: str) -> str:
-    """The read-aloud button's HTML. The text (titles come from data, so: untrusted) is JSON-encoded,
-    ASCII only, with every <, > and & as a \\u escape: no angle bracket reaches the page, so it can
-    never leave the JavaScript string or close the script tag."""
-    payload = (json.dumps(str(text)[:4000], ensure_ascii=True)
-               .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
-    return (
-        """<style>html,body{margin:0;padding:0;overflow:hidden;background:transparent}</style>
-        <button id="b" type="button" aria-label="Read the summary aloud" title="Read the summary aloud" style="font:14px -apple-system,Segoe UI,Helvetica,Arial,sans-serif;padding:4px 12px;
-        border:1px solid #d0d5dd;border-radius:8px;background:#fff;cursor:pointer">🔊 Read aloud</button>
-        <script>
-        const t = """ + payload + """;
-        const b = document.getElementById("b");
-        if (window.speechSynthesis) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; }
-        b.onclick = () => {
-          const s = window.speechSynthesis;
-          if (!s) { b.textContent = "No voice in this browser"; return; }
-          if (s.speaking) { s.cancel(); b.textContent = "🔊 Read aloud"; return; }
-          const u = new SpeechSynthesisUtterance(t);
-          // The most natural English voice this browser has: a neural/natural/enhanced male voice
-          // first (Edge "Andrew/Guy (Natural)", Chrome "Google UK English Male", Mac "Evan/Tom
-          // (Enhanced)", "Daniel", "Alex"), never a novelty voice; slightly quicker than default.
-          const vs = s.getVoices().filter(v => /^en[-_]/i.test(v.lang));
-          const novelty = /(albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|kathy|grandpa|rocko|eddy|reed|sandy|shelley)/i;
-          const male = /(andrew|brian|guy|christopher|eric|roger|steffan|davis|tony|jason|ryan|william|evan|tom|nathan|aaron|arthur|daniel|alex|oliver|thomas|google uk english male|\bmale\b)/i;
-          const natural = /(natural|neural|premium|enhanced|online)/i;
-          const ok = vs.filter(v => !novelty.test(v.name)).sort((a, b) => (b.localService ? 1 : 0) - (a.localService ? 1 : 0));
-          const pick = ok.find(v => natural.test(v.name) && male.test(v.name)) || ok.find(v => /google uk english male/i.test(v.name))
-                    || ok.find(v => male.test(v.name) && /en[-_]US/i.test(v.lang)) || ok.find(v => male.test(v.name))
-                    || ok.find(v => natural.test(v.name)) || ok.find(v => /en[-_]US/i.test(v.lang)) || null;
-          if (pick) { u.voice = pick; u.lang = pick.lang; } else { u.lang = "en-US"; }
-          u.rate = 1.1;
-          u.onend = () => { b.textContent = "🔊 Read aloud"; };
-          s.speak(u); b.textContent = "⏹ Stop";
-        };
-        </script>""")
-
-
-def read_aloud(text: str, key: str) -> None:
-    """A 🔊 button that reads `text` with the browser's built-in speech (Web Speech API): no key and
-    no cost for us. (Some browsers use online voices, so the text may go to the browser's vendor.)"""
-    doc = read_aloud_doc(text)
-    if hasattr(st, "iframe"):                 # st.components.v1.html is deprecated in newer Streamlit
-        st.iframe(doc, height=46)
-    else:
-        import streamlit.components.v1 as components
-        components.html(doc, height=46)
-
-
 def _ranked_index(plan: Plan) -> dict:
     out = {}
     for r in [e.ranked for e in plan.entries] + list(getattr(plan, "more", []) or []) + list(plan.later) + list(plan.no_date):
@@ -1643,32 +2124,31 @@ def _line_label(i: int, ln) -> str:
     return f"{i}. {ln.text}" + ("  ⚠️ check date" if ln.tags else "")
 
 
+brief = render.brief      # one or two sentences of untrusted text (shared with the plan.md download)
+
+
 def item_details(plan: Plan, r, entry) -> None:
+    """What opens under a priority (Dec 2): the 🤖 reason, the instructions as Canvas (or the
+    syllabus) gives them, and the link. Score, bucket and first step are left out."""
     it = r.item
     claim_badge(plan, it)
-    if entry is not None:
+    if entry is not None and entry.why:
         st.markdown(("🤖 " if entry.from_model else "") + md(entry.why))
-        st.markdown(f"→ *First step:* {md(entry.first_step)}")
-    st.caption(f"Why this rank (score {r.score}): " + "; ".join(md(x) for x in r.reasons))
-    if it.evidence:
-        st.caption(f"Syllabus quote: “{md(it.evidence)}”")
-    pts = f" · {it.points:g} pts" if it.points else ""
-    course = (getattr(plan, "labels", None) or {}).get(it.course_id) or it.course_name
-    st.caption(f"{md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(pts)} · {md(course)} · "
-               f"{item_link('open in Canvas', it.url) if live_links() else 'source: ' + md(it.source)}"
-               + ("" if entry is None or entry.from_model else " · note written by code"))
+    if "suspicious_text" in (it.flags or []):
+        st.caption("📝 Instructions not shown: they contain text aimed at an AI (see **ⓘ** → *Checks on your data*).")
+    elif it.description and brief(it.description):
+        st.caption(f"📝 {md(brief(it.description))}")
+    elif it.evidence:
+        st.caption(f"📄 Syllabus: “{md(brief(it.evidence))}”")
+    if live_links() and it.url:
+        st.caption(md_link("Open in Canvas ↗", it.url))
 
 
 def render_week(plan: Plan | None, week, details: bool, key: str) -> None:
     """The student's weekly-plan format. With `details`, each line opens its notes and reasons."""
     idx = _ranked_index(plan) if plan is not None else {}
     entries = {e.ranked.item.id: e for e in plan.entries} if plan is not None else {}
-    h, b = st.columns([4, 1.3], vertical_alignment="center")
-    h.markdown(f"**{md(week.urgent_title)}**")
-    with b:   # what it reads follows the calendar switch, like the screen
-        import dataclasses
-        said = week if ss().get("show_calendar", True) else dataclasses.replace(week, calendar=[])
-        read_aloud(summary.spoken(said), key)
+    st.markdown(f"**{md(week.urgent_title)}**")       # no read-aloud button since Dec 3
     if getattr(week, "incomplete", False):
         st.warning(summary.INCOMPLETE + " Press Quick plan to try again.")
     nothing = ("Nothing is due in the next 7 days." if plan is not None and plan.mode == "agent"
@@ -1708,7 +2188,10 @@ def show_plan(plan: Plan) -> None:
     more = list(getattr(plan, "more", None) or [])
     made = {"agent": "AI plan", "scorer_only": "Quick plan (code only, no syllabus reading)",
             "agent_fallback": "Code-only plan (the AI step did not finish)"}.get(plan.mode, "Plan")
-    if u.get("replayed"):
+    if u.get("restored_made"):
+        made = (f"Your last AI plan, made {lastplan.age_text(int(u['restored_made']))} and shown again at $0. "
+                "⚡ Quick plan reads Canvas again (free); ✨ AI plan makes a new one")
+    elif u.get("replayed"):
         made = (f"Recorded AI run ({md(u.get('model'))}, {md(str(u.get('recorded_at') or '')[:10])}), replayed through "
                 "the real tools and scorer · Cost now: $0")
     elif plan.mode == "agent":
@@ -1717,6 +2200,15 @@ def show_plan(plan: Plan) -> None:
               or getattr(plan, "summary_from_model", False))
     st.caption(f"{made}." + (" 🤖 AI explanation; dates, order and links are set by code." if has_ai
                              else " Order, dates and links are set by code."))
+    if u.get("restored_made"):
+        ws = ss().get("plan_ws")
+        passed = sum(1 for e in plan.entries if ws is not None and e.ranked.item.due_utc
+                     and ws.now < e.ranked.item.due_utc <= utcnow())
+        if passed:
+            st.warning(f"{passed} deadline{'s' if passed > 1 else ''} in this plan passed since it was made: "
+                       "press ⚡ Quick plan for your week as it is now.")
+    elif plan.mode == "scorer_only" and ss().source_mode == "canvas" and llm_config() is not None:
+        st.caption("Syllabus-only deadlines (exams, cases, milestones Canvas doesn't list) appear with ✨ AI plan.")
 
     week = getattr(plan, "week", None)
     if week is not None:
@@ -1727,17 +2219,16 @@ def show_plan(plan: Plan) -> None:
     # On the public app only code-made warnings are shown: the model's own "warnings" were often
     # invented (e.g. "ignored AI-aimed text" where code found none); code reports injections and
     # changed dates itself.
+    # Text aimed at an AI: on the public app it is listed under ⓘ → Checks on your data (Dec 2),
+    # not on the week: it never changes the plan, and real courses about AI raise a few false alarms.
     model_ws = getattr(plan, "model_warnings", None) or []
     shown_warnings = [w for w in plan.warnings
                       if not (PUBLIC_LEAN and w in model_ws and not claims.CHANGE.search(w))]
-    if plan.flags or shown_warnings:
-        n = len(group_flags(plan.flags)) + len(shown_warnings)
+    page_flags = [] if PUBLIC_LEAN else plan.flags
+    if page_flags or shown_warnings:
+        n = len(group_flags(page_flags)) + len(shown_warnings)
         with st.expander(f"⚠️ Warnings ({n})"):
-            for ref, fs in group_flags(plan.flags).items():
-                rules = ", ".join(sorted({str(f.get("rule", "")).replace("_", " ") for f in fs}))
-                hidden = " Part of it is hidden from human readers." if any(f.get("hidden") for f in fs) else ""
-                st.markdown(f"- {md(fs[0].get('course'))}: `{code(ref)}` contains text aimed at an AI ({md(rules)}).{hidden} **Ignored.**")
-                st.caption(f"“{md(str(fs[0].get('excerpt') or '')[:200])}”")
+            flag_lines(page_flags)
             for w in shown_warnings:
                 st.markdown(f"- {'🤖 ' if w in (getattr(plan, 'model_warnings', None) or []) else ''}{md(w)}")
 
@@ -1748,8 +2239,32 @@ def show_plan(plan: Plan) -> None:
             for r in rest:
                 tag = " · ⚠️ check date" if claims.has_claim(r.item) else ""
                 course = (getattr(plan, "labels", None) or {}).get(r.item.course_id) or r.item.course_name
-                st.markdown(f"- {md(_due(r, plan.tzname))}: {md(course)}: {item_link(r.item.title, r.item.url)}"
-                            f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
+                line = (f"- {md(_due(r, plan.tzname))}: {md(course)}: {item_link(r.item.title, r.item.url)}"
+                        f" · {md(scorer.BUCKET_LABEL.get(r.bucket, r.bucket))}{md(tag)}")
+                if r.bucket != "overdue":
+                    st.markdown(line)
+                    continue
+                c1, c2 = st.columns([8, 1], vertical_alignment="center")
+                c1.markdown(line)
+                c2.button("Ignore", key=f"ignore_{r.item.id}", type="tertiary", on_click=ignore_item,
+                          args=(r.item.id, f"{course}: {r.item.title}"),
+                          help="Given up for good: off your plan and the missing line. "
+                               + ("Remembered on this browser." if ss().get("memory_known") else "For this session."))
+    ignored = ignored_now()
+    if ignored:
+        titles = {}
+        for ws in _workspaces():
+            for iid in ignored:
+                it = ws.items.get(iid)
+                if it is not None:
+                    titles[iid] = f"{(getattr(plan, 'labels', None) or {}).get(it.course_id) or it.course_name}: {it.title}"
+        shown = [iid for iid in ignored if iid in titles or ignored[iid].get("label")]
+        if shown:
+            with st.expander(f"Ignored ({len(shown)})"):
+                for iid in shown:
+                    c1, c2 = st.columns([8, 1], vertical_alignment="center")
+                    c1.markdown(f"- {md(titles.get(iid) or ignored[iid].get('label'))}")
+                    c2.button("Restore", key=f"unignore_{iid}", type="tertiary", on_click=unignore_item, args=(iid,))
     if not PUBLIC_LEAN and plan.mode == "agent" and plan.summary and getattr(plan, "summary_from_model", False):
         with st.expander("🤖 The AI's overview"):
             st.markdown(md(plan.summary))
@@ -1778,7 +2293,10 @@ def exports(plan: Plan, more: list) -> None:
         items = ics_items(plan, more, ss().get("plan_ws"), own_items())
         ics_text = export_ics(items, tzname=plan.tzname)
         d1.download_button("📅 Deadlines (.ics)", ics_text, file_name="deadlines.ics", mime="text/calendar",
-                           help="Import into Outlook / Google / Apple Calendar.", on_click="ignore")
+                           help="Every open deadline of the semester (no classes), for Outlook, Google or Apple "
+                                "Calendar. Import it again later into the same calendar: each deadline keeps its ID, "
+                                "so calendars that match IDs (Google) update it instead of adding a copy.",
+                           on_click="ignore")
     except Exception:
         pass
     key = "ics_text_" + str(getattr(plan, "plan_id", ""))
@@ -1786,7 +2304,7 @@ def exports(plan: Plan, more: list) -> None:
         del ss()[old]                         # one calendar file per session: the plan on screen
     ss()[key] = ics_text
     try:
-        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan), file_name="plan.md", mime="text/markdown",
+        d2.download_button("⬇️ Plan (.md)", render.plan_markdown(plan, links=live_links()), file_name="plan.md", mime="text/markdown",
                            on_click="ignore")
     except Exception:
         d2.caption("The plan could not be exported.")
@@ -2630,6 +3148,15 @@ def how_it_works_text(text: str, connect: bool) -> str:
                   lambda m: m.group(2) if m.group(1) == keep else "", text, flags=re.S)
 
 
+def flag_lines(flags) -> None:
+    """One line per item holding text aimed at an AI, with an excerpt."""
+    for ref, fs in group_flags(flags).items():
+        rules = ", ".join(sorted({str(f.get("rule", "")).replace("_", " ") for f in fs}))
+        hidden = " Part of it is hidden from human readers." if any(f.get("hidden") for f in fs) else ""
+        st.markdown(f"- {md(fs[0].get('course'))}: `{code(ref)}` contains text aimed at an AI ({md(rules)}).{hidden} **Ignored.**")
+        st.caption(f"“{md(str(fs[0].get('excerpt') or '')[:200])}”")
+
+
 def tab_checks() -> None:
     """What the safeguards found in the data on screen, and what they did."""
     from chief import checks
@@ -2637,13 +3164,17 @@ def tab_checks() -> None:
                "ask: is this what I would have done?")
     plan, ws = ss().get("plan"), ss().get("plan_ws")
     if ws is None:
-        st.info("Make a plan first (Your week tab).")
+        st.info("Make a plan first.")
         return
     hidden = getattr(ss().canvas, "hidden_courses", None) if ss().source_mode == "canvas" else None
     for c in checks.report(ws, plan, hidden_courses=hidden):
         st.markdown(f"**{md(c.name)}: {c.found}** · {md(c.did)}")
         if c.examples:
             st.caption("e.g. " + " · ".join(md(x) for x in c.examples))
+    if PUBLIC_LEAN and plan is not None and plan.flags:
+        st.markdown(f"**Text aimed at an AI, item by item ({len(group_flags(plan.flags))})** · ignored by the AI; "
+                    "the item stays in your plan with its Canvas date.")
+        flag_lines(plan.flags)
 
 
 CODE_MAP = [("The loop", "chief/agent.py", "run_agent: call the model, run the tools it asks for, stop at submit_plan or a cap"),
@@ -2672,6 +3203,31 @@ def tab_about() -> None:
     st.markdown(text.replace("{{CODE_MAP}}", code_map_md()))
 
 
+INFO_SECTIONS = [("How it works", "tab_about"), ("Checks on your data", "tab_checks"), ("Evals", "tab_evals"),
+                 ("Trace", "tab_trace")]
+
+
+def info_body() -> None:
+    """The ⓘ window (lean app): what is specific to this project, the checks on the data on
+    screen, the evals and the trace; the demo editor too while the demo student is shown."""
+    sections = [(name, globals()[fn]) for name, fn in INFO_SECTIONS]
+    # On the demo, its editor comes first: an edit reruns the page, and the window opens again on it.
+    sections.insert(0 if ss().source_mode == "demo" else 1, ("Demo student", demo_switch_tab))
+    subtabs = st.tabs([name for name, _ in sections])
+    for j, (sub, (_, body)) in enumerate(zip(subtabs, sections)):
+        with sub:
+            guarded(body, f"reset_demo_i{j}")
+
+
+def _info_dismissed() -> None:
+    ss().info_open = False
+
+
+@st.dialog("How this plan is made", width="large", on_dismiss=_info_dismissed)
+def info_dialog() -> None:
+    info_body()
+
+
 def tab_hood() -> None:
     hood = LEAN_HOOD_TABS if PUBLIC_LEAN else HOOD_TABS
     subtabs = st.tabs([name for name, _ in hood])
@@ -2686,7 +3242,7 @@ LEAN_HOOD_TABS = [("How it works", tab_about), ("Checks on your data", tab_check
                   ("Trace", tab_trace), ("Demo data", tab_demo)]
 TABS = [("Priorities", tab_priorities), ("Calendar", tab_calendar), ("Make it automatic", tab_automatic),
         ("Under the hood", tab_hood)]
-LEAN_TABS = [("Your week", tab_priorities), ("Under the hood", tab_hood)]   # one tab for the week (Nov 29)
+LEAN_TABS = [("Your week", tab_priorities)]   # one page since Dec 1: the rest is behind the ⓘ button
 
 
 def guarded(body, reset_key: str | None, failed: str = "This tab could not be shown", where: str = "") -> bool:
@@ -2734,14 +3290,31 @@ def main() -> None:
         log_failure("sidebar", e)
         st.sidebar.error(f"The sidebar could not be shown ({type(e).__name__}).")
     shown = LEAN_TABS if PUBLIC_LEAN else TABS
-    tabs = st.tabs([name for name, _ in shown])
-    for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
-        with tab:
-            guarded(body, f"reset_demo_{i}")
+    if len(shown) == 1:
+        guarded(shown[0][1], "reset_demo_0")        # one page: no tab bar
+    else:
+        tabs = st.tabs([name for name, _ in shown])
+        for i, (tab, (_, body)) in enumerate(zip(tabs, shown)):
+            with tab:
+                guarded(body, f"reset_demo_{i}")
+    if PUBLIC_LEAN and ss().get("info_open"):
+        info_dialog()                               # after the week: a demo change is already applied to it
     guarded(browser_memory_sync, None, "This browser's saved connection could not be updated")
+    guarded(last_plan_sync, None, "This browser's last AI plan could not be updated")
     slot, _RUN.auto_slot = getattr(_RUN, "auto_slot", None), None
     if slot is not None:
         guarded(lambda: run_auto_ai(slot), None, "The AI plan could not be made", where="run_auto_ai")
 
 
-main()
+def _under_streamlit() -> bool:
+    """True under `streamlit run` and AppTest; False when a test imports this file for its
+    helpers (bare mode). Drawing the page in bare mode left an open form behind (Dec 2)."""
+    try:
+        from streamlit.runtime.scriptrunner import get_script_run_ctx
+        return get_script_run_ctx() is not None
+    except Exception:
+        return True
+
+
+if _under_streamlit():
+    main()

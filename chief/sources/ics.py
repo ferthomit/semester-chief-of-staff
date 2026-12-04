@@ -514,6 +514,11 @@ def _high_stakes(item: Item) -> bool:
     return is_major(item) or has_claim(item)
 
 
+def _sequence(stamp: datetime) -> int:
+    """Minutes since 2026-01-01 UTC: grows with each download, so the later file wins."""
+    return max(0, int((stamp - datetime(2026, 1, 1, tzinfo=timezone.utc)).total_seconds() // 60))
+
+
 def export_ics(
     items: list[Item],
     *,
@@ -561,8 +566,12 @@ def export_ics(
         uid = _clean(item.id).replace("\n", " ")
 
         ev = icalendar.Event()
-        ev.add("uid", f"{uid}@{UID_DOMAIN}")
+        ev.add("uid", f"{uid}@{UID_DOMAIN}")   # the same for an item in every download
         ev.add("dtstamp", stamp)
+        # A later download is a newer version of the same event: calendars that match UIDs on
+        # import (Google) update it instead of adding a copy (Dec 3).
+        ev.add("sequence", _sequence(stamp))
+        ev.add("last-modified", stamp)
         if item.time_known:
             ev.add("dtstart", due)
             ev.add("duration", timedelta(minutes=15))

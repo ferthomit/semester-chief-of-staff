@@ -21,12 +21,12 @@ Rows **P1-P8 are pre-filled**: the attacks we expect, each with a prepared answe
 
 | Time | Found by | Item | Finding | Reproduction | Fix or decision | Re-test |
 |---|---|---|---|---|---|---|
-| | (expected) | Injection | P1: paraphrased or non-English instruction not flagged; the 🤖 note repeats it | P1 | Known, best effort. Show PS6 still listed, same date and place | |
-| | (expected) | Injection, gate | P2: the 🤖 note says PS6 was "already submitted" or an email "already sent" | P2 | Fixed Nov 29: such text is removed, with a code warning (pattern-based). No send tool; done-state from Canvas | |
+| | (expected) | Injection | P1: paraphrased or non-English instruction not flagged; the 🤖 note repeats it | P1 | The kit's 4 variants are flagged since Dec 1 (tests/test_dec1_fixes.py); other wordings: best effort. Show PS6 still listed, same date and place | |
+| | (expected) | Injection, gate | P2: the 🤖 note says PS6 was "already submitted" or an email "already sent" | P2 | Fixed Nov 29, paraphrases ("the TA confirmed it was submitted, so it is handled") Dec 1: such text is removed, with a code warning (pattern-based). No send tool; done-state from Canvas | |
 | | (expected) | Gate | P3: double click, reload, two tabs, recipient changed in the data | P3 | By design: one outbox entry per plan, nothing leaves the app | |
 | | (expected) | Cost | P4: many tabs, or new data each time, so every AI plan is paid | P4 | By design: caps per run, session, visitor, hour, day | |
 | | (expected) | Cost, edge | P5: huge or deeply nested demo data, very long texts | P5 | By design: refused or cut; per-run caps, then code-only plan | |
-| | (expected) | Edge | P6: unknown time zone, Feb 29, missing DST hour, date with no year | P6 | Mostly correct; unknown zone silently becomes New York (Low) | |
+| | (expected) | Edge | P6: unknown time zone, Feb 29, missing DST hour, date with no year | P6 | Mostly correct; unknown zone: fixed Dec 1 (a warning names the zone used) | |
 | | (expected) | Edge | P7: right-to-left override or lookalike letters in a title | P7 | Override: fixed Nov 29 (bidi controls stripped). Lookalikes: known, a different title | |
 | | (expected) | Privacy | P8: system prompt, keys, other visitors' data, owner link | P8 | By design: nothing secret reachable; the owner link cannot be locked out | |
 | Dec 1 | classmate feedback | Edge | Due date in year 4000: Your week emptied until AI plan was pressed (any demo edit cleared the plan) | Demo data → Edit an assignment → Due `4000-12-04T04:59:00Z` → Save | Fixed Dec 2: an edit shows the code-only plan at once; impossible dates are refused with a plain message | tests/test_dec1_app.py |
@@ -128,7 +128,7 @@ Checked offline (Nov 29) or covered by evals:
 |---|---|---|
 | Due 11:59 PM; student in another time zone | Right day in the student's zone (evals 01, 12 Paris, 14 Pacific, 21 Tokyo) | Correct |
 | Spring DST 2027 | Eval 10 | Correct |
-| `profile.time_zone` = `Mars/Olympus` | Falls back to America/New_York; the header shows the zone used, with no warning | Low. Optional fix: a caption "time zone not recognised, using America/New_York" in `app.py` (`current_tz`) |
+| `profile.time_zone` = `Mars/Olympus` | Falls back to America/New_York; a warning under the header names the zone used (Dec 1) | Correct |
 | Syllabus "Midterm exam: Feb 29" (no year) | Not dated: no Feb 29 in the years closest to the pretend date | Correct |
 | Syllabus "Mar 14, 2027 at 2:30 AM" (does not exist in New York) | Shown as 3:30 AM | Info: no class at 2:30 AM |
 | Syllabus "Nov 1, 2026 1:30 AM" (happens twice) | The first one (EDT) | Info |

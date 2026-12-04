@@ -25,6 +25,24 @@ from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now, make_semester
 ROOT = Path(__file__).resolve().parents[1]
 APP = str(ROOT / "app.py")
 FAKE_KEY = "test-shared-key-not-real"
+PARLEY_KEY = "test-parley-key-not-real-0000"
+
+
+def with_parley(at, key: str = PARLEY_KEY):
+    """The student's own Parley key in this session (the AI runs on it since Dec 3)."""
+    at.session_state["parley_key"] = key
+    at.run()
+    return at
+
+
+def connect_parley_ui(at, monkeypatch, key: str = PARLEY_KEY, answer: str = "ok"):
+    """Sidebar → 🔑 Connect to Parley API → paste → Connect Parley (Parley's answer is faked)."""
+    from chief import parley
+    monkeypatch.setattr(parley, "check_key", lambda k, timeout_s=10.0: answer)
+    next(t for t in at.sidebar.text_input if t.label == "Parley API key").set_value(key)
+    button(at, "Connect Parley").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
 SUBMIT = ("submit_plan", {"summary": "Scripted plan.", "notes": [], "warnings": []})
 
 
@@ -75,8 +93,12 @@ def no_model(monkeypatch):
     monkeypatch.setattr(agent, "make_provider", boom)
 
 
-def new_app() -> AppTest:
+def new_app(demo: bool = True) -> AppTest:
+    """The lean app. It opens on My Canvas (empty until connected) since Dec 2; most tests are
+    about the fictional student, so they open it the way a shared link does: ?demo."""
     at = AppTest.from_file(APP, default_timeout=60)
+    if demo:
+        at.query_params["demo"] = ""
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     return at
@@ -103,7 +125,26 @@ def tab_labels(at) -> list[str]:
     return [t.label for t in at.tabs]
 
 
+def to_my_canvas(at) -> AppTest:
+    """ⓘ → Demo student → Leave the demo (the sidebar radio is gone since Dec 2)."""
+    open_info(at)
+    next(b for b in at.button if str(b.label).startswith("← ")).click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state["source_mode"] == "canvas"
+    return at
+
+
+def open_info(at) -> AppTest:
+    """The ⓘ window next to the title (lean app since Dec 1): How it works, Checks, Evals,
+    Trace and, on the demo, the Demo data editor."""
+    if not any(t.label == "How it works" for t in at.tabs):
+        button(at, "ⓘ").click().run()
+        assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
 def apply_json(at, snap) -> AppTest:
+    open_info(at)
     ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
     ta.set_value(json.dumps(snap))
     button(at, "Apply JSON").click().run()
@@ -112,6 +153,7 @@ def apply_json(at, snap) -> AppTest:
 
 
 def add_announcement(at, body="<p>Problem Set 6 has moved.</p>") -> AppTest:
+    open_info(at)
     ta = next(t for t in at.text_area if t.label == "Message (HTML allowed)")
     ta.set_value(body)
     button(at, "Add").click().run()
@@ -132,7 +174,7 @@ def test_lean_app_has_three_tabs_and_no_hidden_surface(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
+    assert top == [] and has_button(at, "ⓘ")                      # one page since Dec 1: the rest is behind ⓘ
     labels = [str(t.label) for t in at.text_input] + [str(t.label) for t in at.sidebar.text_input]
     for hidden in ("API key", "Model", "Canvas URL", "Canvas access token", "Calendar link (optional .ics)",
                    "Owner passcode", "Check in", "What", "When should it email you?"):
@@ -400,11 +442,11 @@ def test_pretend_date_changes_take_effect_every_time(monkeypatch):
     from datetime import date
     no_model(monkeypatch)
     at = new_app()
-    w = at.sidebar.date_input(key="demo_anchor_input")
+    w = open_info(at).date_input(key="demo_anchor_input")
     w.set_value(date(2026, 12, 4)).run()
     assert at.session_state["demo_anchor"] == date(2026, 12, 4)
     assert at.session_state["plan"].mode == "scorer_only"            # the new day's week at once (Dec 1)
-    at.sidebar.date_input(key="demo_anchor_input").set_value(date(2026, 12, 3)).run()
+    open_info(at).date_input(key="demo_anchor_input").set_value(date(2026, 12, 3)).run()
     assert at.session_state["demo_anchor"] == date(2026, 12, 3)
     assert at.session_state["plan"] is not None and at.session_state["plan"].usage.get("replayed")
 
@@ -419,7 +461,7 @@ def test_full_app_explains_the_full_app(monkeypatch):
 
 def test_a_huge_integer_in_the_json_editor_is_refused_cleanly(monkeypatch):
     no_model(monkeypatch)
-    at = new_app()
+    at = open_info(new_app())
     ta = next(t for t in at.text_area if t.label == "Snapshot JSON")
     ta.set_value('{"a": ' + "1" * 5000 + "}")
     button(at, "Apply JSON").click().run()
@@ -432,13 +474,13 @@ def test_the_pretend_date_stays_in_range(monkeypatch):
     from datetime import date
     no_model(monkeypatch)
     at = new_app()
-    w = at.sidebar.date_input(key="demo_anchor_input")
+    w = open_info(at).date_input(key="demo_anchor_input")
     assert w.min == date(2025, 1, 1) and w.max == date(2028, 12, 31)
 
 
 def test_evals_tab_separates_held_out_and_shows_the_blind_run_and_baseline(monkeypatch):
     no_model(monkeypatch)
-    at = new_app()
+    at = open_info(new_app())
     t = texts(at)
     assert "Only the held-out rates measure quality" in t
     assert "Held-out, blind (Nov 28)" in t and "Regression (added after a fix)" in t
@@ -457,6 +499,7 @@ OWNER_PASS = "test-only-owner-passcode-0123456789"     # fictional, 20+ characte
 def owner_app(monkeypatch, link=True, passcode=OWNER_PASS):
     monkeypatch.setenv("OWNER_PASSCODE", passcode)
     at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["demo"] = ""
     if link:
         at.query_params["owner"] = ""
     at.run()
@@ -528,7 +571,7 @@ def test_the_owner_gets_nothing_else(monkeypatch):
     no_model(monkeypatch)
     at = unlock(owner_app(monkeypatch))
     top = [lab for lab in tab_labels(at) if lab in ("Your week", "Priorities", "Calendar", "Make it automatic", "Under the hood")]
-    assert top == ["Your week", "Under the hood"]                 # one tab for the week (Nov 29)
+    assert top == [] and has_button(at, "ⓘ")                      # one page since Dec 1: the rest is behind ⓘ
     assert at.session_state["llm_mode"] == "shared"                    # the owner key is never used on the lean app
     pid = at.session_state["plan"].plan_id
     at.checkbox(key=f"confirm_{pid}_0").check().run()
@@ -560,8 +603,8 @@ def test_connect_my_canvas_then_plan_on_my_data(monkeypatch):
     monkeypatch.setattr(mailer, "send", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent real email")))
     no_model(monkeypatch)
     at = new_app()
-    assert at.session_state["plan"] is not None                          # the demo, by default
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    assert at.session_state["plan"] is not None                          # the demo (?demo)
+    to_my_canvas(at)
     assert at.session_state["plan"] is None
     labels = [str(t.label) for t in at.sidebar.text_input]
     assert "Canvas access token" in labels and "Calendar link (optional .ics)" in labels
@@ -589,15 +632,8 @@ def test_one_secret_switches_connecting_off(monkeypatch):
     monkeypatch.setenv("PUBLIC_CONNECT", "0")
     no_model(monkeypatch)
     at = new_app()
-    assert not any(r.label == "Your data" for r in at.sidebar.radio)
+    assert at.session_state["source_mode"] == "demo"                   # nothing else to show
     assert "Canvas access token" not in [str(t.label) for t in at.sidebar.text_input]
-
-
-def test_setup_prompt_never_asks_for_a_token_in_chat(monkeypatch):
-    no_model(monkeypatch)
-    at = new_app()
-    code = " ".join(c.value for c in at.sidebar.code)
-    assert "docs/YOUR_CLAUDE.md" in code and "Never ask me to paste my Canvas token" in code
 
 
 def test_how_it_works_page_follows_the_connector_switch():
@@ -610,12 +646,14 @@ def test_how_it_works_page_follows_the_connector_switch():
     assert "<!--" not in on and "<!--" not in off
 
 
-def _connect(monkeypatch):
+def _connect(monkeypatch, auto_ai=False):
     import chief.sources.canvas_live as cl
     from tests.test_redteam_app import fake_canvas_class
     monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
-    at = new_app()
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    at = new_app(demo=False)
+    if auto_ai:
+        with_parley(at)                                            # tickable only with a Parley key (Dec 3)
+        at.sidebar.checkbox(key="auto_ai").check().run()          # off by default since Dec 1
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real")   # sent with the Connect click (a form)
     at.session_state["_cache_before_connect"] = len(replay.CACHE)
     button(at, "Connect").click().run()
@@ -623,10 +661,10 @@ def _connect(monkeypatch):
     return at
 
 
-def test_connect_builds_the_ai_plan_with_no_extra_click(monkeypatch):
+def test_connect_with_auto_ai_builds_the_ai_plan_with_no_extra_click(monkeypatch):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
     scripted(monkeypatch)
-    at = _connect(monkeypatch)
+    at = _connect(monkeypatch, auto_ai=True)
     plan = at.session_state["plan"]
     assert plan is not None and plan.mode == "agent"           # Connect -> quick plan -> AI plan, no click
     assert len(Scripted.made) == 1                              # exactly one AI run
@@ -636,35 +674,31 @@ def test_connect_builds_the_ai_plan_with_no_extra_click(monkeypatch):
     assert len(Scripted.made) == 1
 
 
-def test_connect_without_a_model_still_shows_the_week(monkeypatch):
+def test_connect_without_a_parley_key_shows_the_quick_week_even_if_auto_was_chosen(monkeypatch):
     no_model(monkeypatch)
-    at = _connect(monkeypatch)
+    import chief.sources.canvas_live as cl
+    from tests.test_redteam_app import fake_canvas_class
+    monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
+    at = new_app(demo=False)
+    at.session_state["auto_ai"] = True                          # chosen on an earlier visit; no key now
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real")
+    button(at, "Connect").click().run()
+    assert not at.exception, [e.value for e in at.exception]
     plan = at.session_state["plan"]
     assert plan is not None and plan.mode == "scorer_only" and plan.week.urgent
-    assert "syllabus-only deadlines are missing" in texts(at)
+    box = at.sidebar.checkbox(key="auto_ai_off")
+    assert box.disabled and box.value is False and "Connect your Parley key first" in str(box.help)
 
 
-def test_set_it_up_in_my_claude_button_hands_over_the_setup(monkeypatch):
-    import urllib.parse
+def test_the_set_it_up_in_my_claude_button_is_gone_but_the_guide_still_works(monkeypatch):
     import app
-    assert app.SETUP_LINK.startswith("claude://code/new?q=")
-    prompt = urllib.parse.unquote(app.SETUP_LINK.split("?q=", 1)[1])
-    assert prompt == app.SETUP_PROMPT and len(prompt) < 5000            # within the deep-link limits
-    assert "docs/YOUR_CLAUDE.md" in prompt and "Never ask me to paste my Canvas token" in prompt
+    assert not hasattr(app, "SETUP_LINK") and not hasattr(app, "keep_it_footer")    # removed Dec 3
     guide = (app.ROOT / "docs" / "YOUR_CLAUDE.md").read_text()
     assert "--save-token" in guide and "Never ask the student to paste a token" in guide
-    assert (app.ROOT / "docs" / "STUDENT_CLAUDE_TEMPLATE.md").exists()
-    assert (app.ROOT / "requirements-local.txt").read_text().count("keyring") == 1
     no_model(monkeypatch)
     at = new_app()
-    links = at.get("link_button")
-    assert len(links) == 2 and {lb.proto.url for lb in links} == {app.SETUP_LINK}   # sidebar + under the plan
-    assert "This site is the free trial" in texts(at)
+    assert not at.get("link_button") and "Set it up in my Claude" not in texts(at)
 
-
-# ---------------------------------------------------------------------------
-# Nov 29 audit of the real-data flow (each test uses the exact failing input)
-# ---------------------------------------------------------------------------
 def _canvas_class(courses=None, fail_course=None):
     import chief.sources.canvas_live as cl
     from chief.sources.base import SourceError
@@ -683,8 +717,7 @@ def _canvas_class(courses=None, fail_course=None):
 
 
 def _to_my_canvas(at):
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
-    return at
+    return to_my_canvas(at)
 
 
 def test_connect_is_never_greyed_out_and_an_empty_click_says_why(monkeypatch):
@@ -697,13 +730,19 @@ def test_connect_is_never_greyed_out_and_an_empty_click_says_why(monkeypatch):
     assert "Paste your Canvas token first." in texts(at)
 
 
-def test_your_data_choice_follows_every_click(monkeypatch):
+def test_the_app_opens_on_my_canvas_and_the_demo_is_behind_info(monkeypatch):
     no_model(monkeypatch)
-    at = new_app()
-    radio = lambda: next(r for r in at.sidebar.radio if r.label == "Your data")   # noqa: E731
-    for choice, mode in [("My Canvas", "canvas"), ("Demo student", "demo"), ("My Canvas", "canvas")]:
-        radio().set_value(choice).run()
-        assert at.session_state["source_mode"] == mode, choice
+    at = new_app(demo=False)
+    assert at.session_state["source_mode"] == "canvas" and at.session_state["plan"] is None
+    assert not at.sidebar.radio                                         # no "Your data" choice any more
+    assert "Canvas access token" in [str(t.label) for t in at.sidebar.text_input]
+    assert "Just looking?" in texts(at) and has_button(at, "ⓘ")
+    for _ in range(2):                                                  # there and back, twice
+        open_info(at)
+        button(at, "Show the demo student").click().run()
+        assert at.session_state["source_mode"] == "demo" and at.session_state["plan"] is not None
+        to_my_canvas(at)
+        assert at.session_state["plan"] is None
 
 
 def test_connect_is_rate_limited(monkeypatch):
@@ -751,7 +790,7 @@ def test_one_failing_course_still_gives_the_week_and_says_so(monkeypatch):
 def test_auto_ai_runs_after_every_tab_is_drawn(monkeypatch):
     monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
     scripted(monkeypatch)
-    at = _connect(monkeypatch)
+    at = _connect(monkeypatch, auto_ai=True)
     assert at.session_state["plan"].mode == "agent"
     assert not any("Connect your Canvas in the sidebar first" in i.value for i in at.info)   # Calendar tab drawn
     assert "auto_ai_pending" not in at.session_state
@@ -853,10 +892,13 @@ def test_week_is_minimal_and_under_the_hood_opens_on_how_it_works(monkeypatch):
     no_model(monkeypatch)
     at = new_app()
     assert "The AI's overview" not in " ".join(str(e.label) for e in at.expander)
+    assert not tab_labels(at)                                                      # nothing until ⓘ is pressed
+    at = open_info(at)
     hood = [lab for lab in tab_labels(at) if lab in ("How it works", "Checks on your data", "Evals", "Trace", "Demo data")]
-    assert hood[:2] == ["How it works", "Checks on your data"]
+    assert hood == ["How it works", "Checks on your data", "Evals", "Trace"]
+    assert [t.label for t in at.tabs][:2] == ["Demo student", "How it works"]     # on the demo, its editor first
     t = texts(at)
-    assert "agent = loop + prompt + tools" in t and "chief/agent.py" in t          # the code map, live
+    assert "How a plan is made" in t and "agent = loop" not in t                  # this project only (Dec 1)
     assert "Past deadlines Canvas marks missing:" in t                             # checks on the demo data
     assert "8 places" not in t                                                     # general wording
 
@@ -873,10 +915,12 @@ def test_short_names_can_be_changed_without_a_new_run(monkeypatch):
     assert plan.labels[cid].endswith(" Mine") and plan.mode == first.mode
 
 
-def test_read_aloud_picks_a_natural_voice_a_bit_faster():
+def test_the_week_has_no_read_aloud_button(monkeypatch):
+    """Removed on Dec 3 (Alexandre): the summary is read on screen."""
+    no_model(monkeypatch)
+    at = new_app()
     import app
-    doc = app.read_aloud_doc("hello")
-    assert "u.rate = 1.1" in doc and "natural|neural|premium|enhanced" in doc and "novelty" in doc
+    assert not hasattr(app, "read_aloud") and "Read aloud" not in texts(at)
 
 
 

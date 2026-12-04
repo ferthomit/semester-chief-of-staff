@@ -121,19 +121,6 @@ def test_the_summary_never_contains_model_text():
     assert all(set(vars(ln)) == {"item_id", "text", "spoken", "tags"} for ln in w.urgent)
 
 
-# --------------------------------------------------------------------------- read aloud
-def test_read_aloud_text_cannot_escape_the_script():
-    src = (ROOT / "app.py").read_text()
-    ns = {"json": json}
-    exec(src[src.index("def read_aloud_doc"):src.index("def read_aloud(")], ns)
-    evil = "PS6 </script><script>alert(1)</script> <!-- x \u2028 \"quote\" & \\ end"
-    doc = ns["read_aloud_doc"](evil)
-    payload = re.search(r"const t = (.*?);\n", doc, re.S).group(1)
-    assert not set(payload) & set("<>&\u2028\u2029\n")             # nothing the HTML parser could act on
-    assert doc.count("</script>") == 1 and doc.count("<script>") == 1   # only the template's own tags
-    assert json.loads(payload) == evil                               # the voice still reads the exact text
-
-
 # --------------------------------------------------------------------------- the app
 @pytest.fixture
 def lean(monkeypatch, tmp_path):
@@ -147,13 +134,16 @@ def lean(monkeypatch, tmp_path):
 
 def test_priorities_tab_is_minimal(lean):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    at.query_params["demo"] = ""                    # the lean app opens on My Canvas since Dec 2
     at.run()
     assert not at.exception, [e.value for e in at.exception]
     md = [m.value for m in at.markdown]
     assert any(m.startswith("**Priorities by ") for m in md) and "**Important, not urgent**" in md
     labels = [str(e.label).replace("\\", "") for e in at.expander]
     assert any(l.startswith("1. ") for l in labels)                              # lines open their details
-    assert any(l.startswith("⚠️ Warnings (") for l in labels)                     # warnings collapsed
+    assert not any(l.startswith("⚠️ Warnings (") for l in labels)                 # AI-aimed text: under ⓘ (Dec 2)
+    from tests.test_lean import open_info, texts
+    assert "Text aimed at an AI, item by item" in texts(open_info(at))
     assert any(l.startswith("Everything else (") for l in labels)
     assert "### Do now" not in md and "### Not urgent" not in md
     plan = at.session_state["plan"]
@@ -164,6 +154,7 @@ def test_priorities_tab_is_minimal(lean):
 
 def test_one_week_card_whose_lines_open_their_details(lean):
     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
+    at.query_params["demo"] = ""                    # the lean app opens on My Canvas since Dec 2
     at.run()
     md = [m.value.replace("\\", "") for m in at.markdown]
     first = at.session_state["plan"].week.urgent[0].text

@@ -3,9 +3,16 @@
 The browser keeps the connection (Canvas host, token, calendar link, short names) in its local
 storage, encrypted and signed with a key only the server has (Fernet: AES + HMAC). The server
 stores nothing: on each visit a tiny component (`mount`) hands the sealed value to the server,
-which decrypts it in memory and connects. Someone who copies the value gets no token, only what
-this read-only app shows. It ends when the token expires (Canvas rejects it: the value is
-deleted), after MAX_DAYS, on Disconnect, or when the server key changes.
+which decrypts it in memory and connects. Someone who copies the value gets no token, but the
+value itself works as a key to this app for that student's courses: that is why the student
+can choose not to be remembered (a shared computer), and why it ends MAX_DAYS after the token
+was pasted, however often the app is used (an absolute limit, not a sliding one). It also ends
+when Canvas rejects the token (the value is deleted), on Disconnect, or when the server key
+changes.
+
+The key: REMEMBER_SECRET (its only use), else an older secret for compatibility. A secret that
+also serves another purpose (an API key teammates share, the owner passcode) works, but anyone
+who knows it could open a copied value: set REMEMBER_SECRET on the deploy.
 
 Local storage, not a cookie: Streamlit Community Cloud does not pass the browser's cookies to
 the app (tested Nov 29), and a cookie would travel with every request.
@@ -18,13 +25,14 @@ import hmac
 import json
 import os
 import sys
+import time
 import types
 from typing import Optional
 
 MAX_DAYS = 90                    # MIT Canvas tokens last at most 90 days
 MAX_VALUE = 3500
 STORAGE_KEY = "semester-chief-of-staff/canvas"
-_SECRETS = ("COOKIE_SECRET", "CLIENT_HASH_SALT", "SHARED_LLM_API_KEY", "OWNER_PASSCODE")
+_SECRETS = ("REMEMBER_SECRET", "COOKIE_SECRET", "CLIENT_HASH_SALT", "SHARED_LLM_API_KEY", "OWNER_PASSCODE")
 _LABEL = b"semester-chief-of-staff/remember-canvas/v1"
 
 # Runs in the student's browser on every page run. `want`: a sealed value to store, "" to
@@ -72,9 +80,14 @@ def available() -> bool:
 
 
 def seal(data: dict) -> Optional[str]:
+    """Encrypt `data`. Its "i" (when the token was first pasted, Unix seconds) is kept when
+    re-sealing, so MAX_DAYS counts from the paste, not from the last visit."""
     f = _fernet()
     if f is None:
         return None
+    data = dict(data)
+    if not isinstance(data.get("i"), int) or isinstance(data.get("i"), bool):
+        data["i"] = int(time.time())
     value = f.encrypt(json.dumps(data, separators=(",", ":")).encode("utf-8")).decode("ascii")
     return value if len(value) <= MAX_VALUE else None
 
@@ -91,6 +104,11 @@ def unseal(value: object) -> Optional[dict]:
         return None
     if not isinstance(data, dict) or not isinstance(data.get("u"), str) or not isinstance(data.get("t"), str):
         return None
+    issued = data.get("i")
+    if isinstance(issued, int) and not isinstance(issued, bool):
+        age = time.time() - issued
+        if age > MAX_DAYS * 86400 or age < -86400:     # too old, or issued "in the future"
+            return None
     return data
 
 

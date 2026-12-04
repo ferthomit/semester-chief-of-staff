@@ -85,8 +85,7 @@ def _token_field(at):
 
 def test_enter_in_the_token_field_connects(monkeypatch):
     _canvas(monkeypatch)
-    at = new_app()
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    at = new_app(demo=False)
     connect = button(at, "Connect")
     assert connect.proto.is_form_submitter                      # Enter submits a form; a click sends the paste
     assert _token_field(at).form_id == connect.form_id
@@ -95,9 +94,8 @@ def test_enter_in_the_token_field_connects(monkeypatch):
 def test_connect_remembers_the_connection_on_this_browser(monkeypatch):
     _canvas(monkeypatch)
     browser = _browser_sends(monkeypatch, "")                   # a first visit: nothing stored
-    at = new_app()
-    assert at.session_state["source_mode"] == "demo"
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    at = new_app(demo=False)
+    assert at.session_state["source_mode"] == "canvas"         # the app opens on My Canvas (Dec 2)
     _token_field(at).set_value(TOKEN)
     next(t for t in at.sidebar.text_input if t.label.startswith("Calendar link")).set_value("https://cal.example.com/x.ics")
     button(at, "Connect").click().run()
@@ -113,7 +111,7 @@ def test_a_returning_browser_sees_its_week_without_pasting_anything(monkeypatch)
     ids = [c["id"] for c in fake_canvas_class()("u", "t").courses()]
     _browser_sends(monkeypatch, remember.seal({"v": 1, "u": "https://canvas.mit.edu", "t": TOKEN,
                                                "c": "https://cal.example.com/x.ics", "s": {str(ids[0]): "MyName"}}))
-    at = new_app()
+    at = new_app(demo=False)
     assert at.session_state["source_mode"] == "canvas"          # opens on My Canvas, not the demo
     assert at.session_state["canvas"] is not None               # connected by itself
     assert at.session_state["plan"] is not None                 # and the week is built
@@ -127,7 +125,7 @@ def test_an_expired_token_is_forgotten_and_the_student_is_told(monkeypatch):
         raise TokenRejected("Canvas rejected the token (expired, revoked, or for a different school?).")
     _canvas(monkeypatch, rejected)
     browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
-    at = new_app()
+    at = new_app(demo=False)
     assert at.session_state["canvas"] is None and browser.value == ""
     assert "no longer works" in texts(at)
     assert any(t.label == "Canvas access token" for t in at.sidebar.text_input)
@@ -144,7 +142,7 @@ def test_canvas_down_keeps_the_saved_token_and_offers_one_click(monkeypatch):
         raise SourceError("Could not reach canvas.mit.edu (timed out). Try again in a minute.")
     _canvas(monkeypatch, down)
     browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
-    at = new_app()
+    at = new_app(demo=False)
     assert len(calls) == 1 and "Could not reach" in " ".join(e.value for e in at.sidebar.error)
     assert remember.unseal(browser.value)["t"] == TOKEN         # kept
     button(at, "Connect with my saved token").click().run()
@@ -154,7 +152,7 @@ def test_canvas_down_keeps_the_saved_token_and_offers_one_click(monkeypatch):
 def test_disconnect_forgets_it_on_this_browser(monkeypatch):
     _canvas(monkeypatch)
     browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
-    at = new_app()
+    at = new_app(demo=False)
     assert at.session_state["canvas"] is not None
     button(at, "Disconnect").click().run()
     assert at.session_state["canvas"] is None and browser.value == ""
@@ -162,24 +160,25 @@ def test_disconnect_forgets_it_on_this_browser(monkeypatch):
     assert at.session_state["canvas"] is None                   # never reconnects by itself
 
 
-def test_an_unreadable_value_is_deleted_and_the_demo_opens(monkeypatch):
+def test_an_unreadable_value_is_deleted_and_the_connect_form_opens(monkeypatch):
     _canvas(monkeypatch)
     browser = _browser_sends(monkeypatch, "gAAAAA-not-a-real-value")
-    at = new_app()
-    assert at.session_state["source_mode"] == "demo" and browser.value == ""
+    at = new_app(demo=False)
+    assert at.session_state["canvas"] is None and browser.value == ""
+    assert "Canvas access token" in [str(t.label) for t in at.sidebar.text_input]
 
 
-def test_without_a_browser_answer_the_app_is_the_demo_as_before(monkeypatch):
+def test_without_a_browser_answer_the_app_waits_on_the_connect_form(monkeypatch):
     _canvas(monkeypatch)                                        # AppTest runs no JavaScript: the real mount
-    at = new_app()
-    assert at.session_state["source_mode"] == "demo" and at.session_state["canvas"] is None
+    at = new_app(demo=False)
+    assert at.session_state["source_mode"] == "canvas" and at.session_state["canvas"] is None
     assert not at.exception
 
 
 def test_short_names_and_a_late_calendar_link_are_remembered_too(monkeypatch):
     _canvas(monkeypatch)
     browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN}))
-    at = new_app()
+    at = new_app(demo=False)
     cid = at.session_state["canvas_course_rows"][0]["id"]
     at.sidebar.text_input(key="ics_url_add").set_value("https://cal.example.com/late.ics")
     button(at, "Add calendar").click().run()
@@ -210,8 +209,7 @@ def test_a_new_connection_reaches_the_browser_before_the_slow_work(monkeypatch):
         events.append(("canvas", cid))
         return real_load(self, cid)
     monkeypatch.setattr(tools.Workspace, "load_assignments", load)
-    at = new_app()
-    next(r for r in at.sidebar.radio if r.label == "Your data").set_value("My Canvas").run()
+    at = new_app(demo=False)
     _token_field(at).set_value(TOKEN)
     events.clear()
     button(at, "Connect").click().run()
@@ -221,3 +219,52 @@ def test_a_new_connection_reaches_the_browser_before_the_slow_work(monkeypatch):
     assert saves and loads, events
     assert saves[0] < loads[0], events                          # sent before the plan loads Canvas
     assert remember.unseal(browser.value)["t"] == TOKEN
+
+
+# --- Dec 1 security review (Alexandre's fork) ---------------------------------------------
+def test_unticking_remember_me_stores_nothing_and_deletes_an_older_value(monkeypatch):
+    """A shared computer: the next person must not open the student's courses."""
+    _canvas(monkeypatch)
+    browser = _browser_sends(monkeypatch, "")
+    at = new_app(demo=False)
+    _token_field(at).set_value(TOKEN)
+    next(c for c in at.sidebar.checkbox if c.label == "Remember me on this browser").uncheck()
+    button(at, "Connect").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state["canvas"] is not None              # connected for this tab
+    assert browser.value == ""                                  # nothing kept on the browser
+    assert "remembered on this browser" not in texts(at)
+
+
+def test_remember_me_is_ticked_by_default_so_the_paste_once_path_is_unchanged(monkeypatch):
+    _canvas(monkeypatch)
+    at = new_app(demo=False)
+    box = next(c for c in at.sidebar.checkbox if c.label == "Remember me on this browser")
+    assert box.value is True and box.form_id == button(at, "Connect").form_id
+
+
+def test_ninety_days_count_from_the_paste_not_from_the_last_visit(monkeypatch):
+    """Re-sealing on every visit must not keep a copied value alive forever."""
+    pasted = time.time() - (remember.MAX_DAYS - 1) * 86400
+    first = remember.unseal(remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN, "i": int(pasted)}))
+    assert first is not None
+    resealed = remember.seal(first)                             # what a visit does
+    later = time.time() + 2 * 86400
+    monkeypatch.setattr(time, "time", lambda: later)
+    assert remember.unseal(resealed) is None
+
+
+def test_a_returning_visit_keeps_the_first_paste_time(monkeypatch):
+    _canvas(monkeypatch)
+    pasted = int(time.time()) - 10 * 86400
+    browser = _browser_sends(monkeypatch, remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN, "i": pasted}))
+    at = new_app(demo=False)
+    assert at.session_state["canvas"] is not None
+    assert remember.unseal(browser.value)["i"] == pasted
+
+
+def test_a_dedicated_secret_comes_first(monkeypatch):
+    value = remember.seal({"u": "https://canvas.mit.edu", "t": TOKEN})   # COOKIE_SECRET only
+    monkeypatch.setenv("REMEMBER_SECRET", "a-dedicated-remember-secret-0123456789")
+    assert remember.unseal(value) is None                       # REMEMBER_SECRET is now the key
+    assert remember.unseal(remember.seal({"u": "x", "t": TOKEN}))["t"] == TOKEN

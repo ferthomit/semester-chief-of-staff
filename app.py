@@ -1764,6 +1764,8 @@ def ask_run(question: str) -> None:
         with st.spinner("Looking in your courses…"):
             out = ask.run(q, ws, cfg, labels=ws.labels(), on_cost=on_cost, budget_ok=budget_ok)
     except Exception as e:                           # the assistant never breaks the page
+        import traceback                             # to the server log (Manage app → logs), never the page
+        print("ask_run failed:\n" + traceback.format_exc(), file=sys.stderr, flush=True)
         out = ask.Answer(f"The assistant could not answer ({type(e).__name__}).", status="error")
     finally:
         if shared:

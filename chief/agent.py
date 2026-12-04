@@ -10,6 +10,7 @@ was spent even if the run is interrupted.
 """
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -141,7 +142,7 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
     return Plan(
         generated_utc=ws.now, tzname=ws.tzname, student_name=str(prof.get("name") or ""),
         summary=summary, entries=entries,
-        no_date=[r for r in ws.ranked if r.bucket == "no_date"][:12],
+        no_date=[r for r in ws.ranked if r.bucket == "no_date" and not is_standing_grade(r.item)][:12],
         later=[r for r in ws.ranked if r.bucket == "later"][:20],
         flags=list(ws.flags), warnings=warnings, mode=mode, trace=list(ws.trace),
         usage=dict(usage or {}), calendar=list(ws.calendar), more=more,
@@ -152,6 +153,17 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
                        incomplete=ws.incomplete, calendar=ws.calendar, spoken_names=ws.spoken_names()),
         labels=ws.labels(),
     )
+
+
+# Feedback, Dec 4: "Class participation is an assignment. It has no due date. It's not helpful to
+# have it shown." Courses put participation or attendance in Canvas as an undated assignment only
+# to weight the grade: nothing to do or submit, so it is left off the plan. It stays in the data
+# (the chat can still answer about it); a dated one is kept (it may be a real reflection or form).
+_STANDING_GRADE = re.compile(r"\b(?:class\s+|course\s+|in-class\s+)?(?:participation|attendance)\b", re.I)
+
+
+def is_standing_grade(it) -> bool:
+    return it.due_utc is None and bool(_STANDING_GRADE.search((it.title or "").replace("_", " ")))
 
 
 def scorer_only_plan(ws: Workspace) -> Plan:

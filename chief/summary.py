@@ -156,17 +156,25 @@ def _title(s: str, n: int = 70) -> str:
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
 
 
+# A deadline found only in a syllabus (not posted in Canvas) is labelled wherever it shows: syllabus
+# dates are often out of date, so the student should know where the date came from.
+SYLLABUS_ONLY = "only in the syllabus, may be wrong"
+
+
 def _tags(r: Ranked) -> list[str]:
     it = r.item
     tags: list[str] = []                 # only what the student must act on (the source is in the details)
     if has_claim(it):
         tags.append("check this date")
     elif any(str(f).startswith("date_warning:") for f in it.flags or []):
-        tags.append("check the syllabus date")
+        tags.append("check the syllabus date")     # a vague date (checks panel: "Dates another source disagrees with")
+    if it.source == "syllabus":
+        tags.append(SYLLABUS_ONLY)
     return tags
 
 
-_SPOKEN_TAG = {"check this date": "check this date", "check the syllabus date": "check the syllabus date"}
+_SPOKEN_TAG = {"check this date": "check this date", "check the syllabus date": "check the syllabus date",
+               SYLLABUS_ONLY: "only in the syllabus, so it may be wrong"}
 HORIZON_DAYS = 21
 
 
@@ -266,7 +274,9 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                         and r.item.due_utc <= now + timedelta(days=HORIZON_DAYS)), key=lambda r: r.item.due_utc)[:6]
     listed |= {r.item.id for r in horizon_r}
     exams, exams_spoken = [], []
+    # A past exam Canvas marks missing is only in the "check it" line, never under exams.
     for r in sorted((r for r in ranked if r.item.kind == "exam" and r.item.due_utc and r.item.id not in listed
+                     and r.bucket != "overdue"
                      and r.item.due_utc <= now + timedelta(days=EXAM_WINDOW_DAYS)), key=lambda r: r.item.due_utc):
         it = r.item
         d = to_local(it.due_utc, tz)
@@ -276,9 +286,11 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
         from .names import strip_course
         title = _title(strip_course(it.title, cs[1], cs[2]), 50)
         name = f"{label} {title}".strip()
-        exams.append(f"{name} {when}")
+        only = it.source == "syllabus"
+        exams.append(f"{name} {when}" + (f" ({SYLLABUS_ONLY})" if only else ""))
         say = ((spoken_names or {}).get(it.course_id) or (it.course_name or label, ""))[0]
-        exams_spoken.append(f"{say}: {_say_title(title)}, {natural_when(it.due_utc, now, tz, it.time_known)}")
+        exams_spoken.append(f"{say}: {_say_title(title)}, {natural_when(it.due_utc, now, tz, it.time_known)}"
+                            + (f", {_SPOKEN_TAG[SYLLABUS_ONLY]}" if only else ""))
         if len(exams) >= MAX_EXAMS:
             break
     return Week(urgent_title=f"Priorities by {end.strftime('%a')} {end.month}/{end.day}",
@@ -300,7 +312,8 @@ def more_line(w: Week) -> str:
     if not w.more_urgent:
         return ""
     head = w.urgent_title.replace("Priorities by", f"+{len(w.more_urgent)} more due by")
-    parts = [ln.text.replace(" – ", " (", 1) + ")" for ln in w.more_urgent[:8]]
+    parts = [ln.text.replace(" – ", " (", 1) + (f", {', '.join(ln.tags)})" if ln.tags else ")")
+             for ln in w.more_urgent[:8]]
     return f"{head}: " + "; ".join(parts) + (" …" if len(w.more_urgent) > 8 else "")
 
 
@@ -316,6 +329,8 @@ def past_line(w: Week) -> str:
     items = "; ".join(ln.text.replace(" – was due ", " (due ").replace(" (missing)", ")").replace(" (overdue)", ")")
                       for ln in w.past[:3])
     n = len(w.past)
+    if n > 3:
+        items += f"; +{n - 3} more (under Everything else in the app)"
     return (f"Canvas marks {n} past deadline{'s' if n > 1 else ''} as missing: {items}. "
             "See “Everything else” in the app (Ignore removes one you gave up).")
 

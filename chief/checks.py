@@ -40,7 +40,7 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
     items = list(ws.items.values())
     checks: list[Check] = []
 
-    past = [r.item for r in open_ranked if r.bucket == "overdue"]
+    past = [r.item for r in open_ranked if r.bucket == "overdue" and not is_noise(r.item)]   # as summarize() does
     checks.append(Check("Past deadlines Canvas marks missing", len(past),
                         "Kept out of the priorities and the read-aloud; one small \"check it\" line instead. "
                         "Usually a data error (group work a teammate submitted, a late submission Canvas missed).",
@@ -88,7 +88,7 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
                         "Finals and projects worth 50+ points stay under \"Important, not urgent\" as \"no date in "
                         "Canvas yet\"; the rest is under Everything else.", _ex(undated, labels)))
 
-    noise = [r.item for r in open_ranked if is_noise(r.item) and r.bucket != "overdue"]
+    noise = [r.item for r in open_ranked if is_noise(r.item)]
     checks.append(Check("Optional, ungraded and class sessions", len(noise),
                         "Left out of the week (still under Everything else).", _ex(noise, labels)))
 

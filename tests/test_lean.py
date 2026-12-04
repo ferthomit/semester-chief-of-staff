@@ -25,6 +25,24 @@ from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now, make_semester
 ROOT = Path(__file__).resolve().parents[1]
 APP = str(ROOT / "app.py")
 FAKE_KEY = "test-shared-key-not-real"
+PARLEY_KEY = "test-parley-key-not-real-0000"
+
+
+def with_parley(at, key: str = PARLEY_KEY):
+    """The student's own Parley key in this session (the AI runs on it since Dec 3)."""
+    at.session_state["parley_key"] = key
+    at.run()
+    return at
+
+
+def connect_parley_ui(at, monkeypatch, key: str = PARLEY_KEY, answer: str = "ok"):
+    """Sidebar → 🔑 Connect to Parley API → paste → Connect Parley (Parley's answer is faked)."""
+    from chief import parley
+    monkeypatch.setattr(parley, "check_key", lambda k, timeout_s=10.0: answer)
+    next(t for t in at.sidebar.text_input if t.label == "Parley API key").set_value(key)
+    button(at, "Connect Parley").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
 SUBMIT = ("submit_plan", {"summary": "Scripted plan.", "notes": [], "warnings": []})
 
 
@@ -618,13 +636,6 @@ def test_one_secret_switches_connecting_off(monkeypatch):
     assert "Canvas access token" not in [str(t.label) for t in at.sidebar.text_input]
 
 
-def test_setup_prompt_never_asks_for_a_token_in_chat(monkeypatch):
-    no_model(monkeypatch)
-    at = new_app()
-    code = " ".join(c.value for c in at.sidebar.code)
-    assert "docs/YOUR_CLAUDE.md" in code and "Never ask me to paste my Canvas token" in code
-
-
 def test_how_it_works_page_follows_the_connector_switch():
     # (the {{CODE_MAP}} table is filled in by the app: file sizes counted live)
     import app
@@ -641,6 +652,7 @@ def _connect(monkeypatch, auto_ai=False):
     monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
     at = new_app(demo=False)
     if auto_ai:
+        with_parley(at)                                            # tickable only with a Parley key (Dec 3)
         at.sidebar.checkbox(key="auto_ai").check().run()          # off by default since Dec 1
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real")   # sent with the Connect click (a form)
     at.session_state["_cache_before_connect"] = len(replay.CACHE)
@@ -662,35 +674,31 @@ def test_connect_with_auto_ai_builds_the_ai_plan_with_no_extra_click(monkeypatch
     assert len(Scripted.made) == 1
 
 
-def test_connect_without_a_model_still_shows_the_week(monkeypatch):
+def test_connect_without_a_parley_key_shows_the_quick_week_even_if_auto_was_chosen(monkeypatch):
     no_model(monkeypatch)
-    at = _connect(monkeypatch, auto_ai=True)
+    import chief.sources.canvas_live as cl
+    from tests.test_redteam_app import fake_canvas_class
+    monkeypatch.setattr(cl, "CanvasSource", fake_canvas_class())
+    at = new_app(demo=False)
+    at.session_state["auto_ai"] = True                          # chosen on an earlier visit; no key now
+    next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value("test-token-not-real")
+    button(at, "Connect").click().run()
+    assert not at.exception, [e.value for e in at.exception]
     plan = at.session_state["plan"]
     assert plan is not None and plan.mode == "scorer_only" and plan.week.urgent
-    assert "syllabus-only deadlines are missing" in texts(at)
+    box = at.sidebar.checkbox(key="auto_ai_off")
+    assert box.disabled and box.value is False and "Connect your Parley key first" in str(box.help)
 
 
-def test_set_it_up_in_my_claude_button_hands_over_the_setup(monkeypatch):
-    import urllib.parse
+def test_the_set_it_up_in_my_claude_button_is_gone_but_the_guide_still_works(monkeypatch):
     import app
-    assert app.SETUP_LINK.startswith("claude://code/new?q=")
-    prompt = urllib.parse.unquote(app.SETUP_LINK.split("?q=", 1)[1])
-    assert prompt == app.SETUP_PROMPT and len(prompt) < 5000            # within the deep-link limits
-    assert "docs/YOUR_CLAUDE.md" in prompt and "Never ask me to paste my Canvas token" in prompt
+    assert not hasattr(app, "SETUP_LINK") and not hasattr(app, "keep_it_footer")    # removed Dec 3
     guide = (app.ROOT / "docs" / "YOUR_CLAUDE.md").read_text()
     assert "--save-token" in guide and "Never ask the student to paste a token" in guide
-    assert (app.ROOT / "docs" / "STUDENT_CLAUDE_TEMPLATE.md").exists()
-    assert (app.ROOT / "requirements-local.txt").read_text().count("keyring") == 1
     no_model(monkeypatch)
     at = new_app()
-    links = at.get("link_button")
-    assert len(links) == 2 and {lb.proto.url for lb in links} == {app.SETUP_LINK}   # sidebar + under the plan
-    assert "This site is the free trial" in texts(at)
+    assert not at.get("link_button") and "Set it up in my Claude" not in texts(at)
 
-
-# ---------------------------------------------------------------------------
-# Nov 29 audit of the real-data flow (each test uses the exact failing input)
-# ---------------------------------------------------------------------------
 def _canvas_class(courses=None, fail_course=None):
     import chief.sources.canvas_live as cl
     from chief.sources.base import SourceError

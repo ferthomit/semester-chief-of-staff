@@ -21,8 +21,5 @@ Your deadlines are spread over Canvas assignments, syllabi, announcements and ca
 ### Your data and limits
 
 - <!-- connect -->**My Canvas** in the sidebar, or a fictional student (**ⓘ** → *Demo student*). Paste a Canvas token once and, with *Remember me* ticked, your browser keeps the connection (and your last AI plan, for 24 hours), encrypted with a key only this server has, until the token expires or you press Disconnect; the server stores nothing, and the app only reads (GET) from Canvas. The Quick plan runs on this server only; the AI plan sends your course text (never the token) to the model.<!-- /connect --><!-- locked -->The demo uses fictional data only; your edits stay in your session.<!-- /locked --> No email is ever sent.
-- **Caps** on every AI run (model calls, tool calls, dollars, time) and on the app's shared key per day. Data someone already ran replays at $0. If the AI fails or hits a cap, you still get the plan computed by code.
-
-### Try it here, keep it in your own Claude
-
-This site is the free trial. **Set it up in my Claude** hands the setup to your own Claude Code with one click: your courses in a Google Drive folder by course, updated in the background, and a Claude that can answer anything about them. Nothing runs until you read the prompt and press Enter.
+- **The AI runs on your own MIT Parley key** (sidebar → *Connect to Parley API*, under your Canvas connection): the ✨ AI plan, the automatic AI plan and Ask questions. The app counts what it spends with your key this month and disconnects it at 90% of your monthly credit ($27 of $30), or at $10 if you untick that box. It only sees its own spending.
+- **Caps** on every AI run (model calls, tool calls, dollars, time) and on every question. Data someone already ran replays at $0. If the AI fails or hits a cap, you still get the plan computed by code.

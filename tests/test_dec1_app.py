@@ -153,6 +153,8 @@ def connect(at, cal=None, auto_ai=False):
     if at.session_state["source_mode"] != "canvas":
         to_my_canvas(at)                    # the "Your data" radio is behind ⓘ since Dec 2
     if auto_ai:
+        from tests.test_lean import with_parley
+        with_parley(at)                                    # tickable only with a Parley key (Dec 3)
         at.sidebar.checkbox(key="auto_ai").check().run()   # the AI plan after Connect is opt-in since Dec 1
     next(t for t in at.sidebar.text_input if t.label == "Canvas access token").set_value(TOKEN)
     if cal is not None:
@@ -493,17 +495,6 @@ console.log(JSON.stringify(out));
                          text=True, timeout=30, cwd=tmp_path)
     assert res.returncode == 0, res.stderr
     assert json.loads(res.stdout) == [["V1", None], ["V2", None], ["", ""], ["V9", "V9"], ["", None], ["V1", None]]
-
-
-# --- A8: the setup prompt wraps on a phone; the footer says where the button works ---------------
-def test_a8_setup_prompt_wraps_and_the_footer_is_honest_about_phones():
-    at = new_app()
-    block = next(c for c in at.sidebar.code if "docs/YOUR_CLAUDE.md" in c.value)
-    assert block.proto.wrap_lines is True
-    foot = [c.value for c in at.caption if c.value.startswith("Useful? Keep it")]
-    assert foot == ["Useful? Keep it in your own Claude: the button opens the Claude desktop app on your laptop "
-                    "(on a phone, open this page on your laptop later)."]
-    assert "the sidebar has the prompt to copy" not in texts(at)
 
 
 # --- A9: one calendar file in the session, not one per plan --------------------------------------

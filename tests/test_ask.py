@@ -181,7 +181,7 @@ def test_without_a_key_the_bar_is_grey_and_says_why(monkeypatch):
     at = new_app()
     assert not [w for w in at.text_input if w.key == "ask_q"] and not [b for b in at.button if str(b.label) == "Ask"]
     bar = next(m.value for m in at.markdown if "class=\"ask-off\"" in m.value)
-    assert 'title="Questions need an AI key (MIT Parley)' in bar and "Ask questions" in bar
+    assert 'title="Connect your Parley key to ask questions' in bar and "Ask questions" in bar
 
 
 def test_a_question_gets_an_answer_under_the_bar(monkeypatch):

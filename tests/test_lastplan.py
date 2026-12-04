@@ -11,7 +11,7 @@ import pytest
 from chief import lastplan, remember
 from chief.sources.base import DemoSource, SourceError
 from chief.synth import make_semester
-from tests.test_lean import FAKE_KEY, Scripted, button, lean_env, new_app, no_model, scripted, texts  # noqa: F401
+from tests.test_lean import FAKE_KEY, PARLEY_KEY, Scripted, connect_parley_ui, button, lean_env, new_app, no_model, scripted, texts  # noqa: F401
 from tests.test_redteam_app import fake_canvas_class
 
 SECRET = "test-remember-secret-not-real-0123456789"
@@ -95,8 +95,8 @@ def test_connect_no_longer_runs_the_ai_by_itself(monkeypatch):
     scripted(monkeypatch)
     Browser().install(monkeypatch)
     at = _first_visit(monkeypatch, None)
-    box = at.sidebar.checkbox(key="auto_ai")
-    assert box.value is False                                   # off by default
+    box = at.sidebar.checkbox(key="auto_ai_off")
+    assert box.value is False and box.disabled                  # off by default; needs a Parley key (Dec 3)
     assert at.session_state["plan"].mode == "scorer_only" and not Scripted.made
     assert "appear with ✨ AI plan" in texts(at)
 
@@ -159,8 +159,11 @@ def test_the_auto_ai_choice_is_remembered_with_the_connection(monkeypatch):
     scripted(monkeypatch)
     browser = Browser().install(monkeypatch)
     at = _first_visit(monkeypatch, browser)
+    connect_parley_ui(at, monkeypatch)
+    assert at.sidebar.checkbox(key="auto_ai").value is False      # tickable now, still off by default
     at.sidebar.checkbox(key="auto_ai").check().run()
-    assert remember.unseal(browser.conn)["a"] is True
+    saved = remember.unseal(browser.conn)
+    assert saved["a"] is True and saved["p"] == PARLEY_KEY       # the key is remembered with the connection
     Scripted.made.clear()
     at = new_app(demo=False)                                              # next visit: connects and runs the AI itself
     assert at.sidebar.checkbox(key="auto_ai").value is True

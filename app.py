@@ -79,7 +79,7 @@ try:
             from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
             from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
             from chief.llm import LLMConfig  # noqa: E402
-            from chief import ask, lastplan, mailer, netguard, remember, render, replay  # noqa: E402
+            from chief import ask, lastplan, mailer, netguard, parley, remember, render, replay  # noqa: E402
             from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
             from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
             from chief.tools import Workspace  # noqa: E402
@@ -169,6 +169,11 @@ ASK_PER_SESSION = env_int("ASK_PER_SESSION_PER_HOUR", 20)
 ASK_PER_CLIENT = env_int("ASK_PER_CLIENT_PER_HOUR", 200)
 ASK_GLOBAL_HOUR = env_int("ASK_PER_HOUR", 200)
 ASK_GLOBAL_DAY = env_int("ASK_PER_DAY", 500)
+# Dec 3 (Alexandre): every AI feature runs on the student's own MIT Parley key (chief/parley.py).
+# The team's shared key is only used if ALLOW_SHARED_AI=1 is set in Secrets (off by default).
+ALLOW_SHARED_AI = os.environ.get("ALLOW_SHARED_AI", "0").strip().lower() in {"1", "true", "yes", "on"}
+PARLEY_TRIES_PER_SESSION = env_int("PARLEY_TRIES_PER_SESSION_PER_HOUR", 10)   # each try asks Parley once:
+PARLEY_TRIES_PER_CLIENT = env_int("PARLEY_TRIES_PER_CLIENT_PER_HOUR", 60)     # not a key-checking service
 # Free but CPU-bound actions (quick plan, deadlines recompute, check-ins, demo data, free evals).
 FREE_RUNS_PER_SESSION = env_int("FREE_RUNS_PER_SESSION_PER_HOUR", 40)
 FREE_RUNS_PER_CLIENT = env_int("FREE_RUNS_PER_CLIENT_PER_HOUR", 2000)   # a room on one wifi: one visitor
@@ -448,6 +453,9 @@ def init_state() -> None:
     s.setdefault("ics_link", "")              # the link kept after Connect (no widget owns this key)
     s.setdefault("plan", None)
     s.setdefault("auto_ai", False)
+    s.setdefault("parley_key", "")            # the student's Parley key (session memory; remembered as "p")
+    s.setdefault("parley_spend", {})          # {"m": "YYYY-MM", "u": dollars this app spent with it}
+    s.setdefault("parley_full_v", True)       # ticked: up to 90% of the monthly credit; else $10
     s.setdefault("ignored", {})               # mode -> {item id: {"label", "status"}}: overdue work given up            # run the AI plan by itself after Connect (off: Dec 1)
     s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
@@ -670,12 +678,28 @@ def owner_link() -> bool:
 def owner_uncapped(cfg: LLMConfig | None) -> bool:
     """The lean app's owner, on the shared key: no daily/total cap, no rate limit, not booked
     against visitors' caps. Per-run limits (model calls, tool calls, dollars, seconds) stay."""
-    return PUBLIC_LEAN and is_owner() and cfg is not None and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    return (PUBLIC_LEAN and is_owner() and cfg is not None and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+            and not on_parley(cfg))
+
+
+def parley_config() -> LLMConfig | None:
+    key = str(ss().get("parley_key") or "")
+    return LLMConfig(provider="parley", api_key=key, model=parley.MODEL) if key else None
+
+
+def on_parley(cfg: LLMConfig | None) -> bool:
+    """True when this config is the student's own Parley key (its spend is counted against their limit)."""
+    key = str(ss().get("parley_key") or "")
+    return bool(key) and cfg is not None and cfg.api_key == key
 
 
 def llm_config() -> LLMConfig | None:
-    if PUBLIC_LEAN:  # one shared key, fixed model; nothing a visitor types
-        return LLMConfig(provider=SHARED_PROVIDER, api_key=SHARED_KEY, model=SHARED_MODEL) if SHARED_KEY else None
+    if PUBLIC_LEAN:  # the student's own Parley key; the team's key only if the server allows it
+        own = parley_config()
+        if own is not None:
+            return own
+        return (LLMConfig(provider=SHARED_PROVIDER, api_key=SHARED_KEY, model=SHARED_MODEL)
+                if SHARED_KEY and ALLOW_SHARED_AI else None)
     if ss().llm_mode == "owner" and is_owner() and OWNER_KEY:
         return LLMConfig(provider=OWNER_PROVIDER, api_key=OWNER_KEY, model=OWNER_MODEL)
     if ss().llm_mode == "shared" and SHARED_KEY:
@@ -1023,51 +1047,18 @@ def sidebar_lean() -> None:
     st.toggle("Show my calendar events", key="show_calendar", value=True, on_change=calendar_changed,
               help="Your own calendar (the demo student's, or your Outlook / Google link): interviews and "
                    "other events in the week and the day-by-day view.")
-    if SHARED_KEY:
+    if parley_config() is not None:
+        st.caption(f"AI: {md(parley.MODEL)} on your Parley key.")
+    elif SHARED_KEY and ALLOW_SHARED_AI:
         day, total = LEDGER.shared_spend()
         st.caption(("Owner session: no daily cap · " if is_owner() else "")
                    + f"AI: {md(SHARED_MODEL)} on the app's key · today ${day:.2f} of ${SHARED_DAILY_CAP:.0f}")
     else:
-        st.caption("AI: unavailable right now (the Quick plan still works).")
+        st.caption("AI: connect your Parley key (under your Canvas connection). The Quick plan works without it.")
     if owner_link() or is_owner():
         owner_panel_lean()
     st.divider()
-    keep_it_sidebar()
     st.caption(f"[Open source]({REPO_URL}) · nothing is stored on the server")
-
-
-SETUP_PROMPT = """Set up Semester chief of staff for me on this computer: my Canvas courses kept in a \
-Google Drive folder by course (files, syllabi, assignment instructions, announcements, every deadline), \
-updated in the background every 2 hours, and a short weekly plan if I want one.
-1. Clone https://github.com/ferthomit/semester-chief-of-staff into my home folder (not inside Google \
-Drive), or git pull if it is already there.
-2. Read docs/YOUR_CLAUDE.md in it and follow it step by step. Ask me only for what you can't find yourself.
-Never ask me to paste my Canvas token or any password into this chat: I will type the token into a \
-terminal when the guide says so."""
-# Opens Claude Code in the Claude desktop app with the prompt typed in; nothing runs until the
-# student reads it and presses Enter (support.claude.com: "Open Claude Desktop with a link").
-SETUP_LINK = "claude://code/new?q=" + urllib.parse.quote(SETUP_PROMPT, safe="")
-SETUP_LABEL = "🤖 Set it up in my Claude"
-
-
-def keep_it_sidebar() -> None:
-    """The way out of this site: hand the setup to the student's own Claude."""
-    st.caption("**Keep it in your own Claude.** This site is the free trial. One click sets it up on your "
-               "computer: courses in Google Drive, updated in the background.")
-    st.link_button(SETUP_LABEL, SETUP_LINK, type="primary")
-    with st.expander("No Claude desktop app? Copy the setup prompt"):
-        st.caption("Paste it into Claude Code (in the Claude desktop app or a terminal). "
-                   "Get the app at [claude.com/download](https://claude.com/download).")
-        st.code(SETUP_PROMPT, language="text", wrap_lines=True)   # long lines: no sideways scroll on a phone
-
-
-def keep_it_footer() -> None:
-    """Under the plan: the same hand-off, for visitors who never open the sidebar (phones)."""
-    st.divider()
-    a, b = st.columns([3, 2], vertical_alignment="center")
-    a.caption("Useful? Keep it in your own Claude: the button opens the Claude desktop app on your laptop "
-              "(on a phone, open this page on your laptop later).")
-    b.link_button(SETUP_LABEL, SETUP_LINK)
 
 
 def owner_panel_lean() -> None:
@@ -1285,9 +1276,11 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
         ss().saved_forgotten = False
         if saved is not None and "a" in saved:
             ss().auto_ai = bool(saved.get("a"))       # before the box is drawn on this run
+        if saved is not None:
+            parley_restore(saved)
         payload = {"v": 1, "u": str(getattr(src, "base_url", "") or url), "t": str(token).strip(), "c": ss().ics_link,
                    "s": {str(k): v for k, v in ss().short_names.items()}, "a": bool(ss().get("auto_ai")),
-                   "x": list(ss()["ignored"]["canvas"])[-MAX_IGNORED:]}
+                   "x": list(ss()["ignored"]["canvas"])[-MAX_IGNORED:], **parley_saved_fields()}
         if saved is not None and isinstance(saved.get("i"), int):
             payload["i"] = saved["i"]        # the 90 days count from the first paste
         remember_connection(payload)
@@ -1341,13 +1334,153 @@ def _auto_ai_changed() -> None:
     update_saved(a=bool(ss().get("auto_ai")))
 
 
+def auto_ai_on() -> bool:
+    """The box counts only with the student's own Parley key (Dec 3)."""
+    return bool(ss().get("auto_ai")) and parley_config() is not None
+
+
 def auto_ai_box() -> None:
     """Off by default (Dec 1): Connect shows the last AI plan if it is under 24 h old, else a
-    free Quick plan; the student presses ✨ AI plan when they want a new one."""
-    st.checkbox("Run the AI plan automatically when I connect", key="auto_ai", on_change=_auto_ai_changed,
-                help="Off: you see your last AI plan if it is less than 24 hours old (free), otherwise a free "
-                     "Quick plan from Canvas; press ✨ AI plan when you want a new one. On: each connection "
-                     "also reads your syllabi with the AI (about a minute).")
+    free Quick plan; the student presses ✨ AI plan when they want a new one. Tickable only once
+    a Parley key is connected (Dec 3)."""
+    has_key = parley_config() is not None
+    if has_key:
+        st.checkbox("Run the AI plan automatically when I connect", key="auto_ai", on_change=_auto_ai_changed,
+                    help="Off: you see your last AI plan if it is less than 24 hours old (free), otherwise a free "
+                         "Quick plan from Canvas; press ✨ AI plan when you want a new one. On: each connection "
+                         "also reads your syllabi with the AI (about a minute), on your Parley credits.")
+    else:   # not bound to "auto_ai": the saved choice is kept for when the key comes back
+        st.checkbox("Run the AI plan automatically when I connect", value=False, disabled=True,
+                    key="auto_ai_off", help="Connect your Parley key first: the AI plan runs on your own Parley credits.")
+
+
+# ---------------------------------------------------------------------------
+# The student's own Parley key (chief/parley.py, Dec 3)
+# ---------------------------------------------------------------------------
+PARLEY_HELP = ("Every AI feature (✨ AI plan, the automatic AI plan, Ask questions) runs on your own MIT Parley key "
+               "and your monthly Parley credits ($30 a month for MIT graduate students). Get a key at parley.mit.edu "
+               "→ Parley API. With Remember me, this browser keeps it encrypted, like your Canvas token; the "
+               "server stores nothing, and the key is never sent anywhere but Parley.")
+PARLEY_FULL_LABEL = "Disconnect Parley automatically at 90% of my monthly credits"
+
+
+def parley_spent() -> float:
+    return parley.spent(ss().get("parley_spend"))
+
+
+def parley_limit() -> float:
+    return parley.limit(bool(ss().get("parley_full_v", True)))
+
+
+def parley_left() -> float:
+    return max(0.0, parley_limit() - parley_spent())
+
+
+def parley_saved_fields() -> dict:
+    sp = ss().get("parley_spend") or {}
+    return {"p": str(ss().get("parley_key") or ""), "pm": str(sp.get("m") or ""), "pu": float(sp.get("u") or 0.0),
+            "pf": bool(ss().get("parley_full_v", True))}
+
+
+def parley_restore(saved: dict) -> None:
+    """From the remembered connection (a returning browser)."""
+    key, _ = parley.clean_key(saved.get("p")) if saved.get("p") else (None, "")
+    ss().parley_key = key or ""
+    ss().parley_spend = {"m": str(saved.get("pm") or ""), "u": saved.get("pu") or 0.0}
+    ss().parley_full_v = bool(saved.get("pf", True))
+    ss().pop("parley_full_box", None)
+
+
+def parley_cut(msg: str) -> None:
+    """Stop using the key: forgotten in this session and on this browser (no Streamlit call: safe mid-run)."""
+    ss().parley_key = ""
+    ss().parley_msg = msg
+    update_saved(**parley_saved_fields())
+
+
+def book_parley(usd: float) -> None:
+    """Count what a model call cost on the student's key; past the limit, disconnect it.
+    No Streamlit call here: it runs before anything that a click could interrupt."""
+    ss().parley_spend = parley.add(ss().get("parley_spend"), usd)
+    if parley_spent() >= parley_limit() and ss().get("parley_key"):
+        parley_cut(f"Parley was disconnected: this app spent ${parley_spent():.2f} of your credits this month "
+                   f"(your limit: ${parley_limit():.2f}).")
+    else:
+        update_saved(pm=ss().parley_spend["m"], pu=ss().parley_spend["u"])
+
+
+def connect_parley(raw: str) -> None:
+    key, msg = parley.clean_key(raw)
+    if key is None:
+        ss().parley_msg = msg
+        return
+    if parley_left() <= 0:
+        ss().parley_msg = (f"This app already spent ${parley_spent():.2f} of your Parley credits this month (your "
+                           f"limit: ${parley_limit():.2f}). Tick the box below to allow up to 90% of them, or wait "
+                           "for next month.")
+        return
+    full = LEDGER.hit_all([(f"parley:session:{ss().sid}", PARLEY_TRIES_PER_SESSION, 3600),
+                           (f"parley:client:{client_id()}", PARLEY_TRIES_PER_CLIENT, 3600)])
+    if full is not None:
+        ss().parley_msg = "Too many Parley key attempts this hour. Try again later."
+        return
+    with st.spinner("Checking your key with Parley…"):
+        got = parley.check_key(key)
+    if got == "rejected":
+        ss().parley_msg = "Parley rejected this key. Copy it again from parley.mit.edu → Parley API."
+        return
+    ss().parley_key = key
+    ss().parley_msg = ("" if got == "ok" else
+                       "Parley could not be reached to check the key; it is connected, and the first AI call will tell.")
+    ss().pop("parley_in", None)
+    update_saved(**parley_saved_fields())
+    st.rerun()
+
+
+def disconnect_parley() -> None:
+    ss().parley_key = ""
+    update_saved(p="")
+
+
+def _parley_full_changed() -> None:
+    ss().parley_full_v = bool(ss().get("parley_full_box"))
+    update_saved(**parley_saved_fields())
+    if ss().get("parley_key") and parley_left() <= 0:
+        parley_cut(f"Parley was disconnected: this app already spent ${parley_spent():.2f} this month "
+                   f"(your limit is now ${parley_limit():.2f}).")
+
+
+def parley_panel() -> None:
+    """Under "Connected as": connect the student's Parley key, its limit and this month's spend."""
+    msg = ss().pop("parley_msg", "")
+    if parley_config() is not None:
+        st.caption(f"✅ **Parley connected** · {md(parley.MODEL)} on your credits")
+    else:
+        with st.popover("🔑 Connect to Parley API", help=PARLEY_HELP):
+            with st.form("parley_connect", border=False, enter_to_submit=True):
+                raw = st.text_input("Parley API key", type="password", key="parley_in",
+                                    help="Kept in this session, and encrypted in this browser with Remember me.")
+                st.caption("1. Open parley.mit.edu and sign in with your MIT account.\n"
+                           "2. **Parley API** → generate a key, copy it.\n"
+                           "3. Paste it here and press **Enter**.")
+                go = st.form_submit_button("Connect Parley", type="primary")
+            if go:
+                connect_parley(raw)
+                msg = ss().pop("parley_msg", "")
+    if msg:
+        (st.info if msg.startswith("Parley could not be reached") else st.warning)(md(msg))
+    if "parley_full_box" not in ss():
+        ss().parley_full_box = bool(ss().get("parley_full_v", True))
+    st.checkbox(PARLEY_FULL_LABEL, key="parley_full_box", on_change=_parley_full_changed,
+                help=f"Ticked: the app may use your Parley key until it has spent "
+                     f"${parley.limit(True):.0f} this month (90% of the ${parley.MONTHLY_CREDIT:.0f} monthly credit), "
+                     f"then disconnects it. Unticked: it disconnects at ${parley.SAFE_LIMIT:.0f}. It counts only what "
+                     "this app spends (in this browser); your other uses of the key are not seen.")
+    st.caption(f"App spending for the month = ${parley_spent():.2f} (disconnects at ${parley_limit():.2f})")
+    if parley_config() is not None and st.button("Disconnect Parley", key="parley_off",
+                                                  help="Forget the Parley key in this session and on this browser."):
+        disconnect_parley()
+        st.rerun()
 
 
 def canvas_panel() -> None:
@@ -1382,8 +1515,7 @@ def canvas_panel() -> None:
                             "4. With *Remember me* ticked, this browser remembers it, encrypted, until it expires "
                             "or you Disconnect. Another browser, your phone or a private window asks again, and "
                             "Canvas shows a token only once: keep it in your password manager (e.g. Apple Passwords, "
-                            "as a password for your Canvas site), or keep everything in your own Claude (bottom of "
-                            "this sidebar).")
+                            "as a password for your Canvas site).")
             can_remember = remember.available()
             st.caption("Connect shows your week from Canvas. The ✨ AI plan sends your course text (assignments, "
                        "syllabi, announcements) and, if you add a calendar link, your event titles to the model; never "
@@ -1406,6 +1538,7 @@ def canvas_panel() -> None:
                    + (" · remembered on this browser" if ss().get("memory_known") else ""))
         if not names_:
             st.warning("Canvas lists no active courses where you are a student. Is this token from your own account?")
+        parley_panel()
         auto_ai_box()
         short_names_editor()
         link = str(ss().get("ics_link") or "")
@@ -1430,8 +1563,9 @@ def canvas_panel() -> None:
                         update_saved(c=new)
                         calendar_changed()
                         st.rerun()
-        if st.button("Disconnect", help="Forget the token on this browser and in this session."):
+        if st.button("Disconnect", help="Forget the Canvas token (and your Parley key) on this browser and in this session."):
             forget_saved()
+            ss().parley_key = ""
             ss().setdefault("ignored", {})["canvas"] = {}
             ss().canvas = None
             ss().canvas_profile = None
@@ -1500,8 +1634,8 @@ def ask_unavailable() -> str:
     if not PUBLIC_ASK:
         return "Questions are switched off on this server."
     if llm_config() is None:
-        return ("Questions need an AI key (MIT Parley): add SHARED_LLM_API_KEY to the app's secrets "
-                "(.streamlit/secrets.toml when you run it yourself).")
+        return ("Connect your Parley key to ask questions: sidebar → 🔑 Connect to Parley API "
+                "(under your Canvas connection).")
     return ""
 
 
@@ -1534,7 +1668,13 @@ def ask_run(question: str) -> None:
                          "status": "refused"}
         return
     cfg = llm_config()
-    shared = PUBLIC_LEAN or (SHARED_KEY and cfg.api_key == SHARED_KEY)
+    own = on_parley(cfg)
+    shared = not own and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
+    if own and parley_left() < ask.COST_CAP:
+        ss().ask_last = {"q": q, "notes": [], "sources": [], "status": "limit",
+                         "a": f"Your Parley limit for this month is reached (${parley_spent():.2f} of "
+                              f"${parley_limit():.2f}): see the box under your Parley connection."}
+        return
     run_id = "ask-" + uuid.uuid4().hex
     full = LEDGER.hit_all([(f"ask:session:{ss().sid}", ASK_PER_SESSION, 3600),
                            (f"ask:client:{client_id()}", ASK_PER_CLIENT, 3600),
@@ -1555,8 +1695,12 @@ def ask_run(question: str) -> None:
     def on_cost(usd: float) -> None:
         if shared:
             LEDGER.add_shared_spend(usd, run_id)
+        if own:
+            book_parley(usd)
 
     def budget_ok() -> bool:
+        if own:
+            return parley_spent() < parley_limit()
         if not shared:
             return True
         day, total = LEDGER.shared_spend()
@@ -1573,6 +1717,8 @@ def ask_run(question: str) -> None:
             LEDGER.release_shared(run_id)
     ss().ask_last = {"q": q, "a": out.text, "notes": list(out.notes), "sources": list(out.sources),
                      "status": out.status, "cost": out.cost_usd, "for": data_identity()}
+    if own:
+        st.rerun()              # the sidebar shows this month's spend (and a disconnection at the limit)
 
 
 def ask_answer() -> None:
@@ -1610,6 +1756,11 @@ def ask_answer() -> None:
 def info_button() -> None:
     """ⓘ opens the window; it stays open across runs (its forms and buttons rerun the page)
     until the student closes it (on_dismiss) or an action closes it on purpose."""
+    with st.container(horizontal=True, horizontal_alignment="right"):
+        _info_button()
+
+
+def _info_button() -> None:
     if st.button("ⓘ", key="info", type="tertiary",
                  help="How this plan is made · Demo student · Checks on your data · Evals · Trace"):
         ss().info_open = True       # drawn at the end of main(), after the week has handled this run
@@ -1662,8 +1813,9 @@ def tab_priorities() -> None:
     cfg = llm_config()
     key = demo_cache_key()
     cached = cached_run(key)
-    no_ai = ("The AI plan isn't available on this server right now. Quick plan ranks the Canvas data with the same "
-             "rule, by code; it doesn't read syllabi, so syllabus-only exams and milestones are missing."
+    no_ai = ("Connect your Parley key to use the AI plan (sidebar, under your Canvas connection). Quick plan ranks "
+             "the Canvas data with the same rule, by code; it doesn't read syllabi, so syllabus-only exams and "
+             "milestones are missing."
              if PUBLIC_LEAN else "Add an API key in the sidebar, or use the quick plan.")
     # A fixed key: the button keeps its identity when its help text changes (cache state), so a
     # click is never dropped.
@@ -1688,7 +1840,7 @@ def tab_priorities() -> None:
     if run_ai or run_quick:
         ss().pop("auto_ai_pending", None)                  # the student took over
     auto = live and bool(ss().pop("auto_plan", False)) and not (run_ai or run_quick)
-    auto_ai = bool(ss().get("auto_ai"))
+    auto_ai = auto_ai_on()
     if run_ai or run_quick:
         ss().pop("restore_pending", None)
     elif live and ss().get("restore_pending") and ss().get("lastplan_known") is not None:
@@ -1760,7 +1912,6 @@ def tab_priorities() -> None:
     show_plan(plan)
     if PUBLIC_LEAN:
         day_by_day(plan)
-        keep_it_footer()
 
 
 def day_by_day(plan: Plan) -> None:
@@ -1829,6 +1980,13 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
     uncapped = owner_uncapped(cfg)          # lean owner: no caps, no rate limits, not booked as visitors' spend
     shared = (not uncapped) and ss().llm_mode == "shared" and bool(SHARED_KEY) and cfg.api_key == SHARED_KEY
     owner_run = ss().llm_mode == "owner" and is_owner() and bool(OWNER_KEY) and cfg.api_key == OWNER_KEY
+    own = on_parley(cfg)
+    if own:
+        shared = False
+        if parley_left() < min(RUN_CAP, 0.02):
+            st.error(f"Your Parley limit for this month is reached (${parley_spent():.2f} of ${parley_limit():.2f}). "
+                     "Use the Quick plan, or tick the box in the sidebar to allow up to 90% of your credits.")
+            return
     run_id = uuid.uuid4().hex
     if shared:
         # Reserve the per-run cap first: refused unless spend + runs in progress + this run fit.
@@ -1871,6 +2029,8 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             ws.source = tape
 
         def budget_check(cost_so_far: float):
+            if own and parley_spent() >= parley_limit():
+                return "your Parley limit for this month was reached"
             if not shared:
                 return None
             day, total = LEDGER.shared_spend()  # already includes this run's spend (booked per call)
@@ -1887,6 +2047,8 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                 # st.* call raise, and the money is already spent.
                 if shared and ev.get("type") == "llm":
                     LEDGER.add_shared_spend(float(ev.get("cost_usd") or 0.0), run_id)
+                if own and ev.get("type") == "llm":
+                    book_parley(float(ev.get("cost_usd") or 0.0))
                 if ev.get("type") == "tool":
                     args = ", ".join(f"{k}={v}" for k, v in (ev.get("args") or {}).items() if k != "notes")[:80]
                     mark = "⚠️" if ev.get("is_error") else "🔧"
@@ -1897,7 +2059,7 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
                                 f"${float(ev.get('cost_usd') or 0):.4f}")
                 elif ev.get("type") == "fallback":
                     st.markdown(f"↩️ falling back to the code-only plan: {md(ev.get('reason'))}")
-            limits = RunLimits(max_cost_usd=RUN_CAP)
+            limits = RunLimits(max_cost_usd=min(RUN_CAP, parley_left()) if own else RUN_CAP)
             recorder = replay.RecordingProvider(cfg)
             plan = run_agent(ws, cfg, limits, on_event=on_event, budget_check=budget_check, provider=recorder)
             box["done"] = (plan, ws)       # a plain dict: no Streamlit call, so no click can stop this line
@@ -1922,6 +2084,9 @@ def do_agent_run(cfg: LLMConfig, key: str | None = None) -> None:
             pass
         ss().plan, ss().plan_ws = plan, ws
         box.clear()
+        if own:
+            ss().pop("auto_ai_pending", None)   # what run_auto_ai does after this call
+            st.rerun()          # the sidebar shows this month's spend (and a disconnection at the limit)
     finally:
         if shared:
             LEDGER.release_shared(run_id)

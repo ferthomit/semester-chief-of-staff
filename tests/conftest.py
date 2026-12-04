@@ -28,6 +28,9 @@ config.set_option("secrets.files", [NO_SECRETS_FILE])
 def full_app_by_default(monkeypatch, tmp_path):
     monkeypatch.setenv("PUBLIC_LEAN", "0")
     monkeypatch.setenv("CHIEF_RECORDING", str(tmp_path / "no-recording.json"))
+    # Since Dec 3 the public app runs the AI on the student's own Parley key only; the older tests
+    # drive the AI with SHARED_LLM_API_KEY, so they allow it. tests/test_parley.py turns it off.
+    monkeypatch.setenv("ALLOW_SHARED_AI", "1")
     replay.CACHE.clear()
     yield
     replay.CACHE.clear()

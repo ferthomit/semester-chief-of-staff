@@ -17,8 +17,8 @@ from .summary import MAX_LINES
 MAX_PRIORITIES = MAX_LINES
 MAX_LATER = MAX_LINES      # all the page shows: an exam already under "Important" is not repeated in week.exams
 MAX_EXAMS = 3
-MAILTO_MAX = 1800          # longer mailto: links (encoded) are cut or refused by some email apps
-CUT = "\n[…cut: paste the rest from the page]"
+MAILTO_MAX = 2000          # longer mailto: links (encoded) are cut or refused by some email apps (~2,048)
+CUT = "[…cut here: paste the rest from the page]"
 
 
 def _bullets(lines: list[str], note: str) -> list[str]:
@@ -59,10 +59,13 @@ def mailto(subject: str, body: str) -> str:
     head = f"mailto:?subject={quote(subject[:200], safe='')}&body="
     if len(head) + len(quote(body, safe="")) <= MAILTO_MAX:
         return head + quote(body, safe="")
-    room = MAILTO_MAX - len(head) - len(quote(CUT, safe=""))
+    lines = body.split("\n")
+    tail = lines[-3:] if len(lines) > 3 and lines[-2] == "Best," else []    # keep the sign-off
+    lines = lines[:len(lines) - len(tail)]
+    room = MAILTO_MAX - len(head) - len(quote("\n".join([CUT] + tail), safe="")) - 3
     kept: list[str] = []
-    for ln in body.split("\n"):                 # whole lines, measured encoded
+    for ln in lines:                            # whole lines from the top, measured encoded
         if len(quote("\n".join(kept + [ln]), safe="")) > room:
             break
         kept.append(ln)
-    return head + quote("\n".join(kept) + CUT, safe="")
+    return head + quote("\n".join(kept + [CUT] + tail), safe="")

@@ -59,6 +59,11 @@ def test_the_mailto_link_has_no_recipient_is_bounded_and_carries_no_extra_header
     assert url.startswith("mailto:?subject=Hi%20%26%20bye%3Fbcc%3Dx%40evil.test&body=")
     assert url.count("?") == 1 and url.count("&") == 1 and "&bcc" not in url and "&cc" not in url
     assert len(url) <= weekmail.MAILTO_MAX and unquote(url).endswith("paste the rest from the page]")
+    _, long_body = weekmail.draft(_week(), "Thom", NOW, "America/New_York")
+    long_body = long_body.replace("Hope you are well.", "Hope you are well. " + "Lots to say. " * 200)
+    cut = unquote(weekmail.mailto("s", long_body))
+    assert cut.endswith("[…cut here: paste the rest from the page]\n\nBest,\nThom")        # the sign-off stays
+    assert len(weekmail.mailto("s", long_body)) <= weekmail.MAILTO_MAX
     short = weekmail.mailto("s", "Hi,\n• FIN 556 – Thu")
     assert unquote(short.split("&body=", 1)[1]) == "Hi,\n• FIN 556 – Thu"      # short bodies are whole
 

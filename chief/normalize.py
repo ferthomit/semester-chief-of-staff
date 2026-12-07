@@ -405,7 +405,9 @@ def _same_work(kept: Item, it: Item) -> tuple[bool, bool]:
     return (similar_titles(kept.title, it.title) or same_exam(kept, it)), False
 
 
-_SOURCE_RANK = {"canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
+# A final the student pasted from the Registrar's schedule (chief/finals.py) is the official date and room:
+# it is kept over a Canvas, calendar or syllabus copy of the same final.
+_SOURCE_RANK = {"registrar": -1, "canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
 UNDATED_COMPARE_CAP = 200     # undated items are compared with at most this many undated ones
 WINDOW_COMPARE_CAP = 400      # and dated items with at most this many neighbours in the window
 
@@ -474,6 +476,7 @@ def dedupe(items: list[Item], window_hours: float = 36.0) -> list[Item]:
         if it.source == "canvas_assignment":
             exact_canvas.setdefault((it.course_id, _norm_title(it.title)), []).append(idx)
     _moved_exams(kept)
+    _pasted_finals(kept)
     return items
 
 
@@ -504,6 +507,27 @@ def _moved_exams(kept: list[Item]) -> None:
             _flag_date_conflict(matches[0], it)
 
 
+def _pasted_finals(kept: list[Item]) -> None:
+    """A final the student pasted from the Registrar's schedule replaces the course's other final
+    exam (a Canvas assignment or calendar event, a syllabus line), dated or not, within
+    MOVED_EXAM_DAYS: the other copy becomes a duplicate, and a different date or time is kept as
+    "check this date" on the pasted final. Only exams whose title says final ("Final exam", "Final"),
+    never a final project or paper (other kinds), and only when one pasted final is in the course."""
+    pasted = [k for k in kept if k.source == "registrar" and k.due_utc is not None]
+    for p in pasted:
+        if sum(1 for q in pasted if q.course_id == p.course_id) != 1:
+            continue
+        for it in kept:
+            if it is p or it.course_id != p.course_id or it.kind != "exam" or it.source == "registrar":
+                continue
+            if is_duplicate(it) or "final" not in _exam_keywords(it.title or "") or "midterm" in _exam_keywords(it.title or ""):
+                continue
+            if it.due_utc is not None and abs((it.due_utc - p.due_utc).total_seconds()) > MOVED_EXAM_DAYS * 86400:
+                continue
+            it.flags.append(f"duplicate_of:{p.id}")
+            _flag_date_conflict(p, it)
+
+
 DATE_CONFLICT = "date_conflict:"
 
 
@@ -512,10 +536,19 @@ def _flag_date_conflict(kept: Item, dropped: Item) -> None:
     wins (the plan keeps its date), and the kept item is flagged so the app says "check this date"
     with the other date. Times must differ by an hour or more; a syllabus line with no time only
     counts when the day differs (24 h or more)."""
-    if kept.source != "canvas_assignment" or dropped.source not in ("syllabus", "calendar_event"):
+    if kept.source == "registrar":
+        if dropped.source not in ("canvas_assignment", "syllabus", "calendar_event"):
+            return
+    elif kept.source != "canvas_assignment" or dropped.source not in ("syllabus", "calendar_event"):
         return
     if kept.due_utc is None or dropped.due_utc is None:
         return
+    if kept.source == "registrar":
+        # A Canvas "Final exam" is often due when the exam ends, or at midnight: only another day counts.
+        from zoneinfo import ZoneInfo
+        boston = ZoneInfo("America/New_York")
+        if kept.due_utc.astimezone(boston).date() == dropped.due_utc.astimezone(boston).date():
+            return
     gap = abs((kept.due_utc - dropped.due_utc).total_seconds())
     if gap < (3600 if kept.time_known and dropped.time_known else 86400):
         return

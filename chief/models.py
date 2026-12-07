@@ -35,7 +35,8 @@ STATUSES = (
 DONE_STATUSES = ("submitted", "graded", "excused")
 
 # Where an item came from.
-SOURCES = ("canvas_assignment", "syllabus", "calendar_event")
+SOURCES = ("canvas_assignment", "syllabus", "calendar_event",
+           "registrar")   # a final exam the student pasted from MIT's schedule (chief/finals.py)
 
 
 @dataclass

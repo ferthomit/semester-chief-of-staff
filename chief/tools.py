@@ -73,6 +73,7 @@ class Workspace:
     model_warnings: list[str] = field(default_factory=list)  # the part of `warnings` written by the model
     courses_total: int = 0                               # courses the source returned (before the cap)
     assignments_total: dict[int, int] = field(default_factory=dict)  # per course, when capped
+    finals_tbd: dict[int, tuple] = field(default_factory=dict)       # MIT finals with no date yet (chief/finals.py; set by the app)
 
     # ---- helpers used by tools and by the scorer-only path -------------------
 

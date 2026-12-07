@@ -159,9 +159,12 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
             else:
                 bucket = "later"
         if not it.time_known:
-            reasons.append("time not given (syllabus): confirm in class or on Canvas")
+            reasons.append("time not found in what you pasted: check finalexams.mit.edu" if it.source == "registrar"
+                           else "time not given (syllabus): confirm in class or on Canvas")
         if it.source == "syllabus":
             reasons.append("found in the syllabus, not posted on Canvas as an assignment")
+        elif it.source == "registrar":
+            reasons.append("from the MIT final exam schedule you pasted (finalexams.mit.edu)")
         for f in it.flags:
             if f.startswith("date_warning:"):
                 reasons.append(f"date check: {f.split(':', 1)[1]}")
@@ -186,11 +189,11 @@ def plan_select(ranked: list[Ranked], limit: int = PLAN_LIMIT) -> tuple[list[Ran
     always shown (even past `limit`), so a real exam is never hidden behind an optional
     reading in a busy week. A flood of syllabus lines adds at most that many rows."""
     cand = [r for r in ranked if r.bucket in PLAN_BUCKETS]
-    must = [r for r in cand if r.item.source == "canvas_assignment" and r.bucket in CANVAS_ALWAYS_BUCKETS]
+    must = [r for r in cand if r.item.source in ("canvas_assignment", "registrar") and r.bucket in CANVAS_ALWAYS_BUCKETS]
     must = must[:CANVAS_ALWAYS_MAX]
     chosen = {id(r) for r in must}
     room = max(0, limit - len(must))
-    source_rank = {"canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
+    source_rank = {"registrar": 0, "canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
     rest = sorted((r for r in cand if id(r) not in chosen),
                   key=lambda r: source_rank.get(r.item.source, 3))     # stable: keeps score order
     chosen |= {id(r) for r in rest[:room]}

@@ -827,9 +827,13 @@ def export_ics(
         # import (Google) update it instead of adding a copy (Dec 3).
         ev.add("sequence", _sequence(stamp))
         ev.add("last-modified", stamp)
+        registrar = item.source == "registrar"        # a final pasted from MIT's schedule: its real length and room
         if timed:
             ev.add("dtstart", due)
-            ev.add("duration", timedelta(minutes=15))
+            ev.add("duration", _exam_length(item) if registrar else timedelta(minutes=15))
+            room = _flag(item, "room") if registrar else ""
+            if room:
+                ev.add("location", _clean(room)[:40])
         else:
             ev.add("dtstart", day)  # a date value -> DTSTART;VALUE=DATE (all-day)
             ev.add("dtend", day_after)
@@ -842,6 +846,8 @@ def export_ics(
         if only_syllabus:
             lines.insert(0, "Only in the syllabus, not posted in Canvas: this date may be wrong. "
                             "Check Canvas or ask the instructor.")
+        if registrar:
+            lines.insert(0, "From the MIT final exam schedule you pasted (finalexams.mit.edu).")
         if item.evidence:
             lines.append(_clean(f"From the syllabus (date read by code): {item.evidence}")[:600])
         if item.points is not None:
@@ -863,3 +869,22 @@ def export_ics(
         cal.add_component(ev)
 
     return cal.to_ical().decode("utf-8")
+
+
+def _flag(item: Item, name: str) -> str:
+    for f in item.flags or []:
+        if str(f).startswith(name + ":"):
+            return str(f)[len(name) + 1:]
+    return ""
+
+
+def _exam_length(item: Item) -> timedelta:
+    """A pasted final lasts until its end time (3 hours for the Registrar's periods), else 3 hours."""
+    try:
+        end = datetime.fromisoformat(_flag(item, "ends"))
+        span = end - item.due_utc
+        if timedelta(0) < span <= timedelta(hours=6):
+            return span
+    except (TypeError, ValueError):
+        pass
+    return timedelta(hours=3)

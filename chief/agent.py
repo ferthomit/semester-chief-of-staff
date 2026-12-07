@@ -23,7 +23,7 @@ from .dates import fmt_local
 from .llm import LLMConfig, LLMError, make_provider
 from .models import CalendarEvent, Ranked
 from .prompt import SYSTEM_PROMPT, first_message
-from .summary import Week, summarize
+from .summary import Week, is_standing_grade, summarize  # noqa: F401 (is_standing_grade: re-exported)
 from .sources.base import Source, SourceError
 from .tools import ANNOUNCEMENT_DAYS, TOOLS, PlanNote, Workspace, call_tool
 
@@ -155,15 +155,6 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
     )
 
 
-# Feedback, Dec 4: "Class participation is an assignment. It has no due date. It's not helpful to
-# have it shown." Courses put participation or attendance in Canvas as an undated assignment only
-# to weight the grade: nothing to do or submit, so it is left off the plan. It stays in the data
-# (the chat can still answer about it); a dated one is kept (it may be a real reflection or form).
-_STANDING_GRADE = re.compile(r"\b(?:class\s+|course\s+|in-class\s+)?(?:participation|attendance)\b", re.I)
-
-
-def is_standing_grade(it) -> bool:
-    return it.due_utc is None and bool(_STANDING_GRADE.search((it.title or "").replace("_", " ")))
 
 
 def scorer_only_plan(ws: Workspace) -> Plan:

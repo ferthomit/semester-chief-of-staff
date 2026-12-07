@@ -49,7 +49,7 @@ def test_spoken_names_are_titles_or_acronyms_never_stubs():
 
 
 def _demo_week():
-    snap = make_semester()
+    snap = make_semester(DEFAULT_ANCHOR)
     ws = Workspace(source=DemoSource(snap), now=demo_now(DEFAULT_ANCHOR, TZ), tzname=TZ)
     plan = scorer_only_plan(ws)
     return ws, plan

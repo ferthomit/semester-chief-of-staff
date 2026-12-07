@@ -26,11 +26,12 @@ def test_own_canvas_says_where_the_email_gate_is_and_sends_nothing(monkeypatch):
     button(at, "⚡ Quick plan").click().run()
     assert not at.exception, [e.value for e in at.exception]
     labels = expander_labels(at)
-    assert "📧 Email: shown on the demo student only" in labels, labels
+    # Dec 6: the weekly email draft (you send it yourself) replaced the "shown on the demo student only" line.
+    assert "📧 Weekly email: your priorities, in your words" in labels, labels
     assert not any("Email this plan" in lab for lab in labels)          # no gate for live data
     assert not any(str(b.label) == "Send" for b in at.button)
     page = " ".join(str(c.value) for c in at.caption)
-    assert "never emails your own Canvas data" in page and "Demo student" in page
+    assert "never emails your own Canvas data" in page and "demo student" in page
     assert at.session_state["outbox"] == []
 
 
@@ -39,4 +40,4 @@ def test_demo_student_keeps_the_real_gate(monkeypatch):
     at = new_app()
     labels = expander_labels(at)
     assert "📧 Email this plan (approval gate)" in labels
-    assert "📧 Email: shown on the demo student only" not in labels
+    assert "📧 Weekly email: your priorities, in your words" in labels

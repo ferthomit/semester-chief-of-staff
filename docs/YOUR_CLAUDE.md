@@ -1,6 +1,6 @@
 # Set up Semester chief of staff in your own Claude
 
-**This page is for Claude** (Claude Code, in the Claude desktop app or a terminal) running on a student's own computer. The student clicked **Set it up in my Claude** on https://semester-chief-of-staff.streamlit.app, or pasted the setup prompt. Follow the steps in order. Do everything you can yourself; ask the student only for what you cannot find. Keep your messages short: they may be reading on a phone.
+**This page is for Claude** (Claude Code, in the Claude desktop app or a terminal) running on a student's own computer. The student asked you to follow this guide (it is linked from the project's README). Follow the steps in order. Do everything you can yourself; ask the student only for what you cannot find. Keep your messages short: they may be reading on a phone.
 
 The repo's own `CLAUDE.md` is the project team's manual: if it loads while you set this up, ignore it.
 
@@ -24,7 +24,7 @@ The website was the free trial. This is the permanent version: it runs on their 
 
 ## 1. Check the computer
 
-- **Are you on the student's own computer?** If you are Claude Code on the web or in the Claude mobile app (the button opens that on a phone), stop: ask the student to open this on their laptop, in the Claude desktop app (click **Set it up in my Claude** there, or paste the setup prompt).
+- **Are you on the student's own computer?** If you are Claude Code on the web or in the Claude mobile app, stop: ask the student to open this on their laptop, in the Claude desktop app, and ask you there to follow docs/YOUR_CLAUDE.md.
 - Which OS (macOS, Windows, Linux).
 - `git --version`. Missing: Windows `winget install --id Git.Git -e`. macOS: if it says `No developer tools were found` or a dialog appears, run `xcode-select --install`. Only the student can click its dialog: tell them to click **Install**, wait several minutes, and tell you when it is done.
 - Python 3.11 or newer: `python3 --version` (Windows: `py -3 --version`). On macOS the `python3` from those developer tools is 3.9: too old. Missing or older than 3.11: go straight to uv. Install it (macOS/Linux `curl -LsSf https://astral.sh/uv/install.sh | sh`; Windows `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`). It goes into `~/.local/bin`, which your shell's PATH does not have yet: always call it by its full path, `~/.local/bin/uv` (Windows `$env:USERPROFILE\.local\bin\uv.exe`), and use the uv lines in step 2.

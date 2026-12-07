@@ -28,7 +28,8 @@ from typing import Callable, Optional
 # doesn't know): scan() and claims_action() can also check an English translation, if one is
 # available. None (the default) means "no translator configured": every existing, deterministic,
 # offline test keeps passing unchanged. Wire a real one with set_translator(); see
-# chief/translate.py for the implementation this project uses (an LLM call, no hardcoded words).
+# chief/translate.py for a candidate implementation (an LLM call, no hardcoded words; not
+# installed in the app yet).
 _translator: Optional[Callable[[str], Optional[str]]] = None
 
 

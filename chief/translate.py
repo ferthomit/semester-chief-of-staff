@@ -3,8 +3,10 @@ limited to the handful of languages whose wording happened to get hardcoded into
 (Dec 4 red team, item 2: "don't just do French and English; make it work for any language,
 and don't hardcode the words - hook up a translator").
 
-No new dependency, no new secret: translate() reuses the LLM provider already wired into the
-rest of the app (chief.llm, the shared Parley key or a connected user's own key). It is a
+Not wired into the app yet: guard.set_translator() is called only by tests, so guard uses its
+hardcoded rules only. If enabled, pass the student's own Parley config (llm_config()) behind the
+per-run and per-visitor caps; the team key is owner-only since Dec 4.
+No new dependency, no new secret: translate() reuses chief.llm. It is a
 plain function, not a tool the model calls: the caller decides when translation is worth the
 cost (see chief.guard.set_translator for how chief.guard uses it), and this module never
 touches session state, budgets or the model's own tool loop.

@@ -77,6 +77,17 @@ def is_noise(it: Item) -> bool:
     return it.kind == "reading" or bool(_NOISE.search((it.title or "").replace("_", " ")))
 
 
+# Feedback, Dec 4: "Class participation is an assignment. It has no due date. It's not helpful to
+# have it shown." Courses put participation or attendance in Canvas as an undated assignment only
+# to weight the grade: nothing to do or submit, so it is left off the plan. It stays in the data
+# (the chat can still answer about it); a dated one is kept (it may be a real reflection or form).
+_STANDING_GRADE = re.compile(r"\b(?:class\s+|course\s+|in-class\s+)?(?:participation|attendance)\b", re.I)
+
+
+def is_standing_grade(it) -> bool:
+    return it.due_utc is None and bool(_STANDING_GRADE.search((it.title or "").replace("_", " ")))
+
+
 def is_major(it: Item) -> bool:
     return it.kind in ("exam", "project") or (it.points or 0) >= 50
 
@@ -242,7 +253,7 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
 
     # Past deadlines Canvas marks missing are set apart (rarely real; often a data error), never first.
     # (Thom, Nov 29: a missed past deadline, group work above all, is most likely a data error:
-    # one small "check it" line, never presented as missed.)
+    # listed apart under "Past due, no submission on Canvas" (Submitted? Yes / No), never presented as missed.)
     past_r = [r for r in ranked if r.bucket == "overdue" and not is_noise(r.item)]
     # Urgent: due within 7 days (through the end of the title day), in the scorer's order.
     urgent_all = [r for r in ranked if not is_noise(r.item) and r.bucket != "overdue"
@@ -274,7 +285,7 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                         and r.item.due_utc <= now + timedelta(days=HORIZON_DAYS)), key=lambda r: r.item.due_utc)[:6]
     listed |= {r.item.id for r in horizon_r}
     exams, exams_spoken = [], []
-    # A past exam Canvas marks missing is only in the "check it" line, never under exams.
+    # A past exam Canvas marks missing is only in the past-due list, never under exams.
     for r in sorted((r for r in ranked if r.item.kind == "exam" and r.item.due_utc and r.item.id not in listed
                      and r.bucket != "overdue"
                      and r.item.due_utc <= now + timedelta(days=EXAM_WINDOW_DAYS)), key=lambda r: r.item.due_utc):

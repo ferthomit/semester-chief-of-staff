@@ -3,7 +3,7 @@
 The chat panel at the right of the week sends each question here, with the last few turns of
 the chat for context. The model answers with eight tools that read the data on the student's
 screen (the plan's workspace) and, for live Canvas only, the course's modules and syllabus page
-(read-only GETs to the student's own Canvas, never written to). It does six things:
+(read-only GETs to the student's own Canvas, never written to). It does seven things:
 
   1. summarize one assignment (what to do, due date, points);
   2. list deadlines for a course and/or a date range;
@@ -12,7 +12,9 @@ screen (the plan's workspace) and, for live Canvas only, the course's modules an
   5. point to a course document: an assignment, the syllabus, an announcement, or a file or
      page in the course's modules (slides, readings, handouts);
   6. explain how the priorities are chosen and ordered, or why one item is where it is (the method
-     is written by code, from chief.scorer and chief.summary; the model only rephrases it).
+     is written by code, from chief.scorer and chief.summary; the model only rephrases it);
+  7. say who teaches a course (Canvas instructors, names a syllabus gives next to a role, who
+     posted its announcements; chief/staff.py).
 
 Every document a tool returned is listed under the answer, linked to Canvas by code (the URL
 comes from Canvas data, never from the model), and its title is linked where the answer names it.
@@ -61,7 +63,7 @@ FETCH_MARGIN_S = 8.0     # no new Canvas call this close to the question's time 
 
 OUT_OF_SCOPE = ("That's not something I can do. I answer questions about the courses on this page: a summary "
                 "of an assignment, deadlines by course or dates, exam details, recent announcements, who teaches "
-                "a course, and where a document is in Canvas (syllabus, slides, readings), and how your priorities "
+                "a course, where a document is in Canvas (syllabus, slides, readings), and how your priorities "
                 "are ranked.")
 NOT_FOUND = "I don't know: that isn't in the course data on this page."
 NO_TEACHER = ("I couldn't find the professor of this course: Canvas lists no instructor, and neither its "
@@ -288,7 +290,7 @@ def _item_row(ctx: Context, it) -> dict:
             "source": "syllabus (may be wrong)" if it.source == "syllabus" else "Canvas"}
 
 
-def _staff(ctx: Context, cid: int, read_syllabus: bool) -> dict:
+def _staff(ctx: Context, cid: int, read_syllabus: bool, cite: bool = True) -> dict:
     """Who teaches one course, found by code (chief/staff.py): Canvas's teachers, the names the
     syllabus gives next to a role, and who posted its announcements. With `read_syllabus`, a
     syllabus not loaded yet is read (one read-only Canvas call, within the question's budget)."""
@@ -304,7 +306,8 @@ def _staff(ctx: Context, cid: int, read_syllabus: bool) -> dict:
     if found["in_syllabus"]:
         out["named_in_syllabus"] = [{"name": f["name"], "role": f["role"], "line": _untrusted(f["line"], 200)}
                                     for f in found["in_syllabus"]]
-        ctx.cite_syllabus(cid)
+        if cite:
+            ctx.cite_syllabus(cid)
     if found["posted_announcements"]:
         out["posted_announcements"] = found["posted_announcements"]
     return out
@@ -362,6 +365,7 @@ def t_courses(ctx: Context, args: dict) -> dict:
         if err or cid is None:
             return {"error": err or "Say which course (number, short name or name)."}
         c = ctx.ws.courses[cid]
+        ctx.mark_course(cid)                   # this course was looked up for the question (#22 course check)
         out = {"course": ctx.course_label(cid, c.name), "full_name": plain(c.name, 120),
                "teaching_staff": _staff(ctx, cid, read_syllabus=True)}
         if not out["teaching_staff"]["found"]:
@@ -370,7 +374,7 @@ def t_courses(ctx: Context, args: dict) -> dict:
     rows = []
     for cid, c in ctx.ws.courses.items():      # every course: only what is already loaded (no Canvas call)
         rows.append({"course": ctx.course_label(cid, c.name), "full_name": plain(c.name, 120),
-                     "teaching_staff": _staff(ctx, cid, read_syllabus=False)})
+                     "teaching_staff": _staff(ctx, cid, read_syllabus=False, cite=False)})
     return {"courses": rows}
 
 
@@ -681,8 +685,8 @@ def priority_method(week_title: str) -> list[str]:
         "rest is listed as '+N more due by'. 'Important, not urgent': big work further out (exams, projects, "
         f"50+ points), soonest first, top {summary.MAX_LINES}. 'On the horizon': the rest of the next "
         f"{summary.HORIZON_DAYS // 7} weeks, by date. Exam dates: the next {summary.EXAM_WINDOW_DAYS} days.",
-        "Past deadlines Canvas marks missing are set apart in one 'check it' line (often a data error), never "
-        "ranked first.",
+        "Past deadlines Canvas marks missing are set apart under 'Past due, no submission on Canvas' (often a "
+        "data error), never ranked first: 'Submitted? Yes' takes one off the plan, 'No' keeps it as overdue.",
     ]
 
 
@@ -770,12 +774,14 @@ def t_priorities(ctx: Context, args: dict) -> dict:
         return out
     where = None
     for name, lines in lists + [("+N more due in the next 7 days", week.more_urgent),
-                                ("the 'check it' line of past deadlines marked missing", week.past)]:
+                                ("the 'Past due, no submission on Canvas' list (Submitted? Yes / No)", week.past)]:
         for i, ln in enumerate(lines, 1):
             if ln.item_id == it.id:
                 where = (name, i)
     if where is None:
-        out["list"] = ("left out of the lists: a class session, or ungraded work worth no points"
+        out["list"] = ("left off the page: undated participation or attendance only weights the grade "
+                       "(nothing to submit)" if summary.is_standing_grade(it) else
+                       "left out of the lists: a class session, or ungraded work worth no points"
                        if summary.is_noise(it) else "not in the lists: under 'Everything else' on the page")
     else:
         out["list"], pos = where

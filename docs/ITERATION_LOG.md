@@ -177,12 +177,12 @@ git switch -c fix/<short-name>
 git restore evals/results/latest.json                    # run_evals rewrites it (new timestamp); keep it only if the numbers changed
 git add <the files you changed> && git commit -m "Fix: <finding> (red team, Dec 4)"
 git push -u origin fix/<short-name>
-gh pr create --base main --fill                          # a teammate reads the diff, then merges
+gh pr create --base main --fill                          # Thom merges it (since Dec 5)
 ```
 
 - **`--check` or `tests/test_lean.py` fails** (the order of the default student changed, e.g. a scorer, tool, prompt or demo-generator change): re-record before merging: `PARLEY_API_KEY=... .venv/bin/python scripts/record_demo_run.py` (about $0.02; it refuses runs with tool errors). Commit `recordings/demo_default.json` in the same PR.
 - **Scorer or prompt changed:** also `PARLEY_API_KEY=... .venv/bin/python -m evals.run_evals --agent` (about $0.10) and a row in [EVAL_LOG.md](EVAL_LOG.md). A case written after seeing the failure is a regression case (`"set": "regression"`).
-- **Merge to `main` = deploy.** GitHub requires one approval from a teammate other than whoever pushed last (no direct pushes to `main`, Thom included). Streamlit Cloud redeploys in a minute or two. Open the URL in a private window, repeat the reproduction, and fill in *Re-test*.
+- **Merge to `main` = deploy.** Thom merges his own pull request (admin merge) once the checks above pass; no direct pushes to `main` (since Dec 5; during the hackathon a teammate approved). Streamlit Cloud redeploys in a minute or two. Open the URL in a private window, repeat the reproduction, and fill in *Re-test*.
 - **Site shows an error after the push** (e.g. ImportError): Thom, share.streamlit.io → the app → ⋮ → **Reboot app**. A reboot also resets the spend and rate counters and ends the owner session (unlock again).
-- **Fix made it worse:** GitHub's *Revert* button on the PR (or `git revert -m 1 <merge commit>` for a merge commit, `git revert <commit>` for a squash), merge the revert (it needs an approval too), then reboot if needed. Nobody to approve in time: Thom, Settings → Branches → edit the `main` rule → untick "Do not allow bypassing the above settings", merge, then tick it again.
+- **Fix made it worse:** GitHub's *Revert* button on the PR (or `git revert -m 1 <merge commit>` for a merge commit, `git revert <commit>` for a squash); Thom merges the revert like any other pull request, then reboots if needed.
 - **Log it:** this table, and a row in the findings log of [RED_TEAM.md](RED_TEAM.md).

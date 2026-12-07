@@ -12,7 +12,7 @@ from typing import Optional
 
 from .claims import has_claim
 from .normalize import DATE_CONFLICT, is_duplicate
-from .summary import is_noise
+from .summary import is_noise, is_standing_grade
 
 MAX_EXAMPLES = 3
 
@@ -42,7 +42,8 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
 
     past = [r.item for r in open_ranked if r.bucket == "overdue" and not is_noise(r.item)]   # as summarize() does
     checks.append(Check("Past deadlines Canvas marks missing", len(past),
-                        "Kept out of the priorities and the read-aloud; one small \"check it\" line instead. "
+                        "Kept out of the priorities; listed apart under \"Past due, no submission on Canvas\", where "
+                        "\"Submitted? Yes\" takes one off your plan and \"No\" keeps it as overdue. "
                         "Usually a data error (group work a teammate submitted, a late submission Canvas missed).",
                         _ex(past, labels)))
 
@@ -77,16 +78,20 @@ def report(ws, plan=None, hidden_courses: Optional[list[str]] = None) -> list[Ch
         return f"{f.get('course')}: “{str(f.get('excerpt') or '')[:90]}”"
 
     checks.append(Check("Texts aimed at an AI", len(shown),
-                        "Never followed: they cannot change a date, the order or what is done. Quoted under Warnings.",
+                        "Never followed: they cannot change a date, the order or what is done. Quoted below, item by item.",
                         [quote(fs) for fs in shown[:MAX_EXAMPLES]]))
     checks.append(Check("Texts hidden from human readers", len(hidden),
-                        "Never followed; quoted under Warnings so you can see them (white or tiny text, hidden "
-                        "HTML, hidden Word text).", [quote(fs) for fs in hidden[:MAX_EXAMPLES]]))
+                        "Never followed; quoted below, item by item, so you can see them (white or tiny text, "
+                        "hidden HTML, hidden Word text).", [quote(fs) for fs in hidden[:MAX_EXAMPLES]]))
 
-    undated = [r.item for r in open_ranked if r.bucket == "no_date"]
+    undated = [r.item for r in open_ranked if r.bucket == "no_date" and not is_standing_grade(r.item)]
+    standing = [r.item for r in open_ranked if r.bucket == "no_date" and is_standing_grade(r.item)]
     checks.append(Check("Graded work with no date in Canvas", len(undated),
                         "Finals and projects worth 50+ points stay under \"Important, not urgent\" as \"no date in "
                         "Canvas yet\"; the rest is under Everything else.", _ex(undated, labels)))
+    checks.append(Check("Participation and attendance with no date", len(standing),
+                        "Left off the plan: Canvas lists them only to weight the grade, with nothing to submit. "
+                        "The chat can still answer about them.", _ex(standing, labels)))
 
     noise = [r.item for r in open_ranked if is_noise(r.item)]
     checks.append(Check("Optional, ungraded and class sessions", len(noise),

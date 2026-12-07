@@ -7,8 +7,9 @@
 #
 # The first run makes a .venv and installs the packages (about a minute). It also makes
 # .streamlit/secrets.toml (git-ignored) with a random REMEMBER_SECRET, so "Remember me" works
-# locally too. Add your own Parley key there (SHARED_LLM_API_KEY) to get AI plans on new data;
-# without it, the recorded AI run and the Quick plan still work.
+# locally too. For AI plans on new data: connect a Canvas, then your own Parley key in the sidebar;
+# or set SHARED_LLM_API_KEY and ALLOW_SHARED_AI = "1" there (the key alone is not used since Dec 4).
+# Without a key, the recorded AI run and the Quick plan still work.
 # The app opens at http://localhost:8501 and reloads when you save a file. Ctrl+C stops it.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -47,6 +48,7 @@ if [ ! -f .streamlit/secrets.toml ]; then
 # Local settings for ./run_local.sh. Git-ignored: never commit this file.
 REMEMBER_SECRET = "$SECRET"
 # SHARED_LLM_API_KEY = "..."   # your own Parley key, for AI plans on new data
+# ALLOW_SHARED_AI = "1"         # needed for SHARED_LLM_API_KEY to serve this local app
 EOF
   echo "Made .streamlit/secrets.toml (git-ignored)."
 fi

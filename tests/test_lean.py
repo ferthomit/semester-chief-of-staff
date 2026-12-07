@@ -697,7 +697,9 @@ def test_the_set_it_up_in_my_claude_button_is_gone_but_the_guide_still_works(mon
     assert "--save-token" in guide and "Never ask the student to paste a token" in guide
     no_model(monkeypatch)
     at = new_app()
-    assert not at.get("link_button") and "Set it up in my Claude" not in texts(at)
+    links = [str(b.label) for b in at.get("link_button")]
+    assert links == ["Open in my email app"], links       # only the weekly email (Dec 6), no setup link
+    assert "Set it up in my Claude" not in texts(at)
 
 def _canvas_class(courses=None, fail_course=None):
     import chief.sources.canvas_live as cl

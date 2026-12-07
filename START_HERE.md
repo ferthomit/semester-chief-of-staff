@@ -1,4 +1,6 @@
-# Team: start here
+# Team handoff (Nov 29 - Dec 4): historical
+
+**The hackathon is over. Since Dec 5 Thom owns and maintains the project alone; teammates no longer have access.** For the current app see [README.md](README.md); for working on it, [CLAUDE.md](CLAUDE.md). The rest of this page is kept as a record: its feature freeze, due dates, team rules and the teammate-key fallback no longer apply.
 
 **Due Thu Dec 3, 11:59 PM, on Canvas: the app URL + a 2-minute video.** Hackathon Fri Dec 4, 8 AM-4 PM: another team red-teams our app, and we red-team theirs. **Feature freeze since Sat Nov 28:** no new tabs, tools or integrations. Only fixes, tests, docs, the video and red-teaming.
 
@@ -26,9 +28,9 @@ Read in this order: [docs/one-pager.pdf](docs/one-pager.pdf) (the project on one
 
 | Secret | What it does |
 |---|---|
-| `SHARED_LLM_API_KEY` | **Set.** The Parley key visitors' AI plan runs on, fixed to gpt-5.4-mini. Without it, the recorded run and Quick plan still work; new data gets no AI plan. |
+| `SHARED_LLM_API_KEY` | **Set.** The team's Parley key, fixed to gpt-5.4-mini. Since Dec 4 only the unlocked owner session uses it (visitors bring their own Parley key), unless `ALLOW_SHARED_AI = "1"`. Without it, the recorded run and Quick plan still work. |
 | `RUN_CAP_USD`, `SHARED_USER_CAP_USD`, `SHARED_DAILY_CAP_USD`, `SHARED_TOTAL_CAP_USD` | Caps (defaults 0.10 / 3 / no cap / no cap USD, Dec 3): per run (owner runs too), per person (Canvas user, else browser session), per UTC day, in total. |
-| `ALLOW_SHARED_AI`, `PUBLIC_OWN_PARLEY` | Both on by default (Dec 3): `0` turns the shared key off / hides the *Connect to Parley API* button. |
+| `ALLOW_SHARED_AI`, `PUBLIC_OWN_PARLEY` | `ALLOW_SHARED_AI` is off by default since Dec 4 (`"1"` opens the team's key to every visitor, $3 each). `PUBLIC_OWN_PARLEY` is on by default (`"0"` hides *Connect to Parley API*, and then visitors have no AI). |
 | `OWNER_PASSCODE` | **Not set yet (Nov 29).** 20+ random characters. On the unlisted link https://semester-chief-of-staff.streamlit.app/?owner, the right passcode unlocks that browser session: its AI runs on the shared key skip the daily/total caps and the AI-run rate limits, and are not counted against visitors' caps. Per-run limits stay ($0.10, 14 model calls, 45 tool calls, 150 s), and so do the free-recompute limits (Quick plan, replays, the Calendar tab). Nothing else unlocks: no email, no other key. 5 tries per session per hour. |
 
 **Thom, if not done (2 steps):**
@@ -60,7 +62,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 PUBLIC_LEAN=0 .venv/bin/streamlit run app.py        # the full app: paste your own Parley key in the sidebar
 ```
 
-For the lean app's AI plan locally, put `SHARED_LLM_API_KEY = "..."` (your own Parley key) in `.streamlit/secrets.toml` (git-ignored). For the owner box locally, add a 20+ character `OWNER_PASSCODE` there and open http://localhost:8501/?owner.
+For the lean app's AI locally, connect a Canvas, then *🔑 Connect to Parley API* with your own Parley key. Or put `SHARED_LLM_API_KEY = "..."` and `ALLOW_SHARED_AI = "1"` in `.streamlit/secrets.toml` (git-ignored); the key alone is not used since Dec 4. For the owner box locally, add a 20+ character `OWNER_PASSCODE` there and open http://localhost:8501/?owner.
 
 ## Rules
 

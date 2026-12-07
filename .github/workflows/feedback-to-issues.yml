@@ -1,7 +1,7 @@
 # Classmate feedback -> GitHub issues (docs/FEEDBACK.md): six times an hour, new answers from
 # the feedback form's published answers-only tab become issues labelled "feedback".
 # Runs only in ferthomit/semester-chief-of-staff; in copies made from this template the job
-# is skipped (delete this file in your copy). Remove after the feedback window (CLAUDE.md).
+# is skipped (delete this file in your copy). Thom decides when it stops (CLAUDE.md, docs/FEEDBACK.md).
 name: Feedback to issues
 
 on:

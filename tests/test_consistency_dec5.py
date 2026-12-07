@@ -45,16 +45,25 @@ def test_checks_and_the_chat_do_not_send_participation_to_everything_else():
     assert "Everything else" not in str(r.get("list")) and "participation" in str(r.get("list"))
 
 
-def test_the_course_roster_cites_no_syllabus():
-    calls = []
+def test_the_course_roster_cites_no_syllabus_but_marks_the_courses_it_names(lean_env, monkeypatch):
+    no_model(monkeypatch)
+    ws = new_app().session_state["plan_ws"]
+    ctx = ask.Context(ws=ws, labels=ws.labels())
+    rows = ask.t_courses(ctx, {})["courses"]
+    assert rows and not any(k == "syllabus" for k, _ in ctx.sources)       # no syllabus links crowd the answer
+    found = {ask._norm(r["course"]) for r in rows if r["teaching_staff"]["found"]}
+    assert found and found <= ctx.courses                                  # no false "not looked up" note
+    one = ask.Context(ws=ws, labels=ws.labels())
+    cid = next(c for c, lab in ws.labels().items() if lab.startswith("FIN 520"))
+    ask.t_courses(one, {"course": "FIN 520"})
+    assert ("syllabus", cid) in one.sources and ask._norm(ws.labels()[cid]) in one.courses
 
-    class Ctx:
-        ws = type("W", (), {"courses": {}})()
 
-        def cite_syllabus(self, cid):
-            calls.append(cid)
-
-    import inspect
-    src = inspect.getsource(ask.t_courses)
-    assert "read_syllabus=False, cite=False" in src and "ctx.mark_course(cid)" in src
-    assert ask.t_courses(Ctx(), {}) == {"courses": []} and calls == []
+def test_with_the_connectors_switched_off_no_text_points_to_a_missing_button(lean_env, monkeypatch):
+    monkeypatch.delenv("ALLOW_SHARED_AI", raising=False)
+    monkeypatch.setenv("PUBLIC_CONNECT", "0")                 # the kill switch: no Canvas form, so no 🔑 button
+    no_model(monkeypatch)
+    at = new_app()
+    page = texts(at) + " ".join(str(c.value) for c in at.sidebar.caption)
+    assert "Connect to Parley API" not in page and "connect your Canvas in the sidebar first" not in page
+    assert "The AI is not available on this server right now." in page

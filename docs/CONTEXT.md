@@ -31,7 +31,7 @@ Two questions the hackathon asks us to answer:
 
 | Decision | Why |
 |---|---|
-| **One `PUBLIC_LEAN` flag** (on unless `PUBLIC_LEAN=0`) hides, never deletes: *Make it automatic*, owner mode, real email/SMTP, bring-your-own key (the student's own Parley key came back Dec 3-4, below), the calendar link, check-ins and own deadlines, live Canvas. MCP stays in the repo, not on the site | Robustness is judged on what is reachable. Deleting a third of the app 4 days out risks breaking `main` (auto-deploys); a flag keeps every test green and is reversible |
+| **One `PUBLIC_LEAN` flag** (on unless `PUBLIC_LEAN=0`) hides, never deletes: *Make it automatic*, owner mode, real email/SMTP, bring-your-own key (the student's own Parley key came back Dec 3-4, below), the calendar link, check-ins and own deadlines, live Canvas (back on Nov 29 as *My Canvas*, behind `PUBLIC_CONNECT`; since Dec 2 the lean app opens on it). MCP stays in the repo, not on the site | Robustness is judged on what is reachable. Deleting a third of the app 4 days out risks breaking `main` (auto-deploys); a flag keeps every test green and is reversible |
 | **No owner mode, no SMTP on the public app** (Nov 29: only an owner link that lifts caps, below) | No real irreversible action left on the public URL; the email gate is still shown, sending to a demo outbox |
 | **AI plan cached by snapshot hash + pretend date + model; recorded known-good run on the default student** (`chief/replay.py`, `recordings/demo_default.json`) | Judges see an AI plan at $0, even with a drained key or a Parley outage; the same data never pays twice. The demo opens on a fixed pretend moment (Thu Dec 3, 9:00 AM) so the recording stays valid |
 | **One shared key, fixed to gpt-5.4-mini**: $0.10/run, $5/day, $10 total (Thom's Parley key; he pastes it). Superseded: Dec 3, $3 per person; Dec 4, the student's own key (below) | Visitors can run new data; the caps bound the worst case |
@@ -61,14 +61,14 @@ Two questions the hackathon asks us to answer:
 | **Read aloud removed** (Dec 3) | Voices varied by browser, some browsers have none, and some voices are online services the plan's text (course names, titles, dates) would reach |
 | **Submitted? Yes / No replaces Ignore** (Dec 4, classmate feedback) | A team assignment a teammate handed in showed as overdue. Canvas first: the question appears only when Canvas has no submission |
 | **The email gate on the demo student only** (Dec 4) | The public app never emails real data |
-| **📧 Weekly email draft** (Dec 6, Thom; chief/weekmail.py) | A template filled by code from the week, edited by the student, sent from their own email app (mailto:). The voice stays the student's: no AI writes it, nothing is sent or stored by the app |
+| **📧 Weekly email draft** (Dec 6, Thom; chief/weekmail.py) | A template filled by code from the week, opened in the student's own email app (mailto:, no recipient), where they write and send it. The voice stays the student's: no AI writes it, nothing is sent or stored by the app |
 
 ## v3 decisions (Nov 27)
 
 | Decision | Why |
 |---|---|
 | **Streamlit on Streamlit Community Cloud** (not Railway) | Free, deploys from the public GitHub repo in minutes, matches the "shareable app" format. No database needed because we store nothing. |
-| **Synthetic demo student is the default**, editable in the app | TA's request. Judges and red-teamers can test every feature without credentials and can modify the data (add injected announcements, move dates, paste a new semester). |
+| **Synthetic demo student is the default**, editable in the app | TA's request. Judges and red-teamers can test every feature without credentials and can modify the data (add injected announcements, move dates, paste a new semester). Superseded Dec 2: the app opens on *My Canvas*; the demo student is at `?demo` or Under the hood → Demo student. |
 | **Synthetic data = seeded code, not an LLM-written course, not a scrape of everyone's Canvas** | Evan asked how synthetic data would be made. Scraping all of our Canvas courses into a shared Drive would copy grades, submissions and course materials (privacy + copyright), and an LLM-written fake course gives dates you can't reproduce. Instead `chief/synth.py` copies only the *shape* of a real semester (8 courses, ~half of graded items undated, typical due times like 4 PM / 11:59 PM, point distribution, case preps, syllabus-only exams) as aggregate numbers, and generates fictional courses with dates relative to "today", plus planted traps. Same seed, same data: reproducible for evals and the video. |
 | **Live Canvas via token paste, on the public URL** | Anyone can see their own semester. OAuth needs an MIT IS&T developer key with unknown turnaround; token paste is 3 clicks. The token lives in session memory only, requests are GET-only, and the Canvas host is allow-listed (default `canvas.mit.edu`). |
 | **Calendar link (ICS) instead of Microsoft/Google sign-in** | MIT may block unverified Microsoft apps (admin consent); Google Drive scopes need review. An ICS link works for Outlook, Google and Canvas' own feed. |
@@ -81,7 +81,7 @@ Two questions the hackathon asks us to answer:
 
 ## Budget
 
-One agent run on gpt-5.4-mini costs about **$0.015** (the recorded default run, re-made Nov 29: 5 model calls, 27 tool calls, 15.5 s, $0.0145). Since Dec 4 visitors' runs are on their own Parley key. The team's key serves only the owner session: $0.10 a run, no daily or total cap unless Secrets set one (`ALLOW_SHARED_AI=1` reopens it to visitors at $3 each). During the hackathon each teammate developed with their own Parley key.
+One agent run on gpt-5.4-mini costs about **$0.015** (the recorded default run, re-made Nov 29: 5 model calls, 27 tool calls, 15.5 s, $0.0145). Since Dec 4 visitors' runs are on their own Parley key. The team's key serves only the owner session: $0.10 a run, with no daily or total cap (the owner session skips `SHARED_DAILY_CAP_USD` / `SHARED_TOTAL_CAP_USD`; they apply only to visitors once `ALLOW_SHARED_AI=1` reopens the key, at $3 each). During the hackathon each teammate developed with their own Parley key.
 
 ## After Dec 4
 

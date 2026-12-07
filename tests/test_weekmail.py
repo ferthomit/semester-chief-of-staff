@@ -13,7 +13,7 @@ NOW = datetime(2026, 12, 7, 15, 0, tzinfo=timezone.utc)
 
 
 def _week():
-    return Week(urgent_title="Priorities by Sun 12/13",
+    return Week(urgent_title="Priorities by Mon 12/14",
                 urgent=[Line("a", "FIN 556: Problem Set 6 – Thu 12/10, 1pm", ""),
                         Line("b", "FIN 520: Case write-up – Fri 12/11", "")],
                 important=[Line("c", "FIN 531: Final project – Fri 12/18", "")],
@@ -22,7 +22,7 @@ def _week():
 
 def test_the_draft_follows_the_template_and_leaves_the_words_to_the_student():
     subject, body = weekmail.draft(_week(), "Thom", NOW, "America/New_York")
-    assert subject == "My priorities this week (Dec 7–13)"
+    assert subject == "My priorities this week (Dec 7–14)"         # the same 8 days as "Priorities by Mon 12/14"
     lines = body.splitlines()
     assert lines[0] == "Hi [name]," and lines[-2:] == ["Best,", "Thom"]
     assert "• FIN 556: Problem Set 6 – Thu 12/10, 1pm: [where I am, what is left]" in lines
@@ -35,23 +35,43 @@ def test_an_empty_week_still_gives_a_starting_point():
     assert "Nothing is due this week" in body and body.endswith("[your name]")
 
 
-def test_the_mailto_link_is_bounded_and_carries_no_extra_headers():
-    url = weekmail.mailto("a@example.com?bcc=x@evil.test", "Hi & bye", "x\n" * 2000)
-    assert url.startswith("mailto:a@example.combccx@evil.test?subject=Hi%20%26%20bye&body=")
-    assert url.count("?") == 1 and "&bcc" not in url
-    assert len(unquote(url.split("&body=", 1)[1])) < weekmail.MAILTO_MAX + 60
+def test_courses_that_did_not_load_never_give_an_all_clear():
+    empty = Week("Priorities by Mon 12/14", [], [], [], incomplete=True)
+    _, body = weekmail.draft(empty, "Thom", NOW, "America/New_York")
+    assert "Nothing is due" not in body and "may be incomplete" in body
+    some = _week()
+    some.incomplete = True
+    _, body = weekmail.draft(some, "Thom", NOW, "America/New_York")
+    assert "may be incomplete" in body.split("My key priorities this week:", 1)[1].split("•", 1)[0]
 
 
-def test_the_box_is_on_the_page_keeps_edits_and_sends_nothing(lean_env, monkeypatch):
+def test_every_important_line_the_page_shows_is_in_the_email():
+    important = [Line(str(i), f"FIN 5{i}0: Project {i} – Fri 12/{18 + i}", "") for i in range(1, 4)]
+    important.insert(3, Line("x", "FIN 556 DFE: Final exam – Tue 12/22, 9am", ""))
+    important.append(Line("y", "CS 576 ADL: Final exam – Wed 12/23", ""))
+    w = Week("Priorities by Mon 12/14", [], important, exams=[])      # exams listed under Important are not in week.exams
+    _, body = weekmail.draft(w, "Thom", NOW, "America/New_York")
+    assert "FIN 556 DFE: Final exam" in body and "CS 576 ADL: Final exam" in body
+
+
+def test_the_mailto_link_has_no_recipient_is_bounded_and_carries_no_extra_headers():
+    url = weekmail.mailto("Hi & bye?bcc=x@evil.test", "x\n" * 2000 + "&cc=y@evil.test")
+    assert url.startswith("mailto:?subject=Hi%20%26%20bye%3Fbcc%3Dx%40evil.test&body=")
+    assert url.count("?") == 1 and url.count("&") == 1 and "&bcc" not in url and "&cc" not in url
+    assert len(url) <= weekmail.MAILTO_MAX and unquote(url).endswith("paste the rest from the page]")
+    short = weekmail.mailto("s", "Hi,\n• FIN 556 – Thu")
+    assert unquote(short.split("&body=", 1)[1]) == "Hi,\n• FIN 556 – Thu"      # short bodies are whole
+
+
+def test_the_box_is_on_the_page_opens_the_draft_in_your_email_app_and_sends_nothing(lean_env, monkeypatch):
     monkeypatch.setattr(mailer, "send", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent email")))
     no_model(monkeypatch)
     at = new_app()
     assert "📧 Weekly email: your priorities, in your words" in [str(e.label) for e in at.expander]
-    box = at.text_area(key="wm_body")
-    assert box.value.startswith("Hi [name],") and box.value.rstrip().endswith("Jordan")
-    box.set_value("Hi Ana,\n\nMy own words.\n\nBest,\nJordan").run()
-    button(at, "⚡ Quick plan").click().run()                      # a new plan does not overwrite what I wrote
-    assert at.text_area(key="wm_body").value.startswith("Hi Ana,")
-    button(at, "↺ Start again from this week").click().run()
-    assert at.text_area(key="wm_body").value.startswith("Hi [name],")
+    preview = next(c.value for c in at.code if str(c.value).startswith("Subject: My priorities this week"))
+    assert "\n\nHi [name]," in preview and preview.rstrip().endswith("Jordan")   # the demo student's name
+    link = next(b for b in at.get("link_button") if str(b.label) == "Open in my email app")
+    url = link.proto.url
+    assert url.startswith("mailto:?subject=My%20priorities") and "Hi%20%5Bname%5D" in url
+    assert not any("To" in str(t.label) for t in at.text_input)     # never a recipient typed into the app
     assert at.session_state["outbox"] == []

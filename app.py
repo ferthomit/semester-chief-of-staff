@@ -211,6 +211,9 @@ ASK_GLOBAL_DAY = env_int("ASK_PER_DAY", 500)
 # On their own key a student has no question or run limits, only the monthly Parley guard.
 ALLOW_SHARED_AI = os.environ.get("ALLOW_SHARED_AI", "0").strip().lower() not in {"0", "false", "no", "off"}
 PUBLIC_OWN_PARLEY = os.environ.get("PUBLIC_OWN_PARLEY", "1").strip().lower() not in {"0", "false", "no", "off"}
+# The 🔑 popover is drawn only under the Canvas connection (or on the demo while Canvas is connected),
+# so texts that point to it need both switches on.
+PARLEY_UI = PUBLIC_OWN_PARLEY and PUBLIC_CONNECT
 PARLEY_TRIES_PER_SESSION = env_int("PARLEY_TRIES_PER_SESSION_PER_HOUR", 10)   # each try asks Parley once:
 PARLEY_TRIES_PER_CLIENT = env_int("PARLEY_TRIES_PER_CLIENT_PER_HOUR", 60)     # not a key-checking service
 # Free but CPU-bound actions (quick plan, deadlines recompute, check-ins, demo data, free evals).
@@ -1167,7 +1170,7 @@ def sidebar_lean() -> None:
         st.caption(f"AI: {md(SHARED_MODEL)} on the app's key · you: ${mine:.2f} of {cap_text(SHARED_USER_CAP)}"
                    + (f" · app today: ${day:.2f} of {cap_text(SHARED_DAILY_CAP)}"
                       if SHARED_DAILY_CAP != float("inf") else ""))
-    elif PUBLIC_OWN_PARLEY:
+    elif PARLEY_UI:
         st.caption(f"AI: connect your Parley key ({parley_where()}). The Quick plan and the demo's recorded "
                    "AI plan work without it.")
     else:
@@ -1475,19 +1478,20 @@ def auto_ai_box() -> None:
     else:   # not bound to "auto_ai": the saved choice is kept for when the key comes back
         st.checkbox("Run the AI plan automatically when I connect", value=False, disabled=True,
                     key="auto_ai_off", help=(f"Connect your Parley key first ({parley_where()}): the AI plan runs on your "
-                                             "own Parley credits." if PUBLIC_OWN_PARLEY else "The AI is not available on this server right now."))
+                                             "own Parley credits." if PARLEY_UI else "The AI is not available on this server right now."))
 
 
 # ---------------------------------------------------------------------------
 # The student's own Parley key (chief/parley.py, Dec 3)
 # ---------------------------------------------------------------------------
-PARLEY_HELP = (("Optional. The AI (✨ AI plan, the automatic AI plan, Ask questions) runs on the app's key, up to "
+PARLEY_HELP = (("Optional. The AI (✨ AI plan, the automatic AI plan, the chat) runs on the app's key, up to "
                 f"{cap_text(SHARED_USER_CAP)} per person. Past that, or if you prefer, connect your own MIT Parley key: "
+                "the AI then uses your monthly Parley credits ($30 a month for MIT graduate students). "
                 if ALLOW_SHARED_AI else
                 "The AI (✨ AI plan, the automatic AI plan, the chat) runs on your own MIT Parley key, with no "
-                "limit on questions or AI plans; the box below sets when the app disconnects it. ")
-               + "the AI then uses your monthly Parley credits ($30 a month for MIT graduate students). Get a key at parley.mit.edu "
-               "→ Parley API. With Remember me, this browser keeps it encrypted, like your Canvas token; the "
+                "limit on questions or AI plans; the box below sets when the app disconnects it. It uses your "
+                "monthly Parley credits ($30 a month for MIT graduate students). ")
+               + "Get a key at parley.mit.edu → Parley API. With Remember me, this browser keeps it encrypted, like your Canvas token; the "
                "server stores nothing, and the key is never sent anywhere but Parley.")
 PARLEY_FULL_LABEL = "Disconnect Parley automatically at 90% of my monthly credits"
 
@@ -1794,8 +1798,9 @@ def week_note() -> str:
         return "Your week shows the recorded AI run for this data."
     if plan.mode == "scorer_only":
         if llm_config() is None:
-            return ("Your week now shows the code-only plan. The ✨ AI plan on changed data needs your own "
-                    f"Parley key ({parley_where()}).")
+            return ("Your week now shows the code-only plan. "
+                    + (f"The ✨ AI plan on changed data needs your own Parley key ({parley_where()})." if PARLEY_UI
+                       else "The AI is not available on this server right now."))
         return "Your week now shows the code-only plan; press AI plan to see what the agent does with it."
     return ""
 
@@ -1811,7 +1816,7 @@ def ask_unavailable() -> str:
         return ("Connect your Canvas in the sidebar first, or open the demo student "
                 "(Under the hood → Demo student).")
     if llm_config() is None:
-        return (f"Connect your Parley key to ask questions: {parley_where()}." if PUBLIC_OWN_PARLEY else
+        return (f"Connect your Parley key to ask questions: {parley_where()}." if PARLEY_UI else
                 "The AI is not available on this server right now.")
     return ""
 
@@ -2072,7 +2077,7 @@ def tab_priorities() -> None:
     key = demo_cache_key()
     cached = cached_run(key)
     no_ai = ((f"Connect your Parley key to use the AI plan: {parley_where()}. "
-              if PUBLIC_OWN_PARLEY else "The AI is not available on this server right now. ")
+              if PARLEY_UI else "The AI is not available on this server right now. ")
              + "Quick plan ranks everything Canvas lists with a due date, by code, for free."
              if PUBLIC_LEAN else "Add an API key in the sidebar, or use the quick plan.")
     # A fixed key: the button keeps its identity when its help text changes (cache state), so a
@@ -2595,51 +2600,25 @@ def show_plan(plan: Plan) -> None:
             email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
 
 
-# The weekly email's fields: the widget keys, and copies that outlive a run where the plan is not drawn
-# (Streamlit drops a widget's state when the widget is not on screen).
-_WM_FIELDS = (("wm_to", "wm_to_v"), ("wm_subject", "wm_subject_v"), ("wm_body", "wm_body_v"))
-
-
-def _wm_keep() -> None:
-    for widget, kept in _WM_FIELDS:
-        if widget in ss():
-            ss()[kept] = ss()[widget]
-
-
-def _wm_fill(subject: str, body: str) -> None:
-    ss().wm_subject = ss().wm_subject_v = subject
-    ss().wm_body = ss().wm_body_v = body
-
-
 def weekly_email_box(plan: Plan, week) -> None:
     """📧 A weekly priorities email in the student's own words (Dec 6, Thom; chief/weekmail.py). Code fills
-    a template from the week on screen; the student edits it here and sends it from their own email app.
-    Nothing is sent from this app and nothing is stored on the server. Replaces the Dec 4 line that only
-    said the approval gate runs on the demo student."""
+    a template from the week on screen; the student opens it in their own email app (mailto:, no recipient)
+    and writes and sends it there, where it stays in their drafts. Nothing is sent from this app, nothing is
+    stored, and no text box here takes a recipient. Not edited in the page: a link built before the last
+    keystroke would open stale text (a text box only reaches the server on blur). Replaces the Dec 4 line
+    that only said the approval gate runs on the demo student."""
     pws = ss().get("plan_ws")
     now = getattr(pws, "now", None) or datetime.now(timezone.utc)
     tzname = getattr(pws, "tzname", None) or DEFAULT_TZ
-    first = ((str((ss().get("canvas_profile") or {}).get("name") or "").split() or [""])[0]
-             if ss().source_mode == "canvas" else "Jordan")
+    prof = (ss().get("canvas_profile") if ss().source_mode == "canvas" else safe_profile(current_source())) or {}
+    first = (str(prof.get("name") or "").split() or [""])[0]
     subject, body = weekmail.draft(week, first, now, tzname)
-    made_for = f"{ss().source_mode}:{getattr(plan, 'plan_id', '')}"
-    if ss().get("wm_for") != made_for:          # a new plan: a new draft, unless the student wrote in the last one
-        if ss().get("wm_body_v") in (None, ss().get("wm_default")):
-            _wm_fill(subject, body)
-        ss().wm_default, ss().wm_for = body, made_for
-    for widget, kept in _WM_FIELDS:
-        if widget not in ss():
-            ss()[widget] = ss().get(kept) or (subject if widget == "wm_subject" else body if widget == "wm_body" else "")
     with st.expander("📧 Weekly email: your priorities, in your words"):
-        st.caption("A starting point from this week's plan: fill the [brackets], cut or add what you like. "
-                   "Nothing is sent from here: **Open in my email app** and send it yourself.")
-        to = st.text_input("To (optional)", key="wm_to", on_change=_wm_keep, placeholder="name@example.com")
-        subj = st.text_input("Subject", key="wm_subject", on_change=_wm_keep)
-        text = st.text_area("Email", key="wm_body", on_change=_wm_keep, height=340)
-        c1, c2 = st.columns(2, vertical_alignment="center")
-        c1.link_button("Open in my email app", weekmail.mailto(to, subj, text), type="primary")
-        c2.button("↺ Start again from this week", key="wm_reset", type="tertiary", on_click=_wm_fill,
-                  args=(subject, body), help="Replaces the text above with a fresh draft from the plan on screen.")
+        st.caption("A starting point from this week's plan. **Open in my email app**: fill the [brackets] in your "
+                   "own words, choose who gets it, and send it from there (it stays in your drafts until you do). "
+                   "Nothing is sent from this app. The copy button on the text works too.")
+        st.link_button("Open in my email app", weekmail.mailto(subject, body), type="primary")
+        st.code(f"Subject: {subject}\n\n{body}", language=None, wrap_lines=True)
         if PUBLIC_LEAN and ss().source_mode != "demo":
             st.caption("The approval gate from the video (exact preview, confirm, one Send into a demo outbox) "
                        "runs on the demo student only: this public app never emails your own Canvas data.")
@@ -3253,8 +3232,9 @@ def tab_demo() -> None:
         st.success(md(f"{flash} {week_note()}".strip()))
     st.markdown("This fictional student is generated by code. **Change anything** to test the safeguards without "
                 "real credentials: add a booby-trapped announcement, move a due date, mark work submitted, "
-                "paste a whole new semester. Your week updates at once, by code (free); the ✨ AI plan on "
-                "changed data runs on your own Parley key. Changes stay in your session.")
+                "paste a whole new semester. Your week updates at once, by code (free)"
+                + ("; the ✨ AI plan on changed data runs on your own Parley key" if PARLEY_UI else "")
+                + ". Changes stay in your session.")
     meta = snap.get("meta") if isinstance(snap.get("meta"), dict) else {}
     planted = meta.get("planted") if isinstance(meta.get("planted"), list) else []
     if planted:

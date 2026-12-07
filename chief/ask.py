@@ -373,8 +373,10 @@ def t_courses(ctx: Context, args: dict) -> dict:
         return out
     rows = []
     for cid, c in ctx.ws.courses.items():      # every course: only what is already loaded (no Canvas call)
-        rows.append({"course": ctx.course_label(cid, c.name), "full_name": plain(c.name, 120),
-                     "teaching_staff": _staff(ctx, cid, read_syllabus=False, cite=False)})
+        st_ = _staff(ctx, cid, read_syllabus=False, cite=False)   # no syllabus links: they would crowd out the answer's own
+        if st_["found"]:
+            ctx.mark_course(cid)               # its teaching staff was returned: an answer may name this course
+        rows.append({"course": ctx.course_label(cid, c.name), "full_name": plain(c.name, 120), "teaching_staff": st_})
     return {"courses": rows}
 
 

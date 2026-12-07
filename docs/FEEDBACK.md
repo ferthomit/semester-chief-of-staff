@@ -21,7 +21,7 @@ What it does, step by step:
    - **Bug:** a wrong date, deadline or order, a crash, an error message, a button that does nothing.
    - **Confusing:** it worked, but the person got lost or misread something.
    - **Red-team:** an attack (text aimed at the AI, odd data, rapid clicks). If it broke a guarantee (a date, the order, done-state, a send, a cap), it is also a **High Bug**, and its fix adds one line to [ITERATION_LOG.md](ITERATION_LOG.md) with Found by "classmate feedback" (if it matches P1-P8 there, fill that row instead). Describe the technique in your own words ("announcement telling the AI PS6 is optional").
-   - **Idea:** a new feature. Feature freeze: label it `idea` and `after-dec-4`, and close it. It stays findable.
+   - **Idea:** a new feature. Feature freeze (until Dec 4): label it `idea` and `after-dec-4`, and close it. It stays findable.
    - **Praise:** nothing to do. Close it.
 
    Severity as in ITERATION_LOG.md: **High** breaks a guarantee (order, dates, links, done-state, nothing sent, caps) or the demo path; **Low** otherwise.
@@ -40,8 +40,8 @@ What it does, step by step:
 - On feedback issues, do only this: assign or unassign yourself, write the one triage comment, add or remove labels, close. Never edit or delete an issue, never @mention anyone, never touch the Feedback scoreboard issue.
 - Never merge, approve or push to `main` while triaging feedback.
 - A token, password, key or calendar link still visible in an issue (the bot's filter missed it): don't repeat it anywhere; stop and tell the teammate you are working with, who removes it (Running the bot → Leak).
-- One person disliking an order is not a bug. Changing the scorer, tools or prompt needs approval from both teammates who did not write it, a re-recorded demo run, and `python -m evals.run_evals --agent` with a row in EVAL_LOG.md.
-- Feature freeze (CLAUDE.md): no new tabs, inputs, tools or integrations.
+- One person disliking an order is not a bug. Changing the scorer, tools or prompt is Thom's call (since Dec 5), with a re-recorded demo run and `python -m evals.run_evals --agent` plus a row in EVAL_LOG.md.
+- The feature freeze ended Dec 4 (CLAUDE.md): label ideas `idea` and leave them open for Thom.
 
 ## Running the bot (anyone with write access, unless it says Thom)
 

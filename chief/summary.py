@@ -1,8 +1,7 @@
 """The week at a glance, in the student's own weekly-plan format. Code only, no AI.
 
     Priorities by Thu 12/10
-    1. FIN 551: Team project: Fund pitch book – was due Thu 11/26, 4pm (missing)
-    2. FIN 556: Problem Set 6 – Thu 12/3, 1pm
+    1. FIN 556: Problem Set 6 – Thu 12/3, 1pm
     ...
     Important, not urgent
     1. FIN 556: Valuation project: final report – Wed 12/23, 11:59pm
@@ -10,7 +9,9 @@
     Exam dates: FIN 556 Midterm exam Thu 12/10 (6pm), CS 576 Final exam Wed 12/23
 
 The same decision rule as the plan (chief.scorer), so the summary and the plan never disagree:
-- urgent: what is overdue or due in the next 7 days, in the scorer's order;
+- urgent: what is due in the next 7 days (through the title day), in the scorer's order; past deadlines
+  Canvas marks missing are listed apart in `past` ("Past due, no submission on Canvas", Submitted? Yes / No),
+  never ranked first;
 - important, not urgent: big work further out (exams, projects, 50+ points), including what the
   plan says to start now;
 - noise, left out: optional / ungraded / bonus work, readings with no points, class sessions.

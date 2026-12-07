@@ -12,11 +12,13 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from .dates import to_local
+from .summary import MAX_LINES
 
-MAX_PRIORITIES = 5
-MAX_LATER = 3
+MAX_PRIORITIES = MAX_LINES
+MAX_LATER = MAX_LINES      # all the page shows: an exam already under "Important" is not repeated in week.exams
 MAX_EXAMS = 3
-MAILTO_MAX = 1800          # longer mailto: links are cut or refused by some email apps
+MAILTO_MAX = 1800          # longer mailto: links (encoded) are cut or refused by some email apps
+CUT = "\n[…cut: paste the rest from the page]"
 
 
 def _bullets(lines: list[str], note: str) -> list[str]:
@@ -26,16 +28,21 @@ def _bullets(lines: list[str], note: str) -> list[str]:
 def draft(week, first_name: str, now: datetime, tzname: str) -> tuple[str, str]:
     """(subject, body) for the week starting today, from a chief.summary.Week (None: empty week)."""
     start = to_local(now, tzname).date()
-    end = start + timedelta(days=6)
+    end = to_local(now + timedelta(days=7), tzname).date()     # the window of "Priorities by …" (summary.summarize)
     span = (f"{start:%b} {start.day}–{end.day}" if start.month == end.month
             else f"{start:%b} {start.day} – {end:%b} {end.day}")
     subject = f"My priorities this week ({span})"
     urgent = [ln.text for ln in (getattr(week, "urgent", None) or [])][:MAX_PRIORITIES]
     later = [ln.text for ln in (getattr(week, "important", None) or [])][:MAX_LATER]
     exams = list(getattr(week, "exams", None) or [])[:MAX_EXAMS]
+    incomplete = bool(getattr(week, "incomplete", False))    # some courses did not load: never an all-clear
+    gap = "(Some of my courses did not load, so this list may be incomplete.)"
     out = ["Hi [name],", "", "Hope you are well. A quick note on where my week stands.", ""]
     if urgent:
-        out += ["My key priorities this week:"] + _bullets(urgent, "[where I am, what is left]") + [""]
+        out += ["My key priorities this week:"] + ([gap] if incomplete else []) \
+            + _bullets(urgent, "[where I am, what is left]") + [""]
+    elif incomplete:
+        out += [gap + " My focus: [what you are working on]", ""]
     else:
         out += ["Nothing is due this week on Canvas. My focus: [what you are working on]", ""]
     if later:
@@ -46,9 +53,16 @@ def draft(week, first_name: str, now: datetime, tzname: str) -> tuple[str, str]:
     return subject, "\n".join(out)
 
 
-def mailto(to: str, subject: str, body: str) -> str:
-    """A mailto: link the student's own email app opens; the body is cut to stay openable."""
-    if len(body) > MAILTO_MAX:
-        body = body[:MAILTO_MAX].rsplit("\n", 1)[0] + "\n[…cut: paste the rest from the page]"
-    to = "".join(ch for ch in (to or "") if ch.isalnum() or ch in "@.+-_,")   # an address list, nothing else
-    return f"mailto:{to}?subject={quote(subject)}&body={quote(body)}"
+def mailto(subject: str, body: str) -> str:
+    """A mailto: link with no recipient (the student picks it in their own email app, so the app never
+    takes a recipient from input); the body is cut to stay openable."""
+    head = f"mailto:?subject={quote(subject[:200], safe='')}&body="
+    if len(head) + len(quote(body, safe="")) <= MAILTO_MAX:
+        return head + quote(body, safe="")
+    room = MAILTO_MAX - len(head) - len(quote(CUT, safe=""))
+    kept: list[str] = []
+    for ln in body.split("\n"):                 # whole lines, measured encoded
+        if len(quote("\n".join(kept + [ln]), safe="")) > room:
+            break
+        kept.append(ln)
+    return head + quote("\n".join(kept) + CUT, safe="")

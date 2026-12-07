@@ -28,7 +28,9 @@ from tests.test_redteam_app import fake_canvas_class, fake_ics
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "test-cookie-secret-not-real-0123456789"
 TOKEN = "1234~test-token-not-real"
-SAVED_WEEK = "Saved. Your week now shows the code-only plan; press AI plan to see what the agent does with it."
+# Dec 6: without a Parley key the AI plan button is disabled, so the note says what it needs.
+SAVED_WEEK = ("Saved. Your week now shows the code-only plan. The ✨ AI plan on changed data needs your own Parley "
+              "key (connect your Canvas in the sidebar first; 🔑 Connect to Parley API then appears under it).")
 DUE_FORMAT = ("Not saved: write the due date like 2026-12-04T04:59:00Z (UTC, years 1970 to 2200), "
               "or leave it empty for no date.")
 

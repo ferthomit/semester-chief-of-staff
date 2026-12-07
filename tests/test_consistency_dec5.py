@@ -3,7 +3,9 @@ control that is not on screen, the owner's chat limit, and undated participation
 Checks and the chat still placed under "Everything else"."""
 from __future__ import annotations
 
-from chief import ask, checks, summary
+import pytest
+
+from chief import ask, checks, replay, summary
 from chief.agent import build_plan, is_standing_grade
 from tests.test_feedback_participation import _ws
 from tests.test_lean import FAKE_KEY, lean_env, new_app, no_model, owner_app, texts, unlock  # noqa: F401
@@ -54,9 +56,13 @@ def test_the_course_roster_cites_no_syllabus_but_marks_the_courses_it_names(lean
     found = {ask._norm(r["course"]) for r in rows if r["teaching_staff"]["found"]}
     assert found and found <= ctx.courses                                  # no false "not looked up" note
     one = ask.Context(ws=ws, labels=ws.labels())
+    cid = next(c for c, lab in ws.labels().items() if lab.startswith("MGT 590"))   # its syllabus names no staff
+    ask.t_courses(one, {"course": "MGT 590"})
+    assert ("syllabus", cid) not in one.sources and ask._norm(ws.labels()[cid]) in one.courses   # marked by the lookup itself
+    two = ask.Context(ws=ws, labels=ws.labels())
     cid = next(c for c, lab in ws.labels().items() if lab.startswith("FIN 520"))
-    ask.t_courses(one, {"course": "FIN 520"})
-    assert ("syllabus", cid) in one.sources and ask._norm(ws.labels()[cid]) in one.courses
+    ask.t_courses(two, {"course": "FIN 520"})
+    assert ("syllabus", cid) in two.sources and ask._norm(ws.labels()[cid]) in two.courses
 
 
 def test_with_the_connectors_switched_off_no_text_points_to_a_missing_button(lean_env, monkeypatch):
@@ -67,3 +73,34 @@ def test_with_the_connectors_switched_off_no_text_points_to_a_missing_button(lea
     page = texts(at) + " ".join(str(c.value) for c in at.sidebar.caption)
     assert "Connect to Parley API" not in page and "connect your Canvas in the sidebar first" not in page
     assert "The AI is not available on this server right now." in page
+
+
+def test_how_it_works_follows_the_parley_switch_and_the_shared_key():
+    import app
+    doc = (app.ROOT / "docs" / "HOW_IT_WORKS.md").read_text()
+    both = app.how_it_works_text(doc, True, True)
+    no_parley = app.how_it_works_text(doc, True, False)                   # PUBLIC_OWN_PARLEY=0
+    shared = app.how_it_works_text(doc, True, True, True)                 # ALLOW_SHARED_AI=1
+    assert "Connect to Parley API" in both and "Connect to Parley API" not in no_parley
+    assert "cannot connect a Parley key" in no_parley and "with your own Parley key" not in no_parley
+    assert "app's key" in shared and "app's key" not in both
+    assert all("<!--" not in t for t in (both, no_parley, shared, app.how_it_works_text(doc, False)))
+
+
+@pytest.mark.parametrize("pc", ["0", "1"])
+def test_the_app_key_limit_message_points_only_to_a_drawn_button(pc, lean_env, monkeypatch):
+    replay.CACHE.clear()
+    monkeypatch.setenv("PUBLIC_CONNECT", pc)
+    monkeypatch.setenv("ALLOW_SHARED_AI", "1")
+    monkeypatch.setenv("SHARED_LLM_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("SHARED_USER_CAP_USD", "0.0001")                  # below one question's cost cap
+    monkeypatch.setattr(ask, "run", lambda *a, **k: pytest.fail("over the cap: no model call"))
+    no_model(monkeypatch)
+    at = new_app()
+    _ask(at)
+    said = " ".join(str(t.get("a")) for t in at.session_state["chat"])
+    assert "Not enough is left" in said and "under your Canvas connection" not in said
+    if pc == "0":                                                         # no Canvas form, so no 🔑 button
+        assert "Parley" not in said
+    else:                                                                 # the demo, Canvas not connected
+        assert "connect your Canvas in the sidebar first" in said

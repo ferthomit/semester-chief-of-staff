@@ -878,16 +878,17 @@ def finals_rows() -> list:
 def apply_finals(ws: Workspace) -> bool:
     """Put the finals the student pasted into the workspace as exams (chief/finals.py), and note the
     MIT courses whose exam-week final has no date yet (ws.finals_tbd, shown under the exam dates).
-    A final that has started is left out (no "past due" exam). True if the plan must be rebuilt."""
+    A final that has started is left out (no "past due" exam; one whose time was not read counts until
+    the end of its day). True if the plan must be rebuilt."""
     week = finals.exam_week(ws.now) if PUBLIC_FINALS else None
     rows = finals.from_rows(finals_rows(), ws.courses, week)
     want = {}
     for f in rows:
         c = ws.courses.get(f.course_id)
-        if c is not None and f.start_utc > ws.now:
-            it = finals.item_for(f, c)
+        if c is not None and not f.started(ws.now, ws.tzname):
+            it = finals.item_for(f, c, ws.tzname)
             want[it.id] = it
-    tbd = finals.tbd_courses(ws.courses.values(), week, [f.course_id for f in rows])
+    tbd = finals.tbd_courses(ws.courses.values(), week, [f.course_id for f in rows], ws.items.values())
     tbd_changed = tbd != (getattr(ws, "finals_tbd", None) or {})
     ws.finals_tbd = tbd
     have = {iid: it for iid, it in ws.items.items() if finals.is_final_item(it)}
@@ -1842,7 +1843,8 @@ def demo_changed_plan() -> None:
     ws = ss().get("deadlines_cache")
     try:
         if ws is not None:                # loaded and ranked by check_snapshot for this exact data
-            apply_checkins(ws)
+            if apply_checkins(ws):        # a pasted final or a check-in changed the items: rank again
+                ws.rank()
             ss().plan, ss().plan_ws = build_plan(ws, "scorer_only"), ws
         elif allow_free_compute(quiet=True):
             make_quick_plan()
@@ -2723,9 +2725,14 @@ def read_finals(text: str | None = None, sample: bool = False) -> None:
     ss().setdefault("finals", {})[ss().source_mode] = rows[:finals.MAX_FINALS]
     read = "; ".join(f"{labels.get(f.course_id) or f.subject} {finals.when_text(f)}" + (f", {f.room}" if f.room else "")
                      for f in res.finals[:6])
+    started = [str(labels.get(f.course_id) or f.subject) for f in res.finals if f.started(ws.now, ws.tzname)]
+    where = ("They are in your plan, the exam dates and the calendar file." if not started
+             else "Already started, so not added to the plan." if len(started) == len(res.finals)
+             else "The upcoming ones are in your plan, the exam dates and the calendar file. Already started, "
+                  f"not added: {', '.join(started[:6])}.")
     _finals_changed("success", ("Sample (made up): " if sample else "")
                     + f"read {len(res.finals)} final{'s' if len(res.finals) != 1 else ''}: {read}. "
-                      "They are in your plan, the exam dates and the calendar file." + problems + note)
+                    + where + problems + note)
 
 
 def clear_finals() -> None:
@@ -2747,7 +2754,8 @@ def finals_box(plan: Plan) -> None:
     demo = ss().source_mode == "demo"
     status = {cid: finals.final_status(c, week) for cid, c in ws.courses.items()}
     pasted = {f.course_id: f for f in finals.from_rows(finals_rows(), ws.courses, week)}
-    tbd = [cid for cid, s in status.items() if s == "final" and cid not in pasted]
+    # the same courses as the "date TBD" lines under the exam dates (not one with a dated Canvas final)
+    tbd = list(finals.tbd_courses(ws.courses.values(), week, pasted, ws.items.values()))
     if not (pasted or tbd or demo):
         return                                # none of these courses has an MIT final: nothing to say
     labels = getattr(plan, "labels", None) or ws.labels()
@@ -2762,7 +2770,7 @@ def finals_box(plan: Plan) -> None:
         for f in sorted(pasted.values(), key=lambda f: f.start_utc):
             lines.append(f"- **{md(labels.get(f.course_id) or f.subject)}**: {md(finals.when_text(f))}"
                          + (f" · {md(f.room)}" if f.room else " · room not found") + (f" · ⚠️ {md(f.note)}" if f.note else "")
-                         + (" (started)" if f.start_utc <= ws.now else ""))
+                         + (" (started)" if f.started(ws.now, ws.tzname) else ""))
         for cid in sorted(tbd, key=lambda c: str(labels.get(c) or c)):
             lines.append(f"- **{md(labels.get(cid) or ws.courses[cid].name)}**: exam week, date TBD")
         if lines:

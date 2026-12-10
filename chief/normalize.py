@@ -9,7 +9,7 @@ import bisect
 import hashlib
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional
 from zoneinfo import ZoneInfo
 
@@ -377,6 +377,27 @@ def _exam_keywords(title: str) -> set[str]:
     return out
 
 
+# Course work about the final that is not the final exam itself. Words that can also describe the exam
+# ("one formula sheet allowed", "paper and pencil", "no make-up") count only outside brackets.
+_NOT_THE_FINAL_ANY = re.compile(r"\b(?:practice|mock|sample|take-?home|retakes?"
+                                r"|part\s*(?:\d+|[A-D]|I{1,3}|one|two|three)\b)", re.I)
+_NOT_THE_FINAL_OUT = re.compile(r"\b(?:review|prep(?:aration)?|study\s+guide|(?:formula|cheat|crib|equation)\s+sheets?"
+                                r"|solutions?|corrections?|wrappers?|reflections?|surveys?|conflicts?|forms?|requests?"
+                                r"|sign-?ups?|q\s*&\s*a|info(?:rmation)?|registration|grades?|scores?|feedback"
+                                r"|projects?|presentations?|essays?|reports?)\b", re.I)
+
+
+def is_plain_final(title: str) -> bool:
+    """The final exam itself ("Final Exam", "Final Exam (closed book, one formula sheet allowed)"), not a
+    midterm, a practice final, a take-home part, a formula sheet or a conflict form."""
+    t = title or ""
+    kw = _exam_keywords(t)
+    if "final" not in kw or "midterm" in kw:
+        return False
+    outside = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)
+    return not _NOT_THE_FINAL_ANY.search(t) and not _NOT_THE_FINAL_OUT.search(outside)
+
+
 def same_exam(a: Item, b: Item) -> bool:
     """'Midterm' (calendar event) and 'Midterm exam' (syllabus) at the same time are one
     exam: same course, different sources, both exam/quiz, due within 3 hours, a shared
@@ -511,8 +532,9 @@ def _pasted_finals(kept: list[Item]) -> None:
     """A final the student pasted from the Registrar's schedule replaces the course's other final
     exam (a Canvas assignment or calendar event, a syllabus line), dated or not, within
     MOVED_EXAM_DAYS: the other copy becomes a duplicate, and a different date or time is kept as
-    "check this date" on the pasted final. Only exams whose title says final ("Final exam", "Final"),
-    never a final project or paper (other kinds), and only when one pasted final is in the course."""
+    "check this date" on the pasted final. Only exams that are the final itself (is_plain_final:
+    "Final exam", "Final"), never a practice final, a take-home part, a formula sheet or a final
+    project, and only when one pasted final is in the course."""
     pasted = [k for k in kept if k.source == "registrar" and k.due_utc is not None]
     for p in pasted:
         if sum(1 for q in pasted if q.course_id == p.course_id) != 1:
@@ -520,7 +542,7 @@ def _pasted_finals(kept: list[Item]) -> None:
         for it in kept:
             if it is p or it.course_id != p.course_id or it.kind != "exam" or it.source == "registrar":
                 continue
-            if is_duplicate(it) or "final" not in _exam_keywords(it.title or "") or "midterm" in _exam_keywords(it.title or ""):
+            if is_duplicate(it) or not is_plain_final(it.title or ""):
                 continue
             if it.due_utc is not None and abs((it.due_utc - p.due_utc).total_seconds()) > MOVED_EXAM_DAYS * 86400:
                 continue
@@ -544,13 +566,19 @@ def _flag_date_conflict(kept: Item, dropped: Item) -> None:
     if kept.due_utc is None or dropped.due_utc is None:
         return
     if kept.source == "registrar":
-        # A Canvas "Final exam" is often due when the exam ends, or at midnight: only another day counts.
+        # A Canvas "Final exam" is often due when the exam ends, or at midnight: only another day counts,
+        # and any other day does (the pasted final may have no time).
         from zoneinfo import ZoneInfo
         boston = ZoneInfo("America/New_York")
-        if kept.due_utc.astimezone(boston).date() == dropped.due_utc.astimezone(boston).date():
+        day = next((str(f)[4:] for f in kept.flags if str(f).startswith("day:")), "") or \
+            kept.due_utc.astimezone(boston).date().isoformat()
+        other = dropped.due_utc.astimezone(boston)
+        if dropped.time_known and (other.hour, other.minute) == (0, 0):
+            other -= timedelta(days=1)                  # due at 12:00 AM = the end of the day before
+        if other.date().isoformat() == day:
             return
     gap = abs((kept.due_utc - dropped.due_utc).total_seconds())
-    if gap < (3600 if kept.time_known and dropped.time_known else 86400):
+    if kept.source != "registrar" and gap < (3600 if kept.time_known and dropped.time_known else 86400):
         return
     flag = f"{DATE_CONFLICT}{dropped.source}|{dropped.due_utc.isoformat()}|{int(dropped.time_known)}"
     if flag not in kept.flags:

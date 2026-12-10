@@ -811,11 +811,14 @@ def export_ics(
             continue
         seen.add(item.id)
         only_syllabus = item.source == "syllabus"     # not posted in Canvas: said in the title and first line
+        registrar = item.source == "registrar"        # a final pasted from MIT's schedule: its real length and room
+        off_week = registrar and bool(_flag(item, "final_note"))   # read outside exam week: check it
         timed = item.time_known and item.kind == "exam"
         when = ("due midnight" if at_midnight else f"due {local.hour % 12 or 12}:{local.minute:02d} "
                 f"{'AM' if local.hour < 12 else 'PM'}") if item.time_known and not timed else "due"
         summary = _clean(f"{item.course_name}: {item.title} "
-                         + (f"({when}, syllabus date: may be wrong)" if only_syllabus else f"({when})"))
+                         + (f"({when}, syllabus date: may be wrong)" if only_syllabus
+                            else f"({when}, check date)" if off_week else f"({when})"))
         link = _safe_link(item.url)
 
         uid = _clean(item.id).replace("\n", " ")
@@ -827,7 +830,6 @@ def export_ics(
         # import (Google) update it instead of adding a copy (Dec 3).
         ev.add("sequence", _sequence(stamp))
         ev.add("last-modified", stamp)
-        registrar = item.source == "registrar"        # a final pasted from MIT's schedule: its real length and room
         if timed:
             ev.add("dtstart", due)
             ev.add("duration", _exam_length(item) if registrar else timedelta(minutes=15))
@@ -848,6 +850,8 @@ def export_ics(
                             "Check Canvas or ask the instructor.")
         if registrar:
             lines.insert(0, "From the MIT final exam schedule you pasted (finalexams.mit.edu).")
+            if off_week:
+                lines.insert(1, "Outside exam week: check this date on finalexams.mit.edu.")
         if item.evidence:
             lines.append(_clean(f"From the syllabus (date read by code): {item.evidence}")[:600])
         if item.points is not None:

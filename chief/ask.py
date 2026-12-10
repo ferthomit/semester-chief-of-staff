@@ -491,11 +491,9 @@ def t_exams(ctx: Context, args: dict) -> dict:
         # MIT courses whose final is in exam week (public catalog) with no date pasted yet (chief/finals.py)
         from .finals import exam_week
         week = exam_week(ctx.ws.now)
-        if week is not None:
-            day = week.first
-            while day <= week.last:
-                ctx.dates.add((day.month, day.day))
-                day += timedelta(days=1)
+        if week is not None:          # only the two ends it shows: a day in between would cover an invented date
+            ctx.dates.add((week.first.month, week.first.day))
+            ctx.dates.add((week.last.month, week.last.day))
         out["finals_date_tbd"] = [{"course": ctx.course_label(c), "when": f"exam week {v[0]}, date not known yet",
                                    "how": "paste the schedule from finalexams.mit.edu in the Finals box under the week"}
                                   for c, v in tbd[:8]]

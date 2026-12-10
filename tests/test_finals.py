@@ -157,6 +157,170 @@ def test_kept_rows_are_checked_again_when_restored():
     assert finals.from_rows(rows, COURSES, None) == []
 
 
+# Layouts the Dec 7 review found misread (the real page's layout is unknown): each must give the right
+# date, time and room, or no date and a problem, never a date taken from another row or the page text.
+LAYOUTS = [
+    ("day headings with period lines",
+     "Monday, December 14\nMorning: 9:00 AM - 12:00 PM\n15.401 Managerial Finance E51-345\nAfternoon: 1:30 PM - 4:30 PM\n"
+     "14.01 Principles of Microeconomics 26-100\nWednesday, December 16\nMorning: 9:00 AM - 12:00 PM\n"
+     "15.414 Financial Management E62-233\nAfternoon: 1:30 PM - 4:30 PM\n14.02 Macro 26-100",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 9am–12pm", "E62-233", "")}, []),
+    ("period lines without labels, last row of a day",
+     "Monday, December 14\n9:00 AM - 12:00 PM\n15.401 Managerial Finance E51-345\n1:30 PM - 4:30 PM\n"
+     "15.414 Financial Management E62-233\nTuesday, December 15\n9:00 AM - 12:00 PM\n15.433 Something 10-250",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Mon 12/14, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("one cell per line, date first",
+     "Mon, Dec 14, 2026\n9:00 AM - 12:00 PM\n15.401\nManagerial Finance\nE51-345\nWed, Dec 16, 2026\n1:30 PM - 4:30 PM\n"
+     "15.414\nFinancial Management\nE62-233",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("cards under a day heading",
+     "Monday, December 14\n15.401 Managerial Finance\n9:00 AM - 12:00 PM\nE51-345\n15.414 Financial Management\n"
+     "1:30 PM - 4:30 PM\nE62-233",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Mon 12/14, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("two-line cards under a page header",
+     "Final Exam Schedule: December 14-18, 2026\n14.01 Principles of Microeconomics\n"
+     "Monday, December 14, 9:00 AM - 12:00 PM, 26-100\n15.401 Managerial Finance\n"
+     "Tuesday, December 15, 9:00 AM - 12:00 PM, E51-345\n15.414 Financial Management\n"
+     "Wednesday, December 16, 1:30 PM - 4:30 PM, E62-233",
+     {"15.401_FA26": ("Tue 12/15, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("details before the subject",
+     "Tuesday, December 15, 9:00 AM - 12:00 PM, E51-345\n15.401 Managerial Finance\n"
+     "Wednesday, December 16, 1:30 PM - 4:30 PM, E62-233\n15.414 Financial Management",
+     {"15.401_FA26": ("Tue 12/15, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("a TBA row under a sentence with the exam-week dates",
+     "Final exams are held Monday, December 14 through Friday, December 18, 2026.\nSubject\tTitle\tDate\tTime\tLocation\n"
+     "15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\tE51-345\n15.414\tFinancial Management\tTBA\tTBA\tTBA",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+    ("a 'To be announced' group",
+     "Monday, December 14\n15.401 Managerial Finance 9:00 AM - 12:00 PM E51-345\nTo be announced\n"
+     "15.414 Financial Management TBA TBA",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+    ("a heading outside exam week",
+     "Monday, December 14\n15.401 Managerial Finance 9:00 AM - 12:00 PM E51-345\nWednesday, December 23 (make-up exams)\n"
+     "15.414 Financial Management 9:00 AM - 12:00 PM E62-233",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+    ("a TBA row and a footer with a date",
+     "15.401 Managerial Finance TBA\nConflicts must be reported by Friday, December 18.", {}, ["15.401: no exam-week date"]),
+    ("a footer with office hours and a room",
+     "Subject\tTitle\tDate\tTime\tLocation\n15.414\tFinancial Management\tWed, Dec 16, 2026\tTBA\tTBA\n"
+     "Questions? Contact the Registrar's Office, Student Services Center, 11-120.\nOffice hours: 9:00 AM - 5:00 PM",
+     {"15.414": ("Wed 12/16 (time not found)", "", "")}, []),
+    ("a card whose room is TBA, then page text",
+     "15.414\nFinancial Management\nWednesday, December 16\n1:30 PM - 4:30 PM\nRoom TBA\n"
+     "Conflict exam requests are due Friday, December 11 by 5:00 PM in 11-120.",
+     {"15.414": ("Wed 12/16, 1:30pm–4:30pm", "", "")}, []),
+    ("noon, a time after a date, a labeled room in a table",
+     "15.401 Mon 12/14 Noon - 3:00 PM 10-250\n15.414 Tue, Dec 15 - 7:00 PM, E62-233\n"
+     "6.1200J\tMathematics for CS\tRoom 32-G449\tThu 12/17\t9:00 AM - 12:00 PM",
+     {"15.401_FA26": ("Mon 12/14, 12pm–3pm", "10-250", ""), "15.414": ("Tue 12/15, 7pm", "E62-233", ""),
+      "6.1200J/18.062J": ("Thu 12/17, 9am–12pm", "32-G449", "")}, []),
+]
+
+
+CARDS_ONLY = CARDS.strip()
+TWO_LINE = ("14.01 Principles of Microeconomics\nMonday, December 14, 9:00 AM - 12:00 PM, 26-100\n15.401 Managerial Finance\n"
+            "Tuesday, December 15, 9:00 AM - 12:00 PM, E51-345\n15.414 Financial Management\n"
+            "Wednesday, December 16, 1:30 PM - 4:30 PM, E62-233")
+BOTH = {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}
+# The second review (Dec 7): one stray line must not flip the whole paste between cards and day headings.
+LAYOUTS += [
+    ("cards under a header with one date", "Final exams begin Monday, December 14\n" + CARDS_ONLY, BOTH, []),
+    ("cards under a bare date", "Saturday, December 12, 2026\n" + CARDS_ONLY, BOTH, []),
+    ("two-line cards under a header with one date", "Exam period begins Monday, December 14\n" + TWO_LINE,
+     {"15.401_FA26": ("Tue 12/15, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("day headings under another group's last row",
+     "14.01 Principles of Microeconomics 26-100\nMonday, December 14\n9:00 AM-12:00 PM 15.401 Managerial Finance E51-345\n"
+     "Wednesday, December 16\n9am-12pm 15.414 Financial Management 32-123",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 9am–12pm", "32-123", "")}, []),
+    ("a selection that starts below the first heading",
+     "1:30 PM-4:30 PM 15.401 Managerial Finance E51-345\nWednesday, December 16\n9am-12pm 15.414 Financial Management 32-123",
+     {"15.414": ("Wed 12/16, 9am–12pm", "32-123", "")}, ["15.401: no exam-week date"]),
+    ("a list of my subjects above the headings",
+     "Your subjects: 15.401, 15.414, 6.1200J\nMonday, December 14\n9:00 AM - 12:00 PM 15.401 Managerial Finance E51-345\n"
+     "Wednesday, December 16\n1:30 PM - 4:30 PM 15.414 Financial Management E62-233", BOTH, []),
+    ("details before the subject, the first ones TBA",
+     "TBA\n15.401 Managerial Finance\nWednesday, December 16, 1:30 PM - 4:30 PM, E62-233\n15.414 Financial Management",
+     {"15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, ["15.401: no exam-week date"]),
+    ("details before the subject, the first ones off the week",
+     "Wednesday, December 23, 9:00 AM - 12:00 PM, 10-250\n15.401 Managerial Finance\n"
+     "Wednesday, December 16, 1:30 PM - 4:30 PM, E62-233\n15.414 Financial Management",
+     {"15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, ["15.401: no exam-week date"]),
+    ("a course title that sounds like page text",
+     CARDS_ONLY.replace("Financial Management", "Financial Policy and Corporate Governance"), BOTH, []),
+    ("a policy title under a day heading",
+     "Monday, December 14\n15.401 Managerial Finance\n9:00 AM - 12:00 PM\nE51-345\n15.414\nEnergy Policy\n1:30 PM - 4:30 PM\nE62-233",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Mon 12/14, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("an instructor sentence inside a card",
+     "15.401\nManagerial Finance\nInstructor: Prof. A. B. Smith, Sloan School.\nMonday, December 14\n9:00 AM - 12:00 PM\nE51-345",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", "")}, []),
+    ("a morning label with no time",
+     "Monday, December 14\nMorning exams\n15.401 Managerial Finance E51-345\nAfternoon exams, 1:30 PM - 4:30 PM\n"
+     "15.414 Financial Management E62-233",
+     {"15.401_FA26": ("Mon 12/14 (time not found)", "E51-345", ""), "15.414": ("Mon 12/14, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("period labels with times below",
+     "Monday, December 14\nMorning exams\n9:00 AM - 12:00 PM\n15.401 Managerial Finance E51-345\nAfternoon exams\n"
+     "1:30 PM - 4:30 PM\n15.414 Financial Management E62-233",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Mon 12/14, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("an empty room cell above an address",
+     "Subject\tTitle\tDate\tTime\tLocation\n15.414\tFinancial Management\tWed, Dec 16, 2026\t1:30 PM - 4:30 PM\t\n"
+     "Student Services Center, 11-120", {"15.414": ("Wed 12/16, 1:30pm–4:30pm", "", "")}, []),
+    ("an empty time cell above walk-in hours",
+     "Subject\tTitle\tDate\tTime\tLocation\n15.414\tFinancial Management\tWed, Dec 16, 2026\t\tE62-233\n"
+     "Registrar walk-in: 9:00 AM - 5:00 PM", {"15.414": ("Wed 12/16 (time not found)", "E62-233", "")}, []),
+    ("a TBA row with a note date", "15.414\tFinancial Management\tTBA\tTBA\tTBA\tSchedule posted Dec 11", {},
+     ["15.414: no exam-week date"]),
+    ("room TBA under a day heading",
+     "Monday, December 14\n15.401 Managerial Finance 9:00 AM - 12:00 PM Room TBA\n15.414 Financial Management 1:30 PM - 4:30 PM E62-233",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Mon 12/14, 1:30pm–4:30pm", "E62-233", "")}, []),
+    ("a building name after its room number",
+     "15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\t50-340 (Walker Memorial)",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "50-340", "")}, []),
+    ("last year's schedule (Mon Dec 15)", "15.401 Mon Dec 15 9:00 AM - 12:00 PM E51-345", {},
+     ["15.401: Mon 12/15 is not that weekday in 2026"]),
+    ("split rooms on their own lines",
+     "15.401\nManagerial Finance\nMonday, December 14\n9:00 AM - 12:00 PM\nE51-345 (A-L)\nE51-325 (M-Z)",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, ["15.401: several rooms"]),
+    ("an overflow room on the next table line",
+     "15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\tE51-345\n\t\t\t\tE51-325 (overflow)",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, ["15.401: several rooms"]),
+]
+
+
+@pytest.mark.parametrize("name,text,want,problems", LAYOUTS, ids=[x[0] for x in LAYOUTS])
+def test_layouts_never_borrow_a_date_time_or_room_from_another_row(name, text, want, problems):
+    got, res = _read(text)
+    assert got == want, name
+    for p in problems:
+        assert any(x.startswith(p) for x in res.problems), (name, res.problems)
+    if not problems:
+        assert res.problems == [], (name, res.problems)
+
+
+def test_several_rooms_or_times_for_one_final_keep_none_and_say_so():
+    got, res = _read("15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\t10-250 (A-L), 26-100 (M-Z)")
+    assert got == {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}
+    assert res.problems == ["15.401: several rooms are listed for it (Mon 12/14): check yours on finalexams.mit.edu"]
+    got, res = _read("18.062 (A-L) Math for CS Thu, Dec 17 1:30 PM - 4:30 PM 10-250\n"
+                     "18.062 (M-Z) Math for CS Thu, Dec 17 1:30 PM - 4:30 PM 26-100")
+    assert got == {"6.1200J/18.062J": ("Thu 12/17, 1:30pm–4:30pm", "", "")} and "several rooms" in res.problems[0]
+    got, res = _read("15.401 Managerial Finance Mon 12/14 1:30 PM - 4:30 PM E51-345\n"
+                     "15.401 conflict Mon 12/14 9:00 AM - 12:00 PM E51-325")
+    assert got == {"15.401_FA26": ("Mon 12/14 (time not found)", "", "")}
+    assert "several times and rooms" in res.problems[0]
+
+
+def test_a_final_with_no_time_counts_until_the_end_of_its_day():
+    f = finals.read_paste("15.401 Mon 12/14 E51-345", COURSES, WEEK, NOW).finals[0]
+    assert not f.time_known
+    one_pm = datetime(2026, 12, 14, 13, tzinfo=BOS)
+    assert not f.started(one_pm) and f.started(datetime(2026, 12, 15, 0, 1, tzinfo=BOS))
+    it = finals.item_for(f, C401)
+    assert it.due_utc.astimezone(BOS) == datetime(2026, 12, 14, 23, 59, tzinfo=BOS)      # in the plan all day
+    timed = finals.read_paste("15.401 Mon 12/14 9am-12pm", COURSES, WEEK, NOW).finals[0]
+    assert timed.started(datetime(2026, 12, 14, 9, 0, tzinfo=BOS))
+    assert "DTSTART;VALUE=DATE:20261214" in export_ics([it], tzname="America/New_York")
+
+
 # --- the plan --------------------------------------------------------------------------------------
 def _ws_with(items, courses=COURSES):
     from chief.sources.base import DemoSource
@@ -230,7 +394,108 @@ def test_the_chat_knows_a_final_with_no_date_yet_and_where_a_date_came_from():
     out = ask.t_exams(ctx, {})
     assert out["exams"][0]["source"] == "the MIT final exam schedule the student pasted"
     assert [r["course"] for r in out["finals_date_tbd"]] == [ctx.course_label(2), ctx.course_label(3)]
-    assert (12, 16) in ctx.dates                               # "exam week 12/14–12/18" is a date a tool gave
+    # the two ends of "exam week 12/14 – 12/18" are dates a tool gave; a day in between is not (an invented
+    # "your final is Wed 12/16" must still get the "not in the course data" note)
+    assert (12, 14) in ctx.dates and (12, 18) in ctx.dates and (12, 16) not in ctx.dates
+
+
+def test_a_practice_final_or_a_take_home_part_stays_after_a_paste():
+    f401 = finals.read_paste("15.401 Mon 12/14 9am-12pm E51-345", COURSES, WEEK, NOW).finals[0]
+    keep = [_canvas_final(1, datetime(2026, 12, 18, 22, tzinfo=timezone.utc), "Take-home final exam (Part 2)", aid=11),
+            _canvas_final(1, datetime(2026, 12, 10, 22, tzinfo=timezone.utc), "Practice Final", aid=12),
+            _canvas_final(1, datetime(2026, 12, 12, 22, tzinfo=timezone.utc), "Final Exam Formula Sheet", aid=13)]
+    copy = _canvas_final(1, datetime(2026, 12, 14, 17, tzinfo=timezone.utc), "Final Exam", aid=14)
+    ws = _ws_with(keep + [copy, finals.item_for(f401, C401)])
+    ws.rank()
+    assert [normalize.is_duplicate(it) for it in keep] == [False, False, False]
+    assert normalize.is_duplicate(copy) and not normalize.date_conflicts(ws.items["registrar:1"])
+    assert normalize.is_plain_final("Final Exam") and normalize.is_plain_final("FINAL")
+    assert not normalize.is_plain_final("Midterm and final review") and not normalize.is_plain_final("Final project")
+
+
+def test_a_dated_canvas_final_means_no_tbd_in_the_box_the_week_or_the_chat():
+    ws = _ws_with([_canvas_final(2, datetime(2026, 12, 16, 14, tzinfo=timezone.utc))])
+    ws.finals_tbd = finals.tbd_courses(ws.courses.values(), WEEK, [], ws.items.values())
+    assert 2 not in ws.finals_tbd and 1 in ws.finals_tbd
+    practice = _ws_with([_canvas_final(2, datetime(2026, 12, 10, 14, tzinfo=timezone.utc), "Practice Final")])
+    assert 2 in finals.tbd_courses(practice.courses.values(), WEEK, [], practice.items.values())
+    ctx = ask.Context(ws=ws, labels=ws.labels())
+    out = ask.t_exams(ctx, {})
+    assert ctx.course_label(2) not in [r["course"] for r in out["finals_date_tbd"]]
+
+
+def test_the_calendar_file_warns_about_a_date_outside_exam_week():
+    f = finals.read_paste("15.401 Fri 12/11 9am-12pm E51-345", COURSES, WEEK, NOW).finals[0]
+    assert f.note
+    ics = export_ics([finals.item_for(f, C401)], tzname="America/New_York").replace("\r\n ", "")
+    assert "Outside exam week: check this date on finalexams.mit.edu." in ics
+    assert "Final exam (E51-345) (due\\, check date)" in ics
+
+
+def test_the_weekly_email_lists_finals_with_no_date_yet(monkeypatch):
+    from chief import digest
+    from chief.sources.base import DemoSource
+    snap = {"profile": {"name": "X", "time_zone": "America/New_York"},
+            "courses": [{"id": 1, "name": "Managerial Finance", "course_code": "15.401"},
+                        {"id": 2, "name": "Intensive Hands-on Deep Learning", "course_code": "15.776"}],
+            "assignments": {"1": [{"id": 5, "name": "PS 6", "due_at": "2026-12-09T22:00:00Z", "points_possible": 10,
+                                   "submission_types": ["online_upload"]}]}}
+    plan, ws = digest.make_plan(DemoSource(snap), cfg=None, horizon=digest.DEFAULT_HORIZON, now=NOW)
+    assert list(ws.finals_tbd) == [1]
+    assert any("Final exam: exam week Mon 12/14 – Fri 12/18, date TBD" in e for e in plan.week.exams), plan.week.exams
+    assert "date TBD" in digest.render_email(plan, ws)[1]
+    monkeypatch.setenv("PUBLIC_FINALS", "0")
+    plan, ws = digest.make_plan(DemoSource(snap), cfg=None, horizon=digest.DEFAULT_HORIZON, now=NOW)
+    assert not ws.finals_tbd and not any("TBD" in e for e in plan.week.exams)
+
+
+@pytest.mark.parametrize("title", ["Final Exam (paper-based)", "Final Exam - Case Study", "Final Exam (no make-up)",
+                                   "Final Exam (one cheat sheet allowed)", "Final Exam (in person, partial credit)",
+                                   "Final Exam (closed book, one formula sheet allowed)"])
+def test_ordinary_final_titles_still_count_as_the_final(title):
+    assert normalize.is_plain_final(title)
+    canvas = _canvas_final(2, datetime(2026, 12, 17, 18, 30, tzinfo=timezone.utc), title)
+    assert 2 not in finals.tbd_courses(COURSES.values(), WEEK, [], [canvas])          # no "date TBD" next to it
+    f414 = finals.read_paste("15.414 Tue 12/15 9am-12pm E62-233", COURSES, WEEK, NOW).finals[0]
+    ws = _ws_with([canvas, finals.item_for(f414, C414)])
+    ws.rank()
+    assert normalize.is_duplicate(canvas) and normalize.date_conflicts(ws.items["registrar:2"])
+
+
+@pytest.mark.parametrize("title", ["Final Exam Conflict Form", "Final Exam Q&A", "Final Exam Formula Sheet",
+                                   "Practice Final (optional)", "Take-home final exam (Part 2)"])
+def test_work_about_the_final_is_not_the_final(title):
+    assert not normalize.is_plain_final(title)
+
+
+def test_a_final_pasted_without_a_time_flags_a_canvas_date_on_any_other_day():
+    f = finals.read_paste("15.401 Wed 12/16 E51-345", COURSES, WEEK, NOW).finals[0]
+    for when, other_day in [(datetime(2026, 12, 17, 14, tzinfo=timezone.utc), True),      # Thu 9am
+                            (datetime(2026, 12, 18, 0, tzinfo=timezone.utc), True),       # Thu 7pm
+                            (datetime(2026, 12, 15, 18, 30, tzinfo=timezone.utc), True),  # Tue 1:30pm
+                            (datetime(2026, 12, 16, 22, tzinfo=timezone.utc), False),     # the same day
+                            (datetime(2026, 12, 17, 5, tzinfo=timezone.utc), False)]:     # Thu 12:00 AM = end of Wed
+        canvas = _canvas_final(1, when)
+        ws = _ws_with([canvas, finals.item_for(f, C401)])
+        ws.rank()
+        assert normalize.is_duplicate(canvas)
+        assert bool(normalize.date_conflicts(ws.items["registrar:1"])) is other_day, when
+
+
+@pytest.mark.parametrize("tzname", ["Europe/London", "Asia/Shanghai", "America/Los_Angeles"])
+def test_a_final_without_a_time_keeps_its_day_in_any_time_zone(tzname):
+    f = finals.read_paste("15.401 Mon 12/14 E51-345", COURSES, WEEK, NOW).finals[0]
+    it = finals.item_for(f, C401, tzname)
+    assert it.due_utc.astimezone(ZoneInfo(tzname)).date() == date(2026, 12, 14)
+    assert "DTSTART;VALUE=DATE:20261214" in export_ics([it], tzname=tzname)
+    assert not f.started(datetime(2026, 12, 14, 23, 0, tzinfo=ZoneInfo(tzname)), tzname)
+
+
+def test_a_past_placeholder_or_a_finished_form_does_not_hide_the_tbd_line():
+    form = _canvas_final(2, datetime(2026, 11, 30, 22, tzinfo=timezone.utc), "Final Exam Conflict Form", aid=21)
+    form.status = "submitted"
+    placeholder = _canvas_final(2, datetime(2026, 12, 3, 22, tzinfo=timezone.utc), "Final Exam", aid=22)
+    assert 2 in finals.tbd_courses(COURSES.values(), WEEK, [], [form, placeholder])
 
 
 # --- the app ---------------------------------------------------------------------------------------
@@ -339,3 +604,33 @@ def test_a_paste_with_none_of_my_courses_says_what_to_paste(lean_env, mit_canvas
     next(b for b in at.button if b.label == "Read my finals").click().run()
     t = texts(at)
     assert "No final of your courses found" in t and "15.401" in t and "1 other subject left out" in t
+
+
+def test_editing_the_demo_keeps_the_pasted_final_in_the_week(lean_env, monkeypatch):
+    from tests.test_lean import add_announcement
+    no_model(monkeypatch)
+    at = new_app()
+    button(at, "Read this sample").click().run()
+    add_announcement(at)
+    assert not at.exception, [e.value for e in at.exception]
+    plan = at.session_state["plan"]
+    every = [ln.text for ln in plan.week.urgent + plan.week.important] + plan.week.exams
+    assert any("Final exam (10-250)" in t for t in every), every
+    assert any(e.ranked.item.id == "registrar:103" for e in plan.entries)
+
+
+def test_a_paste_with_a_final_already_started_says_it_was_not_added(lean_env, mit_canvas, monkeypatch):
+    today = mit_canvas
+    monkeypatch.setattr(finals, "EXAM_WEEKS", (finals.ExamWeek("Test term", today - timedelta(days=1),
+                                                               today + timedelta(days=3), "finals_fall2026.json"),))
+    at = _connect(new_app(demo=False))
+    y, t = today - timedelta(days=1), today + timedelta(days=1)
+    at.text_area(key="finals_paste").set_value(
+        f"15.401 {y.month}/{y.day} 9:00 AM - 12:00 PM E51-345\n15.414 {t.month}/{t.day} 1:30 PM - 4:30 PM E62-233")
+    next(b for b in at.button if b.label == "Read my finals").click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    msg = " ".join(s.value for s in at.success).replace("\\", "")
+    assert "read 2 finals" in msg and "Already started, not added: 15.401" in msg, msg
+    assert "(started)" in texts(at)
+    titles = [e.ranked.item.title for e in at.session_state["plan"].entries]
+    assert "Final exam (E62-233)" in titles and "Final exam (E51-345)" not in titles

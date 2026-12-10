@@ -179,7 +179,21 @@ def make_plan(src, *, cfg, horizon: int, now: Optional[datetime] = None):
         if horizon != DEFAULT_HORIZON:
             _rerank(ws, horizon)
             plan = build_plan(ws, plan.mode, plan.usage)
+    if _public_finals():
+        # MIT courses whose final is in exam week with no date yet: the same "date TBD" lines as the app
+        # (no pasted schedule here: the email never sees the student's paste)
+        from chief import finals
+        ws.finals_tbd = finals.tbd_courses(ws.courses.values(), finals.exam_week(ws.now), [], ws.items.values())
+        if ws.finals_tbd:
+            new = build_plan(ws, plan.mode, plan.usage)
+            new.trace, new.warnings, new.flags = plan.trace, plan.warnings, plan.flags
+            plan = new
     return plan, ws
+
+
+def _public_finals() -> bool:
+    """The app's PUBLIC_FINALS switch ("0" turns the finals lines off)."""
+    return os.environ.get("PUBLIC_FINALS", "1").strip().lower() not in {"0", "false", "no", "off"}
 
 
 def calendar_items(ws) -> list:

@@ -171,6 +171,7 @@ def _title(s: str, n: int = 70) -> str:
 # A deadline found only in a syllabus (not posted in Canvas) is labelled wherever it shows: syllabus
 # dates are often out of date, so the student should know where the date came from.
 SYLLABUS_ONLY = "only in the syllabus, may be wrong"
+FINAL_CHECK = "outside exam week: check it on finalexams.mit.edu"   # a pasted final dated off exam week
 
 
 def _tags(r: Ranked) -> list[str]:
@@ -182,11 +183,14 @@ def _tags(r: Ranked) -> list[str]:
         tags.append("check the syllabus date")     # a vague date (checks panel: "Dates another source disagrees with")
     if it.source == "syllabus":
         tags.append(SYLLABUS_ONLY)
+    if it.source == "registrar" and any(str(f).startswith("final_note:") for f in it.flags or []):
+        tags.append(FINAL_CHECK)
     return tags
 
 
 _SPOKEN_TAG = {"check this date": "check this date", "check the syllabus date": "check the syllabus date",
-               SYLLABUS_ONLY: "only in the syllabus, so it may be wrong"}
+               SYLLABUS_ONLY: "only in the syllabus, so it may be wrong",
+               FINAL_CHECK: "outside exam week, so check it"}
 HORIZON_DAYS = 21
 
 
@@ -241,7 +245,11 @@ def calendar_notes(events, now: datetime, tz: str, end_day) -> list[str]:
 
 def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dict[int, str]] = None,
               incomplete: bool = False, calendar=None,
-              spoken_names: Optional[dict[int, tuple]] = None) -> Week:
+              spoken_names: Optional[dict[int, tuple]] = None,
+              tbd_finals: Optional[dict[int, tuple]] = None) -> Week:
+    """`tbd_finals`: {course id: (exam week, spoken exam week)} for MIT courses with a final in exam week
+    and no date yet (chief/finals.py): listed under the exam dates as "Final exam: exam week ..., date TBD",
+    unless the course already has a dated final exam."""
     labels = labels or {}
 
     def L(r: Ranked) -> Line:
@@ -305,6 +313,15 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                             + (f", {_SPOKEN_TAG[SYLLABUS_ONLY]}" if only else ""))
         if len(exams) >= MAX_EXAMS:
             break
+    # tbd_finals already leaves out a course whose own final is dated from exam week on
+    # (finals.tbd_courses); a placeholder "Final Exam" dated before it keeps the TBD line.
+    for cid, (span, said) in sorted((tbd_finals or {}).items(), key=lambda kv: str(labels.get(kv[0]) or kv[0])):
+        if len(exams) >= MAX_EXAMS:
+            break
+        label = labels.get(cid) or ""
+        exams.append(f"{label} Final exam: exam week {span}, date TBD".strip())
+        say = ((spoken_names or {}).get(cid) or (label, ""))[0]
+        exams_spoken.append(f"{say}: final exam in exam week, {said}, date to be confirmed")
     return Week(urgent_title=f"Priorities by {end.strftime('%a')} {end.month}/{end.day}",
                 urgent=[L(r) for r in urgent_r],
                 important=[L(r) for r in important_r],

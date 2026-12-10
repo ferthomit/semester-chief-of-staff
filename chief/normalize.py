@@ -9,7 +9,7 @@ import bisect
 import hashlib
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional
 from zoneinfo import ZoneInfo
 
@@ -377,6 +377,48 @@ def _exam_keywords(title: str) -> set[str]:
     return out
 
 
+# Course work about the final that is not the final exam itself. Words that can also describe the exam
+# ("one formula sheet allowed", "paper and pencil", "no make-up") count only outside brackets.
+_NOT_THE_FINAL_ANY = re.compile(r"\b(?:practice|mock|sample|take[-\s]?home|retakes?"
+                                r"|part\s*(?:\d+|[A-D]|I{1,3}|one|two|three)\b)", re.I)
+_NOT_THE_FINAL_OUT = re.compile(r"\b(?:review|prep(?:aration)?|study\s+guide|(?:formula|cheat|crib|equation)\s+sheets?"
+                                r"|solutions?|corrections?|wrappers?|reflections?|surveys?|conflicts?|forms?|requests?"
+                                r"|sign[-\s]?ups?|q\s*&\s*a|info(?:rmation)?|registration|grades?|scores?|feedback"
+                                r"|projects?|presentations?|essays?|reports?|submissions?|make[-\s]?ups?|peer"
+                                r"|sheets?|packets?|pre-?reads?|readings?|extra\s+credit|logistics|instructions?"
+                                r"|room\s+assignments?|seating|uploads?)\b", re.I)
+# What the final exam is called: "Final Exam ...", "Final Test", a title that is just "Final" (maybe after the
+# course code, before a dash or a note), or "Exam 3 (Final)". Not "final" describing other work: "Final
+# Assignment", "Final Problem Set", "Problem Set 9 (Final)", "Final Pitch".
+_FINAL_EXAM_NAME = re.compile(r"\bfinal\s+(?:exam(?:ination)?s?|tests?)\b", re.I)
+_JUST_FINAL = re.compile(r"^\s*(?:[A-Z]{0,6}\s?\d[\w.\-/]*\s*[:\-\u2013\u2014]?\s*)?finals?\s*(?:[-:\u2013\u2014,](.*))?$", re.I)
+# What may follow a bare "Final" (in brackets or after a dash): how the exam is held, never a deliverable
+# ("Final (Group Project)", "Final - Memo" are not the exam).
+_EXAM_NOTE = re.compile(r"^\W*(?:exam(?:ination)?|in[-\s]?(?:class|person)|(?:closed|open)[-\s]?(?:book|notes?)|proctored"
+                        r"|cumulative|comprehensive|online|on paper|paper[-\s]?based|written|section\s+\w+)?\W*$", re.I)
+_EXAM_NOUN = re.compile(r"\b(?:exam(?:ination)?s?|tests?)\b", re.I)
+_FINAL_IN_BRACKETS = re.compile(r"[(\[]\s*finals?\s*[)\]]", re.I)
+
+
+def is_plain_final(title: str) -> bool:
+    """The final exam itself ("Final Exam", "Final Exam (closed book, one formula sheet allowed)"), not a
+    midterm, a practice final, a take-home part, a formula sheet or a conflict form."""
+    t = title or ""
+    kw = _exam_keywords(t)
+    if "final" not in kw or "midterm" in kw:
+        return False
+    outside = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)
+    just = _JUST_FINAL.match(outside)
+    if just and not _FINAL_EXAM_NAME.search(outside):        # a bare "Final": its notes must be about the exam
+        notes = [just.group(1) or ""] + re.findall(r"\(([^)]*)\)|\[([^\]]*)\]", t)
+        notes = [n if isinstance(n, str) else " ".join(n) for n in notes]
+        if not all(_EXAM_NOTE.match(n) for n in notes):
+            just = None
+    named = (_FINAL_EXAM_NAME.search(outside) or just
+             or (_EXAM_NOUN.search(outside) and _FINAL_IN_BRACKETS.search(t)))
+    return bool(named) and not _NOT_THE_FINAL_ANY.search(t) and not _NOT_THE_FINAL_OUT.search(outside)
+
+
 def same_exam(a: Item, b: Item) -> bool:
     """'Midterm' (calendar event) and 'Midterm exam' (syllabus) at the same time are one
     exam: same course, different sources, both exam/quiz, due within 3 hours, a shared
@@ -405,7 +447,9 @@ def _same_work(kept: Item, it: Item) -> tuple[bool, bool]:
     return (similar_titles(kept.title, it.title) or same_exam(kept, it)), False
 
 
-_SOURCE_RANK = {"canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
+# A final the student pasted from the Registrar's schedule (chief/finals.py) is the official date and room:
+# it is kept over a Canvas, calendar or syllabus copy of the same final.
+_SOURCE_RANK = {"registrar": -1, "canvas_assignment": 0, "calendar_event": 1, "syllabus": 2}
 UNDATED_COMPARE_CAP = 200     # undated items are compared with at most this many undated ones
 WINDOW_COMPARE_CAP = 400      # and dated items with at most this many neighbours in the window
 
@@ -474,6 +518,7 @@ def dedupe(items: list[Item], window_hours: float = 36.0) -> list[Item]:
         if it.source == "canvas_assignment":
             exact_canvas.setdefault((it.course_id, _norm_title(it.title)), []).append(idx)
     _moved_exams(kept)
+    _pasted_finals(kept)
     return items
 
 
@@ -504,6 +549,28 @@ def _moved_exams(kept: list[Item]) -> None:
             _flag_date_conflict(matches[0], it)
 
 
+def _pasted_finals(kept: list[Item]) -> None:
+    """A final the student pasted from the Registrar's schedule replaces the course's other final
+    exam (a Canvas assignment or calendar event, a syllabus line), dated or not, within
+    MOVED_EXAM_DAYS: the other copy becomes a duplicate, and a different date or time is kept as
+    "check this date" on the pasted final. Only exams that are the final itself (is_plain_final:
+    "Final exam", "Final"), never a practice final, a take-home part, a formula sheet or a final
+    project, and only when one pasted final is in the course."""
+    pasted = [k for k in kept if k.source == "registrar" and k.due_utc is not None]
+    for p in pasted:
+        if sum(1 for q in pasted if q.course_id == p.course_id) != 1:
+            continue
+        for it in kept:
+            if it is p or it.course_id != p.course_id or it.kind != "exam" or it.source == "registrar":
+                continue
+            if is_duplicate(it) or not is_plain_final(it.title or ""):
+                continue
+            if it.due_utc is not None and abs((it.due_utc - p.due_utc).total_seconds()) > MOVED_EXAM_DAYS * 86400:
+                continue
+            it.flags.append(f"duplicate_of:{p.id}")
+            _flag_date_conflict(p, it)
+
+
 DATE_CONFLICT = "date_conflict:"
 
 
@@ -512,12 +579,27 @@ def _flag_date_conflict(kept: Item, dropped: Item) -> None:
     wins (the plan keeps its date), and the kept item is flagged so the app says "check this date"
     with the other date. Times must differ by an hour or more; a syllabus line with no time only
     counts when the day differs (24 h or more)."""
-    if kept.source != "canvas_assignment" or dropped.source not in ("syllabus", "calendar_event"):
+    if kept.source == "registrar":
+        if dropped.source not in ("canvas_assignment", "syllabus", "calendar_event"):
+            return
+    elif kept.source != "canvas_assignment" or dropped.source not in ("syllabus", "calendar_event"):
         return
     if kept.due_utc is None or dropped.due_utc is None:
         return
+    if kept.source == "registrar":
+        # A Canvas "Final exam" is often due when the exam ends, or at midnight: only another day counts,
+        # and any other day does (the pasted final may have no time).
+        from zoneinfo import ZoneInfo
+        boston = ZoneInfo("America/New_York")
+        day = next((str(f)[4:] for f in kept.flags if str(f).startswith("day:")), "") or \
+            kept.due_utc.astimezone(boston).date().isoformat()
+        other = dropped.due_utc.astimezone(boston)
+        if dropped.time_known and (other.hour, other.minute) == (0, 0):
+            other -= timedelta(days=1)                  # due at 12:00 AM = the end of the day before
+        if other.date().isoformat() == day:
+            return
     gap = abs((kept.due_utc - dropped.due_utc).total_seconds())
-    if gap < (3600 if kept.time_known and dropped.time_known else 86400):
+    if kept.source != "registrar" and gap < (3600 if kept.time_known and dropped.time_known else 86400):
         return
     flag = f"{DATE_CONFLICT}{dropped.source}|{dropped.due_utc.isoformat()}|{int(dropped.time_known)}"
     if flag not in kept.flags:

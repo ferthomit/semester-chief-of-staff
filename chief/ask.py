@@ -287,7 +287,8 @@ def _item_row(ctx: Context, it) -> dict:
     return {"id": it.id, "course": ctx.course_label(it.course_id, it.course_name), "title": plain(it.title, 200),
             "due": ctx.when(it.due_utc, it.time_known), "kind": it.kind,
             "points": it.points, "status": "done" if it.done else ("missing" if it.status == "missing" else "open"),
-            "source": "syllabus (may be wrong)" if it.source == "syllabus" else "Canvas"}
+            "source": {"syllabus": "syllabus (may be wrong)",
+                       "registrar": "the MIT final exam schedule the student pasted"}.get(it.source, "Canvas")}
 
 
 def _staff(ctx: Context, cid: int, read_syllabus: bool, cite: bool = True) -> dict:
@@ -485,6 +486,19 @@ def t_exams(ctx: Context, args: dict) -> dict:
             if len(lines) >= 8:
                 break
     out = {"exams": exams[:12], "syllabus_lines": lines}
+    tbd = [(c, v) for c, v in (getattr(ctx.ws, "finals_tbd", None) or {}).items() if cid is None or c == cid]
+    if tbd:
+        # MIT courses whose final is in exam week (public catalog) with no date pasted yet (chief/finals.py)
+        from .finals import exam_week
+        week = exam_week(ctx.ws.now)
+        if week is not None:          # only the two ends it shows: a day in between would cover an invented date
+            ctx.dates.add((week.first.month, week.first.day))
+            ctx.dates.add((week.last.month, week.last.day))
+        out["finals_date_tbd"] = [{"course": ctx.course_label(c), "when": f"exam week {v[0]}, date not known yet",
+                                   "how": "paste the schedule from finalexams.mit.edu in the Finals box under the week"}
+                                  for c, v in tbd[:8]]
+        for c, _v in tbd[:8]:
+            ctx.mark_course(c)
     missing = [ctx.course_label(c) for c in ([cid] if cid is not None else ctx.ws.courses) if c not in ctx.ws.syllabus_text]
     if missing:
         out["note"] = ("Syllabi not read for: " + "; ".join(missing)

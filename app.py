@@ -79,7 +79,7 @@ try:
             from chief.budget import Ledger, RunLimits, client_key, env_float, env_int  # noqa: E402
             from chief.dates import DEFAULT_TZ, fmt_local, get_tz, local_day, to_local, utcnow  # noqa: E402
             from chief.llm import LLMConfig  # noqa: E402
-            from chief import ask, lastplan, mailer, netguard, parley, remember, render, replay, weekmail  # noqa: E402
+            from chief import ask, finals, lastplan, mailer, netguard, parley, remember, render, replay, weekmail  # noqa: E402
             from chief.sources.base import DemoSource, SourceError, TokenRejected  # noqa: E402
             from chief.synth import DEFAULT_ANCHOR, DEFAULT_SEED, demo_now  # noqa: E402
             from chief.tools import Workspace  # noqa: E402
@@ -202,6 +202,8 @@ _RUN = threading.local()         # per script run (each session's run has its ow
 SHARED_RUNS_GLOBAL = env_int("SHARED_RUNS_PER_HOUR", 100)   # a class trying it in the same hour
 # "Ask questions" (chief/ask.py, Dec 3): the same limits as the team's chat draft (#7).
 PUBLIC_ASK = os.environ.get("PUBLIC_ASK", "1").strip().lower() not in {"0", "false", "no", "off"}
+# 🎓 Finals (Dec 7, chief/finals.py): MIT courses with a final in exam week and the dates the student pastes.
+PUBLIC_FINALS = os.environ.get("PUBLIC_FINALS", "1").strip().lower() not in {"0", "false", "no", "off"}
 ASK_PER_SESSION = env_int("ASK_PER_SESSION_PER_HOUR", 20)
 ASK_PER_CLIENT = env_int("ASK_PER_CLIENT_PER_HOUR", 200)
 ASK_GLOBAL_HOUR = env_int("ASK_PER_HOUR", 200)
@@ -501,6 +503,7 @@ def init_state() -> None:
     s.setdefault("parley_full_v", True)       # ticked: up to 90% of the monthly credit; else $10
     s.setdefault("ignored", {})               # mode -> {item id: {"label", "status"}}: past-due work the student answered "Submitted? Yes" to
     s.setdefault("not_submitted", {})         # mode -> {item id: {"label"}}: "Submitted? No": stays overdue, not asked again
+    s.setdefault("finals", {})                # mode -> finals the student pasted, as chief.finals rows (remembered as "f")
     s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
     s.setdefault("llm_mode", "shared" if SHARED_KEY else "own")
@@ -867,10 +870,53 @@ def not_submitted_now() -> dict:
     return ss().setdefault("not_submitted", {}).setdefault(ss().source_mode, {})
 
 
+def finals_rows() -> list:
+    """The finals the student pasted, for the data on screen (demo or Canvas): chief.finals rows."""
+    return ss().setdefault("finals", {}).setdefault(ss().source_mode, [])
+
+
+def apply_finals(ws: Workspace) -> bool:
+    """Put the finals the student pasted into the workspace as exams (chief/finals.py), and note the
+    MIT courses whose exam-week final has no date yet (ws.finals_tbd, shown under the exam dates).
+    A final that has started is left out (no "past due" exam; one whose time was not read counts until
+    the end of its day). True if the plan must be rebuilt."""
+    week = finals.exam_week(ws.now) if PUBLIC_FINALS else None
+    rows = finals.from_rows(finals_rows(), ws.courses, week)
+    want = {}
+    for f in rows:
+        c = ws.courses.get(f.course_id)
+        if c is not None and not f.started(ws.now, ws.tzname):
+            it = finals.item_for(f, c, ws.tzname)
+            want[it.id] = it
+    tbd = finals.tbd_courses(ws.courses.values(), week, [f.course_id for f in rows], ws.items.values())
+    tbd_changed = tbd != (getattr(ws, "finals_tbd", None) or {})
+    ws.finals_tbd = tbd
+    have = {iid: it for iid, it in ws.items.items() if finals.is_final_item(it)}
+
+    def sig(d: dict) -> dict:
+        return {iid: (it.due_utc, it.time_known, it.title, tuple(f for f in it.flags if not str(f).startswith("date_conflict:")))
+                for iid, it in d.items()}
+    if sig(want) == sig(have):
+        return tbd_changed
+    for iid in have:
+        ws.items.pop(iid, None)
+    mark = "duplicate_of:" + finals.ID_PREFIX
+    for it in ws.items.values():              # what an old pasted final replaced comes back
+        if any(str(f).startswith(mark) for f in it.flags):
+            it.flags = [f for f in it.flags if not str(f).startswith(mark)]
+    ws.items.update(want)
+    return True
+
+
 def apply_checkins(ws: Workspace) -> bool:
     """Mark the items the student checked in as done, or ignored (they leave the plan). True if any changed.
-    A "Submitted? Yes" counts only while the item is past due: a deadline moved later brings it back."""
-    changed = False
+    A "Submitted? Yes" counts only while the item is past due: a deadline moved later brings it back.
+    The finals the student pasted are put in first (apply_finals)."""
+    try:
+        changed = apply_finals(ws)
+    except Exception as e:                    # never lose the plan over the finals
+        log_failure("apply_finals", e)
+        changed = False
     for iid, info in list(ignored_now().items()):
         it = ws.items.get(iid)
         if it is not None and "ignored_by_student" not in it.flags and not checkin.submitted_answer_applies(it, ws.now):
@@ -1404,6 +1450,7 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
                                                 if isinstance(i, str)}
     ss().setdefault("not_submitted", {})["canvas"] = {str(i): {"label": ""} for i in (old.get("n") or [])
                                                       if isinstance(i, str)}
+    ss().setdefault("finals", {})["canvas"] = [r for r in (old.get("f") or []) if isinstance(r, list)][:finals.MAX_FINALS]
     if keep:
         ss().saved_forgotten = False
         if saved is not None and "a" in saved:
@@ -1414,6 +1461,8 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
                    "s": {str(k): v for k, v in ss().short_names.items()}, "a": bool(ss().get("auto_ai")),
                    "x": list(ss()["ignored"]["canvas"])[-MAX_IGNORED:],
                    "n": list(ss()["not_submitted"]["canvas"])[-MAX_IGNORED:], **parley_saved_fields()}
+        if ss()["finals"]["canvas"]:
+            payload["f"] = ss()["finals"]["canvas"]
         if saved is not None and isinstance(saved.get("i"), int):
             payload["i"] = saved["i"]        # the 90 days count from the first paste
         remember_connection(payload)
@@ -1738,6 +1787,7 @@ def canvas_panel() -> None:
             ss().parley_key = ""
             ss().setdefault("ignored", {})["canvas"] = {}
             ss().setdefault("not_submitted", {})["canvas"] = {}
+            ss().setdefault("finals", {})["canvas"] = []
             ss().canvas = None
             ss().canvas_profile = None
             ss().canvas_courses = []
@@ -1793,7 +1843,8 @@ def demo_changed_plan() -> None:
     ws = ss().get("deadlines_cache")
     try:
         if ws is not None:                # loaded and ranked by check_snapshot for this exact data
-            apply_checkins(ws)
+            if apply_checkins(ws):        # a pasted final or a check-in changed the items: rank again
+                ws.rank()
             ss().plan, ss().plan_ws = build_plan(ws, "scorer_only"), ws
         elif allow_free_compute(quiet=True):
             make_quick_plan()
@@ -2431,10 +2482,12 @@ def claim_badge(plan: Plan, it) -> None:
                     "Canvas; the app does not change dates from announcements.")
         for c in found[:2]:
             st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
+    pasted = finals.is_final_item(it)
     for src, other, known in normalize.date_conflicts(it)[:2]:
-        where = "the syllabus" if src == "syllabus" else "a calendar event"
+        where = {"syllabus": "the syllabus", "canvas_assignment": "Canvas"}.get(src, "a calendar event")
         st.markdown(f":orange[⚠️ **Check this date:** {where} gives {md(summary.short_when(other, plan.tzname, known))}.] "
-                    "The date above is the one in Canvas.")
+                    + ("The date above is the one in the final exam schedule you pasted." if pasted
+                       else "The date above is the one in Canvas."))
 
 
 def _ranked_index(plan: Plan) -> dict:
@@ -2556,6 +2609,7 @@ def show_plan(plan: Plan) -> None:
         with st.container(border=True):
             render_week(plan, week, details=True, key="prio")
     exports(plan, more)
+    finals_box(plan)
 
     # On the public app only code-made warnings are shown: the model's own "warnings" were often
     # invented (e.g. "ignored AI-aimed text" where code found none); code reports injections and
@@ -2610,6 +2664,140 @@ def show_plan(plan: Plan) -> None:
     if not (PUBLIC_LEAN and ss().source_mode != "demo"):    # the public app never emails real data
         with st.expander("📧 Email this plan (approval gate)"):
             email_section(plan, ss().get("ics_text_" + str(getattr(plan, "plan_id", "")), ""))
+
+
+def save_finals() -> None:
+    """Keep the pasted finals with the connection this browser remembers (Remember me; Canvas only),
+    dropping the last ones if the sealed value would be too long."""
+    if ss().source_mode != "canvas":
+        return
+    data = remember.unseal(ss().get("memory_known"))
+    if data is None:
+        return
+    rows = list(finals_rows())
+    while rows and remember.seal({**data, "f": rows}) is None:
+        rows.pop()
+    update_saved(f=rows)
+
+
+def _finals_changed(level: str, msg: str) -> None:
+    ss().finals_flash = (level, msg)
+    ss().finals_open = True
+    save_finals()
+    for ws in _workspaces():
+        apply_checkins(ws)
+    refresh_plan()
+
+
+def read_finals(text: str | None = None, sample: bool = False) -> None:
+    """Read the finals the student pasted (the form) or the demo's made-up sample. Code only; the
+    pasted text is not kept, only the rows read (one per course; a new row replaces the old one)."""
+    ws = ss().get("plan_ws")
+    week = finals.exam_week(ws.now) if ws is not None else None
+    if ws is None or week is None:
+        return
+    if text is None:
+        text = str(ss().get("finals_paste") or "")
+        ss()["finals_paste"] = ""             # the pasted text is not kept, even in this session
+    if not text.strip():
+        ss().finals_flash, ss().finals_open = ("warning", "Paste your finals first."), True
+        return
+    try:
+        res = finals.read_paste(text, ws.courses, week, ws.now)
+    except Exception as e:
+        log_failure("read_finals", e)
+        ss().finals_flash, ss().finals_open = ("error", "Could not read that text. Try pasting only your rows."), True
+        return
+    labels = ws.labels()
+    note = (f" {res.others} other subject{'s' if res.others != 1 else ''} left out (not your courses)."
+            if res.others else "") + (" Only the first 20,000 characters were read." if res.truncated else "")
+    problems = (" " + " ".join(f"{p}." for p in res.problems[:4])) if res.problems else ""
+    if not res.finals:
+        mine = [s for c in ws.courses.values() for s in finals.subjects(c)][:8]
+        ss().finals_flash = ("warning", "No final of your courses found in that text." + problems
+                             + (f" Your subjects: {', '.join(mine)}." if mine else "")
+                             + " Paste the rows that show them, or type one per line, like: "
+                               "15.401 Mon 12/14 9am-12pm E51-345." + note)
+        ss().finals_open = True
+        return
+    rows = [r for r in finals_rows() if not (isinstance(r, list) and r and r[0] in {f.course_id for f in res.finals})]
+    rows = [f.to_row() for f in res.finals] + rows
+    ss().setdefault("finals", {})[ss().source_mode] = rows[:finals.MAX_FINALS]
+    read = "; ".join(f"{labels.get(f.course_id) or f.subject} {finals.when_text(f)}" + (f", {f.room}" if f.room else "")
+                     for f in res.finals[:6])
+    started = [str(labels.get(f.course_id) or f.subject) for f in res.finals if f.started(ws.now, ws.tzname)]
+    where = ("They are in your plan, the exam dates and the calendar file." if not started
+             else "Already started, so not added to the plan." if len(started) == len(res.finals)
+             else "The upcoming ones are in your plan, the exam dates and the calendar file. Already started, "
+                  f"not added: {', '.join(started[:6])}.")
+    _finals_changed("success", ("Sample (made up): " if sample else "")
+                    + f"read {len(res.finals)} final{'s' if len(res.finals) != 1 else ''}: {read}. "
+                    + where + problems + note)
+
+
+def clear_finals() -> None:
+    ss().setdefault("finals", {})[ss().source_mode] = []
+    _finals_changed("info", "Your pasted finals are cleared.")
+
+
+def finals_box(plan: Plan) -> None:
+    """🎓 Finals (Dec 7, Thom). Which courses have a final in MIT's exam week (public catalog, copied
+    once a term by scripts/finals_catalog.py) and the dates and rooms the student pastes from
+    finalexams.mit.edu, which needs their MIT login: the app never fetches it. Code only (chief/finals.py):
+    no AI reads the paste, and only subject, date, time and room are kept. Optional: nothing waits on it."""
+    if not PUBLIC_FINALS:
+        return
+    ws = ss().get("plan_ws")
+    week = finals.exam_week(ws.now) if ws is not None else None
+    if ws is None or week is None or not ws.courses:
+        return
+    demo = ss().source_mode == "demo"
+    status = {cid: finals.final_status(c, week) for cid, c in ws.courses.items()}
+    pasted = {f.course_id: f for f in finals.from_rows(finals_rows(), ws.courses, week)}
+    # the same courses as the "date TBD" lines under the exam dates (not one with a dated Canvas final)
+    tbd = list(finals.tbd_courses(ws.courses.values(), week, pasted, ws.items.values()))
+    if not (pasted or tbd or demo):
+        return                                # none of these courses has an MIT final: nothing to say
+    labels = getattr(plan, "labels", None) or ws.labels()
+    head = f"🎓 Finals: exam week {week.label()}"
+    if pasted or tbd:
+        head += f" · {len(pasted) + len(tbd)} with a final" + (f", {len(tbd)} date TBD" if tbd else "")
+    with st.expander(head, expanded=bool(ss().pop("finals_open", False))):
+        flash = ss().pop("finals_flash", None)
+        if flash:
+            getattr(st, flash[0])(md(flash[1]))
+        lines = []
+        for f in sorted(pasted.values(), key=lambda f: f.start_utc):
+            lines.append(f"- **{md(labels.get(f.course_id) or f.subject)}**: {md(finals.when_text(f))}"
+                         + (f" · {md(f.room)}" if f.room else " · room not found") + (f" · ⚠️ {md(f.note)}" if f.note else "")
+                         + (" (started)" if f.started(ws.now, ws.tzname) else ""))
+        for cid in sorted(tbd, key=lambda c: str(labels.get(c) or c)):
+            lines.append(f"- **{md(labels.get(cid) or ws.courses[cid].name)}**: exam week, date TBD")
+        if lines:
+            st.markdown("\n".join(lines))
+        none = sorted(str(labels.get(c) or ws.courses[c].name) for c, s in status.items() if s == "none" and c not in pasted)
+        if none:
+            st.caption("No final in exam week (MIT catalog): " + md(", ".join(none))
+                       + ". A final project, paper or take-home still shows from Canvas or the syllabus.")
+        if demo:
+            st.caption("Jordan Lee's courses are fictional, so MIT's catalog has none of them. "
+                       "Try the paste with a made-up schedule:")
+            sample = finals.sample_text(ws.courses, week)
+            st.code(sample, language=None)
+            st.button("Read this sample", key="finals_sample", on_click=read_finals, args=(sample, True))
+        else:
+            st.markdown(md_link("Open finalexams.mit.edu ↗", finals.SCHEDULE_URL)
+                        + " (MIT login), copy your finals and paste them here.")
+        with st.form("finals_form", clear_on_submit=True, border=False):
+            st.text_area("Your finals", key="finals_paste", height=100, max_chars=finals.MAX_PASTE,
+                         placeholder="Paste your rows from finalexams.mit.edu (one course per line), or type them:\n"
+                                     "15.401 Mon 12/14 9am-12pm E51-345")
+            st.form_submit_button("Read my finals", on_click=read_finals)
+        st.caption("Read by code on this server, never by an AI. Only the subject, date, time and room of your "
+                   "own courses are kept (this session" + ("" if demo else ", and this browser with Remember me")
+                   + "); the pasted text is not.")
+        if pasted:
+            st.button("Clear my finals", key="finals_clear", type="tertiary", on_click=clear_finals)
 
 
 def weekly_email_box(plan: Plan, week) -> None:

@@ -150,7 +150,8 @@ def build_plan(ws: Workspace, mode: str, usage: Optional[dict] = None) -> Plan:
         model_warnings=[w for w in ws.model_warnings if w in warnings],
         summary_from_model=bool(ws.summary),
         week=summarize(ws.ranked, ws.now, ws.tzname, ws.labels(),
-                       incomplete=ws.incomplete, calendar=ws.calendar, spoken_names=ws.spoken_names()),
+                       incomplete=ws.incomplete, calendar=ws.calendar, spoken_names=ws.spoken_names(),
+                       tbd_finals=getattr(ws, "finals_tbd", None)),
         labels=ws.labels(),
     )
 

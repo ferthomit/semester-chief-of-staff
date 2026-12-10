@@ -6,10 +6,13 @@ Code only: no AI, no network.
   chief/data/finals_fall2026.json once a term. A course is matched by the MIT subject numbers in its
   Canvas code or name ("15.401", "6.1200J/18.062J").
 - When and where: the schedule (finalexams.mit.edu) needs the student's MIT login (Touchstone), so the
-  app never fetches it. The student copies their rows from that page and pastes them; `read_paste`
-  finds each of their own subjects in the text and reads the date, time and room next to it. The
-  page's layout was not available when this was written, so the reader accepts a table (one row per
-  line), cards (one field per line, subject first) and lists grouped under day headings.
+  app never fetches it. The student copies their rows from that page and pastes them, or types one
+  line per course; `read_paste` finds each of their own subjects and reads the date, time and room on
+  that subject's own line (a copied table row, or "15.401 Mon 12/14 9am-12pm E51-345"). The page's
+  layout was not available when this was written. Reading cards or day headings meant guessing which
+  nearby line belongs to which course, and four review rounds kept finding wrong dates shown without a
+  warning, so the reader never takes a field from another line: such a course is reported with a
+  one-line example to type instead.
 - Nothing from the paste is kept except, per course, the subject, start, end and room read by code.
   Rooms are kept only when they match a room pattern (letters, digits, '.', '-' and spaces), so no
   pasted text reaches the page, the calendar file or the AI.
@@ -153,7 +156,9 @@ _TIME_RANGE = re.compile(r"(?<![\d:/.\-])" + _T + r"\s*(?:-|to|until)\s*" + _T +
 _TIME_ONE = re.compile(r"(?<![\d:/.\-])(\d{1,2})(?:(?::([0-5]\d)(?!\d))\s*([ap])?\.?\s?(?:m\b\.?)?|(?:\.([0-5]\d)(?!\d))?\s*([ap])\.?\s?m\b\.?)",
                        re.I)
 # A subject number ("15.401", "6.1200J"), never a time written with a dot ("9.00-12.00", "1.30 PM").
-_SUBJ = re.compile(r"(?<![\w.\-])(?!\d{1,2}\.[0-5]\d\s*(?:-|to\b|until\b|[AP]\.?\s?M\b))" + _NUM + r"(?=J?(?![0-9A-Za-z]))",
+# Nor an email or web address ("jane.doe@mit.edu", "web.mit.edu") or a multiplier ("1.5x time").
+_SUBJ = re.compile(r"(?<![\w.\-@/])(?!\d{1,2}\.[0-5]\d\s*(?:-|to\b|until\b|[AP]\.?\s?M\b))(?!\d\.\dX\b)"
+                   + _NUM + r"(?=J?(?![0-9A-Za-z]))(?![.@][A-Za-z])",
                    re.I)
 _ROOM_MIT = re.compile(r"(?<![\w\-])((?:[NEW]{1,2}\d{1,2}[A-Z]?|\d{1,2}[A-Z]?)-\d{3}[A-Z]?)(?![\w\-])")
 _ROOM_NAMED = re.compile(r"\b(Johnson (?:Athletic Center|Ice Rink|Track)|Rockwell Cage|duPont (?:Gym(?:nasium)?|Athletic Center)"
@@ -172,7 +177,6 @@ _PROSE_LEAD = re.compile(r"^\W*(?:questions?\b|contact\b|office hours|notes?\b|p
 _PROSE_ANY = re.compile(r"\b(?:updated|as of|printed|generated|retrieved|avenue|ave\.|street|cambridge,? ma\b|ma 0\d{4}"
                         r"|massachusetts institute|office of|services center|walk-?in)\b", re.I)    # and addresses
 _PERIOD_LABEL = re.compile(r"\b(?:morning|afternoon|evening|night)\b|\b[ap]\.?m\.?\s+(?:session|exams?|block)\b", re.I)
-_SPLIT = re.compile(r"\(\s*[A-Z]\s*-\s*[A-Z]\s*\)|\b[A-Z]\s*-\s*[A-Z]\s*:|last names?|surnames?", re.I)
 # "December 14-18", "Dec 14 through 18": a range of days, not one date ("Dec 15 - 7:00 PM" is a date and a time).
 _RANGE_AFTER = re.compile(r"\s*(?:-|through|thru|until|to)\s*\d{1,2}(?![\d:])(?!\s*[ap]\.?\s?m\b)", re.I)
 _WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -184,9 +188,6 @@ _TBA_ROOM = re.compile(r"\b(?:room|location|place|where|building|rm)\.?\s*[:#]?\
 _TBA_TIME = re.compile(r"\b(?:time|start|period)\s*[:#]?\s*" + _TBA_WORDS, re.I)
 _TBA_DATE = re.compile(r"\b(?:date|day)\s*[:#]?\s*" + _TBA_WORDS, re.I)
 _BETWEEN_DATES = re.compile(r"^\s*(?:-|to|through|thru|until)\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*)?$", re.I)
-_DATE_HEADER = re.compile(r"(?:^|\| )(?:exam )?date(?:\s*/\s*time)?\s*(?:\||$)", re.I)
-_ROOM_WORD = re.compile(r"\b(?:room|location|place|where|building)\b", re.I)
-_TIME_WORD = re.compile(r"\b(?:time|period|when|start)\b", re.I)
 
 
 @dataclass
@@ -228,12 +229,12 @@ class Reading:
     truncated: bool = False
 
 
-def _date_hits(text: str, week: ExamWeek) -> list[tuple[int, int, date, bool, bool, str]]:
+def _date_hits(text: str, week: ExamWeek) -> list[tuple[int, int, date, bool, bool, str, bool]]:
     """(start, end, date, an exam date within exam week +- MARGIN_DAYS, starts a range of days, weekday
-    that does not match) for every date in `text`, in order of appearance (a year-less date takes exam
+    that does not match, a note's date) for every date in `text`, in order of appearance (a year-less date takes exam
     week's year). A date after "posted", "updated", "due" ... is a note, never the exam's; "Mon Dec 15"
     when Dec 15 is a Tuesday (last year's schedule?) is not taken either."""
-    found: list[tuple[int, int, date, bool, bool, str]] = []
+    found: list[tuple[int, int, date, bool, bool, str, bool]] = []
     for pat, order in _DATE_PATTERNS:
         for m in pat.finditer(text):
             if len(found) >= MAX_DATES_PER_LINE:
@@ -252,15 +253,11 @@ def _date_hits(text: str, week: ExamWeek) -> list[tuple[int, int, date, bool, bo
             wd = _WEEKDAY_BEFORE.search(before)
             bad = (f"{wd.group(1).title()} {d.month}/{d.day}"
                    if wd and _WEEKDAYS.index(wd.group(1).lower()) != d.weekday() else "")
+            note = bool(_NOTE_BEFORE.search(before))
             inside = (week.first - timedelta(days=MARGIN_DAYS) <= d <= week.last + timedelta(days=MARGIN_DAYS)
-                      and not bad and not _NOTE_BEFORE.search(before))
-            found.append((m.start(), m.end(), d, inside, bool(_RANGE_AFTER.match(text, m.end())), bad))
+                      and not bad and not note)
+            found.append((m.start(), m.end(), d, inside, bool(_RANGE_AFTER.match(text, m.end())), bad, note))
     return sorted(found)
-
-
-def _dates(text: str, week: ExamWeek) -> list[date]:
-    """Single dates in `text` within exam week +- MARGIN_DAYS, in order of appearance."""
-    return [d for _, _, d, inside, rng, _bad in _date_hits(text, week) if inside and not rng]
 
 
 def _hour(h: str, mins: Optional[str], ap: Optional[str]) -> Optional[time]:
@@ -276,27 +273,39 @@ def _hour(h: str, mins: Optional[str], ap: Optional[str]) -> Optional[time]:
     return time(hour, minute)
 
 
-def _times(text: str) -> tuple[Optional[time], Optional[time]]:
-    """(start, end) of the first exam time in `text` (dates already blanked out). A range needs a colon
-    or am/pm ("9:00-12:00", "9am-12pm"), so dates ("12-14") and rooms ("10-250") are never read as times."""
+def _times(text: str) -> tuple[Optional[time], Optional[time], bool]:
+    """(start, end, several times) of the exam time in `text` (dates already blanked out). A range needs
+    a colon or am/pm ("9:00-12:00", "9am-12pm"), so dates ("12-14") and rooms ("10-250") are never read as
+    times. Two different exam times give none (several = True). "7:00-10:00" with no am/pm is not
+    guessed (a morning or an evening exam)."""
+    found: list[tuple[time, time]] = []
     for m in _TIME_RANGE.finditer(text):
         h1, m1, a1, h2, m2, a2 = m.groups()
         if not (m1 or m2 or a1 or a2):
+            continue
+        if not (a1 or a2) and int(h1) == 7:
             continue
         end = _hour(h2, m2, a2)
         start = _hour(h1, m1, a1 or (a2 if a2 and int(h1) <= int(h2) else None))
         if start and end and end <= start and not a1:
             start = _hour(h1, m1, None)
         if start and end and timedelta(0) < _span(start, end) <= timedelta(hours=5) and time(7) <= start <= time(21, 30):
-            return start, end
-        if start and end:
-            return None, None            # "9:00 AM - 5:00 PM" (office hours): not an exam, and not its start
+            if (start, end) not in found:
+                found.append((start, end))
+        elif start and end and not found:
+            return None, None, False     # "9:00 AM - 5:00 PM" (office hours): not an exam, and not its start
+    if len(found) > 1:
+        return None, None, True
+    if found:
+        return found[0][0], found[0][1], False
     for m in _TIME_ONE.finditer(text):
         h, mins, ap1, dot, ap2 = m.groups()
+        if not (ap1 or ap2) and int(h) == 7:
+            continue
         start = _hour(h, mins or dot, ap1 or ap2)
         if start and time(7) <= start <= time(21, 30):
-            return start, None
-    return None, None
+            return start, None, False
+    return None, None, False
 
 
 def _span(a: time, b: time) -> timedelta:
@@ -309,18 +318,14 @@ def _rooms(text: str) -> list[str]:
     for pat in (_ROOM_MIT, _ROOM_NAMED, _ROOM_LABEL):
         for m in pat.finditer(text):
             room = " ".join(m.group(1).split()).strip(" .-")
-            if pat is _ROOM_LABEL and (not re.search(r"\d", room) or _TBA.search(room)):
-                continue
+            if pat is _ROOM_LABEL and (not re.search(r"\d", room) or _TBA.search(room)
+                                       or re.search(r"\bbuilding\b", text, re.I)):
+                continue                 # "Building: E51 Room: 345": not a whole room
             if pat is _ROOM_NAMED and out and text[:m.start()].rstrip().endswith("("):
                 continue                 # "50-340 (Walker Memorial)": one room
             if _ROOM_SAFE.match(room) and room.upper() not in (r.upper() for r in out):
                 out.append(room)
     return out
-
-
-def _room(text: str) -> str:
-    rooms = _rooms(text)
-    return rooms[0] if len(rooms) == 1 else ""
 
 
 def _patterns(courses: dict[int, Course]) -> list[tuple[int, str, re.Pattern]]:
@@ -339,374 +344,184 @@ def _patterns(courses: dict[int, Course]) -> list[tuple[int, str, re.Pattern]]:
 class _Line:
     text: str
     mine: list                       # (course id, subject) of the student's courses on the line
-    subject: bool                    # a row: names a subject (the student's or not)
-    dates: list                      # single exam dates within exam week (+-3 days)
-    n_dates: int                     # every date on the line, in the window or not, ranges included
-    ranged: bool
-    start: Optional[time]
-    end: Optional[time]
-    rooms: list
-    tba: bool                        # "TBA" that is not only the room's or the time's
-    tba_room: bool                   # "Room TBA"
-    tba_time: bool                   # "Time: TBA"
-    tba_date: bool                   # "Date: TBA"
-    bad_day: str                     # "Mon 12/15" when Dec 15 is not a Monday
-    prose: bool                      # page text: never a heading or a field (a range of days counts as page text)
-    table: bool                      # copied table cells (tabs): an empty cell stays empty
-    period: bool                     # "Morning exams", "Afternoon: 1:30 PM - 4:30 PM"
-
-    @property
-    def fields(self) -> bool:
-        return bool(self.n_dates or self.start or self.rooms or self.tba or self.tba_room or self.tba_time)
-
-    def heading(self) -> bool:
-        """A day heading ("Monday, December 14"), or the details of a record ("Tue, Dec 15, 9:00 AM -
-        12:00 PM, E51-345") that sit above or below their subject."""
-        return (not self.subject and not self.prose and not self.tba and self.n_dates == 1
-                and len(self.dates) == 1 and not self.ranged)
-
-    def bare(self) -> bool:
-        """A date with no room: a day heading, or a card's date line."""
-        return self.heading() and not self.rooms
-
-    def tba_only(self) -> bool:
-        return (self.tba or self.tba_room or self.tba_time) and not self.n_dates and not self.start and not self.rooms
+    subject: bool                    # names a subject (the student's or not): a row
+    fields: bool                     # has a date, a time, a room or a TBA
+    prose: bool                      # page text: a sentence, an address, a footer, a range of days
+    period: bool                     # a group label with a time ("Afternoon (1:30 PM - 4:30 PM)")
+    dated: bool                      # has a date
+    # the row's own reading (rows of the student's courses only)
+    day: Optional[date] = None
+    start: Optional[time] = None
+    end: Optional[time] = None
+    rooms: list = field(default_factory=list)
+    unsure: str = ""                 # why the row's own line can't be trusted ("" when it can)
 
 
-def _split_cards(ln: str, pats: list) -> list[str]:
-    """Cards side by side copy as one line, the end of a card and the start of the next joined by a tab
-    ("E51-345 | 15.414"): split before a cell that starts with a subject. A table row (3+ cells) stays."""
-    if ln.count(" | ") >= 2 or " | " not in ln:
-        return [ln]
-    cells = ln.split(" | ")
-    out = [cells[0]]
-    for cell in cells[1:]:
-        c = cell.strip()
-        starts = bool(_SUBJ.match(c.upper())) or any(p.match(c) for _, _, p in pats)
-        if starts and out[-1].strip():
-            out.append(cell)
-        else:
-            out[-1] += " | " + cell
-    return out
+_WEEKDAY_WORD = re.compile(r"\b(mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|r|rs|rsday|urday)?\b\.?", re.I)
+
+
+def _blank(text: str, spans: list[tuple[int, int]]) -> str:
+    for a, b in spans:
+        text = text[:a] + " " * (b - a) + text[b:]
+    return " ".join(text.split())
 
 
 def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
+    """One line of the paste. A line of one of the student's courses is read on its own: the date, time
+    and room must be on that line. In a table row (3+ cells) every cell counts; on any other line only
+    what comes after the subject does (a date before it may be the previous record's)."""
     mine: list[tuple[int, str]] = []
     spans: list[tuple[int, int]] = []
     for cid, s, p in pats:
-        m = p.search(ln)
-        if m:
+        for m in p.finditer(ln):
             spans.append(m.span())
             if all(c != cid for c, _ in mine):
                 mine.append((cid, s))
-    numbers = list(_SUBJ.finditer(ln.upper()))
+    numbers = [m for m in _SUBJ.finditer(ln.upper()) if not any(a <= m.start() < b for a, b in spans)]
     for m in numbers:
-        if not any(a <= m.start() < b for a, b in spans):
-            other_subjects.add(m.group(0))
+        other_subjects.add(m.group(0))
     hits = _date_hits(ln, week)
-    blank = ln
-    # Dates and subject numbers are blanked before times and rooms are read ("Tue, Dec 15 - 7:00 PM":
-    # the day is not an hour; "18.06" is not 6:06pm), then spaces are collapsed (no slow regex runs).
-    for a, b in [(h[0], h[1]) for h in hits] + spans + [m.span() for m in numbers]:
-        blank = blank[:a] + " " * (b - a) + blank[b:]
-    blank = " ".join(blank.split())
-    start, end = _times(blank)
-    tba_room, tba_time, tba_date = bool(_TBA_ROOM.search(ln)), bool(_TBA_TIME.search(ln)), bool(_TBA_DATE.search(ln))
-    rooms, tba = _rooms(blank), bool(_TBA.search(_TBA_TIME.sub(" ", _TBA_ROOM.sub(" ", ln))))
+    blank = _blank(ln, [(h[0], h[1]) for h in hits] + spans + [m.span() for m in numbers])
+    start, end, many_times = _times(blank)
+    rooms = _rooms(blank)
+    tba = bool(_TBA.search(ln))
     ranged = any(h[4] for h in hits) or any(_BETWEEN_DATES.match(ln[a[1]:b[0]]) for a, b in zip(hits, hits[1:]))
-    bad_day = next((h[5] for h in hits if h[5]), "")
-    subject = bool(mine) or bool(numbers)
-    if len(mine) >= 2 and not (hits or start or rooms or tba or tba_room or tba_time):
-        mine, subject = [], False    # "Your subjects: 15.401, 15.414": a list, not a row
-        prose = True
+    fields = bool(hits or start or many_times or rooms or tba)
+    cells = ln.split(" | ")
+    subject = bool(mine) or bool(numbers) or (len(cells) >= 3 and bool(_GENERIC_NUMBER.match(cells[0].strip())))
+    if len(mine) >= 2 and not fields:
+        return _Line(ln, [], False, False, True, False, False)  # "Your subjects: 15.401, 15.414": a list, not a row
+    words = len(ln.split())
+    prose = not subject and (ranged or bool(_PROSE_LEAD.match(ln)) or bool(_PROSE_ANY.search(ln)) or len(ln) > 120
+                             or (words >= 6 and ln.rstrip().endswith((".", "?", "!"))))
+    period = (not subject and not hits and not rooms and bool(start) and len(ln) <= 60
+              and bool(_PERIOD_LABEL.search(ln)))
+    L = _Line(ln, mine, subject, fields, prose, period, bool(hits))
+    if not mine:
+        return L
+    # The row's own fields.
+    table = ln.count(" | ") >= 2
+    first = min(a for a, _ in spans)
+    if not table:
+        before = _blank(ln[:first], [])
+        if _date_hits(before, week) or any(_times(before)) or _rooms(before):
+            L.unsure = "before"        # "Monday, December 14 | 15.414": the end of the card above
+            return L
+        own = ln[first:]
     else:
-        words = len(ln.split())
-        prose = not subject and (ranged or bool(_PROSE_LEAD.match(ln)) or bool(_PROSE_ANY.search(ln)) or len(ln) > 120
-                                 or (words >= 6 and ln.rstrip().endswith((".", "?", "!"))))
-    period = (not subject and not hits and not prose and len(ln) <= 60 and bool(_PERIOD_LABEL.search(ln)))
-    return _Line(ln, mine, subject, [h[2] for h in hits if h[3] and not h[4]], len(hits), ranged, start, end, rooms,
-                 tba, tba_room, tba_time, tba_date, bad_day, prose, ln.count(" | ") >= 2, period)
-
-
-def _tba_blocks(M: _Line, date_missing: bool, start) -> str:
-    """What a "TBA" line in a record leaves empty: "room", "time" or "date"."""
-    if M.tba_room or (_ROOM_WORD.search(M.text) and not M.tba_date):
-        return "room"
-    if M.tba_time or (_TIME_WORD.search(M.text) and not M.tba_date):
-        return "time"
-    if M.tba_date or date_missing:
-        return "date"
-    return "time" if start is None else "room"
-
-
-def _more_cells(rec: list[_Line], i: int, start, end) -> tuple[list, tuple, set]:
-    """What continues a table row on the next lines: a cell with a line break ("10-250 (A-L)" then
-    "26-100 (M-Z)"; "Mon, Dec 14" then "9:00 AM - 12:00 PM | E51-345"), or a row with empty first cells
-    ("\\t\\t\\t\\tE51-325 (overflow)"). Every room is kept (two give "several rooms"); a time only if the row
-    has none. Stops at a subject, a date or page text."""
-    rooms: list[str] = []
-    used: set[int] = set()
-    for j in range(i + 1, min(len(rec), i + 4)):
-        M = rec[j]
-        if M.subject or M.n_dates or M.prose or not (M.rooms or M.start or M.tba_only()):
-            break
-        rooms += [r for r in M.rooms if r not in rooms]
-        if start is None and M.start:
-            start, end = M.start, M.end
-        used.add(j)
-    return rooms, (start, end), used
-
-
-def _as_card(rec: list[_Line], i: int, nxt: int):
-    """Row i read as a card: its own fields, then the lines after it, up to the next subject. A date
-    line right above the next row is that row's heading when this row has its own time or room.
-    Returns ((date, start, end, rooms), lines used, date left empty on purpose)."""
-    L = rec[i]
-    d = L.dates[0] if L.dates else None
-    start, end, rooms, used = L.start, L.end, list(L.rooms), set()
-    if L.table:                                        # table cells: as they are (an empty cell stays empty)
-        more, (start, end), used = _more_cells(rec, i, start, end)
-        return (d, start, end, rooms + [r for r in more if r not in rooms]), used, d is None
-    if (d is None and (L.tba or L.n_dates)) or L.tba:
-        return (d, start, end, rooms), used, d is None  # TBA, or outside exam week
-    time_blocked, room_blocked = L.tba_time, L.tba_room
-    for j in range(i + 1, min(nxt, i + 8)):
-        M = rec[j]
-        if M.prose:
-            if M.fields:
-                break                                  # page text with a date, time or room: the record ended
-            continue
-        if ((L.start or L.rooms) and j + 1 == nxt and nxt < len(rec) and not M.start and not M.rooms
-                and (M.n_dates or (M.tba_only() and not _ROOM_WORD.search(M.text) and not _TIME_WORD.search(M.text)))):
-            break                                      # a day heading (or "To be announced") right above the next row
-        if d is not None and (start is not None or time_blocked) and (rooms or room_blocked):
-            if M.rooms and not M.n_dates and not M.start and _SPLIT.search(M.text):
-                rooms += [r for r in M.rooms if r not in rooms]       # "26-100 (M-Z)" on its own line
-                used.add(j)
-                continue
-            break
-        if M.n_dates:
-            if d is not None or not M.dates:
-                if d is None:                          # its date is outside exam week: the record is read
-                    used.add(j)
-                    return (None, start, end, rooms), used, True
-                break                                  # the next record's date
-            d = M.dates[0]
-            used.add(j)
-        if M.tba_only():
-            what = _tba_blocks(M, d is None, start)
-            used.add(j)
-            if what == "date":                         # "Date: TBA": the rest of the record is TBA too
-                for k in range(j + 1, min(nxt, j + 4)):
-                    if not rec[k].tba_only():
-                        break
-                    used.add(k)
-                return (None, None, None, []), used, True
-            time_blocked |= what == "time"
-            room_blocked |= what == "room"
-            continue
-        if start is None and not time_blocked and M.start:
-            start, end = M.start, M.end
-            used.add(j)
-        if not room_blocked and M.rooms:
-            rooms += [r for r in M.rooms if r not in rooms]
-            used.add(j)
-    return (d, start, end, rooms), used, False
-
-
-def _as_headings(rec: list[_Line], periods: bool):
-    """Every row read under day headings: the last heading's date, the last period's time, and its
-    own room (or the room on the line below it). A table row takes no heading date when the table
-    has a date column. Returns ({row: (date, start, end, rooms)}, lines used, {rows TBA on purpose})."""
-    out: dict[int, tuple] = {}
-    used: set[int] = set()
-    on_purpose: set[int] = set()
-    taken: set[int] = set()                            # lines read as a row's own time or room
-    table_dates = any(L.table and (L.n_dates or _DATE_HEADER.search(L.text)) for L in rec)
-    head: Optional[date] = None
-    head_t: tuple = (None, None)
-    head_room, head_src, period_src = "", None, None
-    head_off = False                                   # the last heading was off the week or TBA: rows under it have no date
-    n = len(rec)
-    for i, L in enumerate(rec):
-        if i in taken:
-            continue
-        if not L.subject:
-            if L.prose:
-                if L.fields:
-                    head, head_t, head_room, head_src, period_src = None, (None, None), "", None, None
-                    head_off = False
-            elif L.heading():
-                head, head_t, head_src, head_off = L.dates[0], (L.start, L.end), i, False
-                head_room = L.rooms[0] if len(L.rooms) == 1 else ""
-                period_src = i if L.start else None
-            elif L.n_dates or (L.tba and L.tba_only() and not _ROOM_WORD.search(L.text)
-                               and not _TIME_WORD.search(L.text)):
-                head, head_t, head_room, head_src, period_src = None, (None, None), "", None, None   # TBA, off the week
-                head_off = not L.ranged and not (L.n_dates and L.dates)
-                if any(rec[k].subject for k in range(i + 1, min(n, i + 3))):
-                    used.add(i)                        # a group heading ("To be announced") over rows
-            elif L.period or (periods and L.start and not L.rooms):
-                head_t, period_src = (L.start, L.end), i
-            continue
-        d = L.dates[0] if L.dates else None
-        start, end, rooms = L.start, L.end, list(L.rooms)
-        own_start = start is not None
-        if d is None and (L.tba or L.n_dates):
-            on_purpose.add(i)
-        elif d is None and head is None and head_off and not L.table:
-            on_purpose.add(i)                          # under "To be announced" or an off-week day
-        elif d is None and not (L.table and table_dates):
-            d = head
-            if head is not None:
-                used.add(head_src)
-            if start is None and head_t[0] is not None:
-                start, end = head_t
-                used.add(period_src if period_src is not None else head_src)
-            if not rooms and head_room and not L.tba_room:
-                rooms = [head_room]
-        if L.table:
-            more, (start, end), cont = _more_cells(rec, i, start, end)
-            rooms += [r for r in more if r not in rooms]
-            used |= cont
-            taken |= cont
-        elif not L.tba:
-            time_blocked, room_blocked = L.tba_time, L.tba_room
-            for j in range(i + 1, min(n, i + 6)):
-                M = rec[j]
-                if M.subject:
-                    break
-                if M.prose:
-                    if M.fields:
-                        break
-                    continue
-                if M.n_dates or M.period or (periods and M.start):
-                    break                              # the next heading or period
-                complete = (start is not None or time_blocked) and (rooms or room_blocked)
-                if complete and not (M.rooms and not M.start and _SPLIT.search(M.text)):
-                    break
-                if M.tba_only():
-                    what = _tba_blocks(M, j == i + 1 and not own_start and not L.rooms, start)
-                    used.add(j)
-                    taken.add(j)
-                    if what == "date":                 # "Date: TBA" under the row: no date from the heading
-                        d, start, end, rooms = None, None, None, []
-                        on_purpose.add(i)
-                        for k in range(j + 1, min(n, j + 4)):
-                            if not rec[k].tba_only():
-                                break
-                            used.add(k)
-                            taken.add(k)
-                        break
-                    time_blocked |= what == "time"
-                    room_blocked |= what == "room"
-                    continue
-                if start is None and not time_blocked and M.start:
-                    start, end = M.start, M.end
-                    used.add(j)
-                    taken.add(j)
-                if not room_blocked and M.rooms:
-                    rooms += [r for r in M.rooms if r not in rooms]
-                    used.add(j)
-                    taken.add(j)
-        out[i] = (d, start, end, rooms)
-    return out, used, on_purpose
+        own = ln
+    hits = _date_hits(own, week)
+    subj = [m.span() for _, _, p in pats for m in p.finditer(own)] + [m.span() for m in _SUBJ.finditer(own.upper())]
+    blank = _blank(own, [(h[0], h[1]) for h in hits] + subj)
+    real = [h for h in hits if not h[6]]                       # notes ("updated Dec 1") don't count
+    if _TBA_DATE.search(own) or (_TBA.search(_TBA_TIME.sub(" ", _TBA_ROOM.sub(" ", own))) and not real):
+        L.unsure = "tba"
+        return L
+    if len(real) > 1 or any(h[4] for h in real):
+        L.unsure = "dates:" + ", ".join(_day(h[2]) for h in real[:3])
+        return L
+    if not real:
+        return L                                                # no date on its line
+    h = real[0]
+    if h[5]:
+        L.unsure = "weekday:" + h[5]
+        return L
+    wd = {w.group(1).lower() for w in _WEEKDAY_WORD.finditer(_blank(own, [(h[0], h[1])]))}
+    if wd and _WEEKDAYS[h[2].weekday()] not in wd:            # "Wed | Dec 14" (a Day column): last year's?
+        L.unsure = "weekday:" + f"{sorted(wd)[0].title()} {h[2].month}/{h[2].day}"
+        return L
+    if not h[3]:
+        return L                                                # outside exam week (+- MARGIN_DAYS)
+    L.day = h[2]
+    L.start, L.end, many = _times(blank)
+    if many:
+        L.unsure = "times"
+    if not _TBA_ROOM.search(own):
+        L.rooms = _rooms(blank)
+    if _TBA_TIME.search(own):
+        L.start = L.end = None
+    return L
 
 
 def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optional[datetime] = None) -> Reading:
-    """Read the student's finals from text copied off finalexams.mit.edu (or any list of the same rows).
+    """Read the student's finals from text copied off finalexams.mit.edu (or typed, one course per line).
 
-    Only the student's own courses are kept: a subject number (or, off MIT, the course code) on a line
-    starts a row. A row's own date, time and room always win; table cells (tabs) are kept as they are.
-    For a row without its own date the paste is read two ways: as cards (the fields below each
-    subject) and as day headings (a date, and maybe a period time, above the rows; or each record's
-    details above its subject). Each reading is scored by the date, time and room lines it leaves
-    unread plus the rows it leaves without a date. A reading that is clearly better wins; otherwise a
-    row keeps only what both readings agree on, and a date they disagree on is reported, never guessed.
-    A line next to a row that the chosen reading did not read makes that row reported too.
-    A field that says TBA stays empty, and a row whose own line says TBA takes no date from elsewhere.
-    Page text (sentences, office hours, an address, a range like "December 14-18") is never a heading
-    or a field. Dates must fall in exam week (+-3 days). One final per course: the first row with a
-    date wins; another date, or several rooms or times on that day, are reported."""
+    Only the student's own courses are kept: a subject number (or, off MIT, the course code) starts a
+    row, and a row is read from its own line only (a copied table row, or "15.401 Mon 12/14 9am-12pm
+    E51-345"). Nothing is taken from another line: no heading, period or card line ever gives a row its
+    date, time or room. The page's real layout is unknown, so instead of guessing, a row is reported
+    (and not kept) when its own line can't be trusted: no date on it, two dates, a weekday that does
+    not match the date (last year's schedule?), a date before the subject on a line that is not a
+    table row, or a date, time or room on the lines right under it that would be left unread (a cell
+    with a line break, a split room "26-100 (M-Z)"). A TBA date stays empty. Dates must fall in exam
+    week (+-3 days). One final per course: the first dated row wins; another date, or several rooms or
+    times, are reported."""
     res = Reading()
     raw = str(text or "")
     res.truncated = len(raw) > MAX_PASTE
     pats = _patterns(courses)
-    lines = []
-    for ln in raw[:MAX_PASTE].splitlines():
-        ln = " ".join(_NOON.sub("12:00 PM", ln.translate(_DASHES)).split())
-        lines += [c for c in _split_cards(ln, pats) if c.strip(" |•·*-")]
-    lines = [" ".join(ln.split()) for ln in lines][:MAX_LINES]
+    lines = [" ".join(_NOON.sub("12:00 PM", ln.translate(_DASHES)).split()) for ln in raw[:MAX_PASTE].splitlines()]
+    lines = [ln for ln in lines if ln.strip(" |•·*-")][:MAX_LINES]
     if not lines or not pats:
         return res
     other_subjects: set[str] = set()
     rec = [_line(ln, pats, week, other_subjects) for ln in lines]
     res.others = len(other_subjects)
     n = len(rec)
-    rows = [i for i, L in enumerate(rec) if L.subject]
-    if not any(rec[i].mine for i in rows):
-        return res
-    # Period lines head the rows below them: a "Morning"/"Afternoon" label, or a time right under a heading.
-    periods = any(L.period for L in rec) or any(
-        L.start and not L.subject and not L.n_dates and not L.rooms and i and (rec[i - 1].heading() or rec[i - 1].period)
-        for i, L in enumerate(rec))
-    nxt = {i: (rows[k + 1] if k + 1 < len(rows) else n) for k, i in enumerate(rows)}
-    cards: dict[int, tuple] = {}
-    used_c: set[int] = set()
-    purpose_c: set[int] = set()
-    for i in rows:
-        cards[i], used, tba = _as_card(rec, i, nxt[i])
-        used_c |= used
-        if tba:
-            purpose_c.add(i)
-    heads, used_h, purpose_h = _as_headings(rec, periods)
 
-    def unread(used: set) -> set:
-        return {j for j, L in enumerate(rec) if not L.subject and not L.prose and L.fields and j not in used}
+    def around(i: int) -> tuple[bool, bool]:
+        """(a line right under row i, before the next row, has a date, time, room or TBA that is not page
+        text or a group label; a line near row i has a date)."""
+        below = near_date = False
+        for j in range(i + 1, min(n, i + 5)):
+            M = rec[j]
+            if M.subject:
+                break
+            if not M.prose and not M.period and M.fields:
+                below = True
+                near_date |= M.dated
+        for j in range(i - 1, max(-1, i - 4), -1):
+            M = rec[j]
+            if M.subject:
+                break
+            near_date |= not M.prose and M.dated
+        return below, near_date
 
-    def score(reading: dict, used: set, purpose: set) -> int:
-        """Dates, times, rooms and TBAs left unread (a whole record's details line counts 3, a page header's
-        lone date 1), plus rows left without a date for no reason."""
-        return (sum(bool(rec[j].n_dates) + bool(rec[j].start) + bool(rec[j].rooms)
-                    + bool(rec[j].tba or rec[j].tba_room or rec[j].tba_time) for j in unread(used))
-                + sum(1 for i, r in reading.items() if r[0] is None and i not in purpose))
-
-    sc, sh = score(cards, used_c, purpose_c), score(heads, used_h, purpose_h)
-    if sh - sc >= 2:
-        pick, left = "cards", unread(used_c)
-    elif sc - sh >= 2:
-        pick, left = "headings", unread(used_h)
-    else:
-        pick, left = "", unread(used_c) & unread(used_h)
-    found: dict[int, list[tuple]] = {}
-    for i in rows:
-        if not rec[i].mine:
+    found: dict[int, list] = {}
+    for i, L in enumerate(rec):
+        if not L.mine:
             continue
-        a, b = cards[i], heads[i]
-        if pick:
-            r, unsure = (a if pick == "cards" else b), False
-        else:                                          # neither reading is clearly better: keep what they agree on
-            same_t = a[1:3] == b[1:3]
-            r = (a[0] if a[0] == b[0] else None, a[1] if same_t else None, a[2] if same_t else None,
-                 a[3] if a[3] == b[3] else [])
-            unsure = a[0] != b[0]
-        if r[0] is not None and not rec[i].dates and any(i < j < nxt[i] for j in left):
-            r, unsure = (None, None, None, []), True   # a line next to it was not read: say so, don't guess
-        for cid, s in rec[i].mine:
-            found.setdefault(cid, []).append((*r, s, unsure, rec[i].bad_day))
+        below, near_date = around(i)
+        why = L.unsure
+        if not why and below and L.day is not None:
+            why = "below"
+        if not why and L.day is None and near_date:
+            why = "elsewhere"
+        for cid, s in L.mine:
+            found.setdefault(cid, []).append((L.day, L.start, L.end, list(L.rooms), s, why))
 
     tz = ZoneInfo(MIT_TZ)
-    for cid, rows_ in found.items():
-        dated = [r for r in rows_ if r[0] is not None]
-        label = rows_[0][4]
-        if not dated:
-            bad = next((r[6] for r in rows_ if r[6]), "")
+    for cid, rows in found.items():
+        label = rows[0][4]
+        type_it = f"type it as one line with your own date, time and room, like {label} Mon 12/14 9am-12pm E51-345"
+        blocking = [r for r in rows if r[5] and r[5] != "times"]
+        dated = [r for r in rows if r[0] is not None and not r[5]] + [r for r in rows if r[5] == "times"]
+        if blocking:
+            why = blocking[0][5]
+            kind, _, detail = why.partition(":")
             res.problems.append(
-                f"{label}: {bad} is not that weekday in {week.first.year}: is it last year's schedule? Check "
-                f"finalexams.mit.edu" if bad
+                f"{label}: {detail} is not that weekday in {week.first.year}: is it last year's schedule? Check "
+                f"finalexams.mit.edu" if kind == "weekday"
+                else f"{label}: no exam-week date yet (TBA)" if kind == "tba"
+                else f"{label}: several dates are on its line ({detail}): check it on finalexams.mit.edu" if kind == "dates"
+                else f"{label}: a line right under it was not read (a second room, time or date?): check it on "
+                     f"finalexams.mit.edu, or {type_it}" if kind == "below"
+                else f"{label}: its date is not on its own line: {type_it}" if kind == "elsewhere"
                 else f"{label}: could not tell which date in the paste is its own: check it on finalexams.mit.edu, "
-                     f"or type it as one line, like {label} Mon 12/14 9am-12pm E51-345" if any(r[5] for r in rows_)
-                else f"{label}: no exam-week date next to it")
+                     f"or {type_it}")
+            continue
+        if not dated:
+            res.problems.append(f"{label}: no exam-week date next to it")
             continue
         d, s = dated[0][0], dated[0][4]
         other_days = sorted({r[0] for r in dated if r[0] != d})
@@ -714,13 +529,15 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
             res.problems.append(f"{s}: another date was also found ({', '.join(_day(x) for x in other_days)}); "
                                 f"kept {_day(d)}: check it on finalexams.mit.edu")
         same = [r for r in dated if r[0] == d]
+        many_times = any(r[5] == "times" for r in same)
         starts = {r[1] for r in same if r[1] is not None}
         rooms = {r.upper(): r for row in same for r in row[3]}
         start, end = next(((r[1], r[2]) for r in same if r[1] is not None), (None, None))
         room = next(iter(rooms.values())) if len(rooms) == 1 else ""
-        if len(starts) > 1:
+        if len(starts) > 1 or many_times:
             start = end = None
-        several = " and ".join(w for w, many in (("times", len(starts) > 1), ("rooms", len(rooms) > 1)) if many)
+        several = " and ".join(w for w, many in (("times", len(starts) > 1 or many_times), ("rooms", len(rooms) > 1))
+                               if many)
         if several:
             res.problems.append(f"{s}: several {several} are listed for it ({_day(d)}): check yours on "
                                 f"finalexams.mit.edu")

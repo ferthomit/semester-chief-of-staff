@@ -313,11 +313,9 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
                             + (f", {_SPOKEN_TAG[SYLLABUS_ONLY]}" if only else ""))
         if len(exams) >= MAX_EXAMS:
             break
-    from .normalize import is_plain_final
+    # tbd_finals already leaves out a course whose own final is dated from exam week on
+    # (finals.tbd_courses); a placeholder "Final Exam" dated before it keeps the TBD line.
     for cid, (span, said) in sorted((tbd_finals or {}).items(), key=lambda kv: str(labels.get(kv[0]) or kv[0])):
-        if any(r.item.course_id == cid and r.item.kind == "exam" and r.item.due_utc is not None
-               and is_plain_final(r.item.title or "") for r in ranked):
-            continue                       # the course already has a dated final: no "TBD" line
         if len(exams) >= MAX_EXAMS:
             break
         label = labels.get(cid) or ""

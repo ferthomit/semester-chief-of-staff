@@ -383,13 +383,19 @@ _NOT_THE_FINAL_ANY = re.compile(r"\b(?:practice|mock|sample|take[-\s]?home|retak
                                 r"|part\s*(?:\d+|[A-D]|I{1,3}|one|two|three)\b)", re.I)
 _NOT_THE_FINAL_OUT = re.compile(r"\b(?:review|prep(?:aration)?|study\s+guide|(?:formula|cheat|crib|equation)\s+sheets?"
                                 r"|solutions?|corrections?|wrappers?|reflections?|surveys?|conflicts?|forms?|requests?"
-                                r"|sign-?ups?|q\s*&\s*a|info(?:rmation)?|registration|grades?|scores?|feedback"
-                                r"|projects?|presentations?|essays?|reports?|submissions?|make-?ups?|peer)\b", re.I)
+                                r"|sign[-\s]?ups?|q\s*&\s*a|info(?:rmation)?|registration|grades?|scores?|feedback"
+                                r"|projects?|presentations?|essays?|reports?|submissions?|make[-\s]?ups?|peer"
+                                r"|sheets?|packets?|pre-?reads?|readings?|extra\s+credit|logistics|instructions?"
+                                r"|room\s+assignments?|seating|uploads?)\b", re.I)
 # What the final exam is called: "Final Exam ...", "Final Test", a title that is just "Final" (maybe after the
 # course code, before a dash or a note), or "Exam 3 (Final)". Not "final" describing other work: "Final
 # Assignment", "Final Problem Set", "Problem Set 9 (Final)", "Final Pitch".
 _FINAL_EXAM_NAME = re.compile(r"\bfinal\s+(?:exam(?:ination)?s?|tests?)\b", re.I)
-_JUST_FINAL = re.compile(r"^\s*(?:[A-Z]{0,6}\s?\d[\w.\-/]*\s*[:\-\u2013\u2014]?\s*)?finals?\s*(?:[-:\u2013\u2014,].*)?$", re.I)
+_JUST_FINAL = re.compile(r"^\s*(?:[A-Z]{0,6}\s?\d[\w.\-/]*\s*[:\-\u2013\u2014]?\s*)?finals?\s*(?:[-:\u2013\u2014,](.*))?$", re.I)
+# What may follow a bare "Final" (in brackets or after a dash): how the exam is held, never a deliverable
+# ("Final (Group Project)", "Final - Memo" are not the exam).
+_EXAM_NOTE = re.compile(r"^\W*(?:exam(?:ination)?|in[-\s]?(?:class|person)|(?:closed|open)[-\s]?(?:book|notes?)|proctored"
+                        r"|cumulative|comprehensive|online|on paper|paper[-\s]?based|written|section\s+\w+)?\W*$", re.I)
 _EXAM_NOUN = re.compile(r"\b(?:exam(?:ination)?s?|tests?)\b", re.I)
 _FINAL_IN_BRACKETS = re.compile(r"[(\[]\s*finals?\s*[)\]]", re.I)
 
@@ -402,7 +408,13 @@ def is_plain_final(title: str) -> bool:
     if "final" not in kw or "midterm" in kw:
         return False
     outside = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)
-    named = (_FINAL_EXAM_NAME.search(outside) or _JUST_FINAL.match(outside)
+    just = _JUST_FINAL.match(outside)
+    if just and not _FINAL_EXAM_NAME.search(outside):        # a bare "Final": its notes must be about the exam
+        notes = [just.group(1) or ""] + re.findall(r"\(([^)]*)\)|\[([^\]]*)\]", t)
+        notes = [n if isinstance(n, str) else " ".join(n) for n in notes]
+        if not all(_EXAM_NOTE.match(n) for n in notes):
+            just = None
+    named = (_FINAL_EXAM_NAME.search(outside) or just
              or (_EXAM_NOUN.search(outside) and _FINAL_IN_BRACKETS.search(t)))
     return bool(named) and not _NOT_THE_FINAL_ANY.search(t) and not _NOT_THE_FINAL_OUT.search(outside)
 

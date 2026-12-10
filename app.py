@@ -2790,7 +2790,7 @@ def finals_box(plan: Plan) -> None:
                         + " (MIT login), copy your finals and paste them here.")
         with st.form("finals_form", clear_on_submit=True, border=False):
             st.text_area("Your finals", key="finals_paste", height=100, max_chars=finals.MAX_PASTE,
-                         placeholder="Paste your rows from finalexams.mit.edu, or type one per line:\n"
+                         placeholder="Paste your rows from finalexams.mit.edu (one course per line), or type them:\n"
                                      "15.401 Mon 12/14 9am-12pm E51-345")
             st.form_submit_button("Read my finals", on_click=read_finals)
         st.caption("Read by code on this server, never by an AI. Only the subject, date, time and room of your "

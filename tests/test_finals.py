@@ -131,7 +131,8 @@ def test_pasted_text_never_reaches_the_plan_only_what_code_read():
 
 def test_huge_or_pathological_pastes_are_cut_and_fast():
     for text in ("15.401 " + "1:" * 60000, "Dec " * 30000, "9 a" * 30000 + " 15.401", "15.401\n" * 50000,
-                 "15.401 " + "12/" * 30000, "Room " + "A1 " * 30000):
+                 "15.401 " + "12/" * 30000, "Room " + "A1 " * 30000,
+                 "15.401 " + "14 Dec " * 2856, "15.401 " + "1/1 " * 5000):
         t0 = time.monotonic()
         res = finals.read_paste(text, COURSES, WEEK, NOW)
         assert time.monotonic() - t0 < 2.0, text[:20]
@@ -283,6 +284,64 @@ LAYOUTS += [
     ("an overflow room on the next table line",
      "15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\tE51-345\n\t\t\t\tE51-325 (overflow)",
      {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, ["15.401: several rooms"]),
+]
+
+
+# Dec 9, review round 3: a TBA card last, empty/"-"/"Arranged" date cells, cards side by side, cells with a
+# line break, a footer address, dotted times, day-month with a 24-hour time.
+LAYOUTS += [
+ ("tba card last", "15.401\nManagerial Finance\nMonday, December 14\n9:00 AM - 12:00 PM\nE51-345\n15.414\nFinancial Management\nDate: TBA\nTime: TBA\nRoom: TBA",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+ ("tba card last, bare cells", "15.401\nManagerial Finance\nMonday, December 14\n9:00 AM - 12:00 PM\nE51-345\n15.414\nFinancial Management\nTBA\nTBA\nTBA",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+ ("page chrome + labelled cards, tba last", "Skip to main content\nMIT Registrar\nHome\nFinal Exams\nKerberos: student\nLog out\nFinal Exam Schedule, Fall 2026\nExam period: Monday, December 14 - Friday, December 18\n15.401\nManagerial Finance\nDate: Monday, December 14\nTime: 9:00 AM - 12:00 PM\nRoom: E51-345\n6.1200J\nMathematics for Computer Science\nDate: Thursday, December 17\nTime: 1:30 PM - 4:30 PM\nRoom: 32-123\n15.414\nFinancial Management\nDate: TBA\nTime: TBA\nRoom: TBA",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "6.1200J/18.062J": ("Thu 12/17, 1:30pm–4:30pm", "32-123", "")}, ["15.414: no exam-week date"]),
+ ("table, empty date cell, one-date line above", "Exams begin: Monday, December 14\nSubject\tTitle\tDate\tTime\tLocation\n15.401\tManagerial Finance\tWed, Dec 16, 2026\t9:00 AM - 12:00 PM\tE51-345\n15.414\tFinancial Management\t\t\t",
+  {"15.401_FA26": ("Wed 12/16, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+ ("table, '-' date cell", "Exams begin: Monday, December 14\nSubject\tTitle\tDate\tTime\tLocation\n15.401\tManagerial Finance\tWed, Dec 16, 2026\t9:00 AM - 12:00 PM\tE51-345\n15.414\tFinancial Management\t-\t-\t-",
+  {"15.401_FA26": ("Wed 12/16, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+ ("table, 'Arranged' date cell", "Exams begin: Monday, December 14\nSubject\tTitle\tDate\tTime\tLocation\n15.401\tManagerial Finance\tWed, Dec 16, 2026\t9:00 AM - 12:00 PM\tE51-345\n15.414\tFinancial Management\tArranged\t1:30 PM - 4:30 PM\tE62-233",
+  {"15.401_FA26": ("Wed 12/16, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+ ("'Arranged by instructor' under a day heading", "Monday, December 14\n9:00 AM - 12:00 PM 15.401 Managerial Finance E51-345\nArranged by instructor\n15.414 Financial Management",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", "")}, ["15.414: no exam-week date"]),
+ ("MM-DD-YYYY dates in a table", "Final exams begin Monday, December 14\n15.401\tManagerial Finance\t12-16-2026\t9:00 AM - 12:00 PM\tE51-345\n15.414\tFinancial Management\t12-17-2026\t1:30 PM - 4:30 PM\tE62-233",
+  {"15.401_FA26": ("Wed 12/16, 9am–12pm", "E51-345", ""), "15.414": ("Thu 12/17, 1:30pm–4:30pm", "E62-233", "")}, []),
+ ("two cards side by side (tab)", "15.401\nManagerial Finance\nMonday, December 14\n9:00 AM - 12:00 PM\nE51-345\t15.414\nFinancial Management\nWednesday, December 16\n1:30 PM - 4:30 PM\nE62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+ ("three cards side by side, ending with the date", "15.401\nManagerial Finance\n9:00 AM - 12:00 PM\nE51-345\nMonday, December 14\t15.414\nFinancial Management\n1:30 PM - 4:30 PM\nE62-233\nWednesday, December 16\t6.1200J\nMathematics for Computer Science\n1:30 PM - 4:30 PM\n32-123\nThursday, December 17",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", ""), "6.1200J/18.062J": ("Thu 12/17, 1:30pm–4:30pm", "32-123", "")}, []),
+ ("cards side by side, ending with the time", "15.401\nManagerial Finance\nE51-345\nMonday, December 14\n9:00 AM - 12:00 PM\t15.414\nFinancial Management\nE62-233\nWednesday, December 16\n1:30 PM - 4:30 PM",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+ ("table, split room on the next line", "Subject\tTitle\tDate\tTime\tLocation\n15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\t10-250 (A-L)\n26-100 (M-Z)\n15.414\tFinancial Management\tWed, Dec 16, 2026\t1:30 PM - 4:30 PM\tE62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, ["15.401: several rooms"]),
+ ("table, split room 'last names'", "Subject\tTitle\tDate\tTime\tLocation\n15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\t10-250: last names A-L\n26-100: last names M-Z\n15.414\tFinancial Management\tWed, Dec 16, 2026\t1:30 PM - 4:30 PM\tE62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, ["15.401: several rooms"]),
+ ("table, split room 'A-L: room'", "Subject\tTitle\tDate\tTime\tLocation\n15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\tA-L: 10-250\nM-Z: 26-100\n15.414\tFinancial Management\tWed, Dec 16, 2026\t1:30 PM - 4:30 PM\tE62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, ["15.401: several rooms"]),
+ ("day heading, split room on the next line", "Monday, December 14\n9:00 AM - 12:00 PM 15.401 Managerial Finance 10-250 (A-L)\n26-100 (M-Z)\n1:30 PM - 4:30 PM 15.414 Financial Management E62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Mon 12/14, 1:30pm–4:30pm", "E62-233", "")}, ["15.401: several rooms"]),
+ ("table, Date/Time cell with a line break", "Subject\tTitle\tDate/Time\tLocation\n15.401\tManagerial Finance\tMon, Dec 14\n9:00 AM - 12:00 PM\tE51-345\n15.414\tFinancial Management\tWed, Dec 16\n1:30 PM - 4:30 PM\tE62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+ ("cards, no rooms, registrar address footer", "15.401\nManagerial Finance\nMonday, December 14\n9:00 AM - 12:00 PM\n15.414\nFinancial Management\nWednesday, December 16\n1:30 PM - 4:30 PM\nOffice of the Registrar\n77 Massachusetts Avenue, Room 5-119\nCambridge, MA 02139",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "", "")}, []),
+ ("day headings, no rooms, services-center footer", "Monday, December 14\n9:00 AM - 12:00 PM 15.401 Managerial Finance\nWednesday, December 16\n1:30 PM - 4:30 PM 15.414 Financial Management\nMIT Student Services Center, 11-120",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "", "")}, []),
+ ("one-line rows, no rooms, address footer", "15.401 Managerial Finance Mon 12/14 9:00 AM - 12:00 PM\n15.414 Financial Management Wed 12/16 1:30 PM - 4:30 PM\nOffice of the Registrar\n77 Massachusetts Avenue, Room 5-119\nCambridge, MA 02139",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "", "")}, []),
+ ("cards with dotted times", "15.401\nManagerial Finance\nMonday, December 14\n9.00-12.00\nE51-345\n15.414\nFinancial Management\nWednesday, December 16\n1.30-4.30\nE62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+ ("cards with dotted am/pm times", "15.401\nManagerial Finance\nMonday, December 14\n9.00 AM - 12.00 PM\nE51-345\n15.414\nFinancial Management\nWednesday, December 16\n1.30 PM - 4.30 PM\nE62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+ ("one-line rows with dotted times", "15.401 Managerial Finance Mon 12/14 9.00-12.00 E51-345\n15.414 Financial Management Wed 12/16 1.30-4.30 E62-233",
+  {"15.401_FA26": ("Mon 12/14, 9am–12pm", "E51-345", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
+ ("day-month with a 24-hour time", "15.401 Wed 16 Dec 14:00-17:00 E51-345",
+  {"15.401_FA26": ("Wed 12/16, 2pm–5pm", "E51-345", "")}, []),
+ ("day-month, 24-hour morning", "15.401 16 Dec 9:00-12:00 E51-345",
+  {"15.401_FA26": ("Wed 12/16, 9am–12pm", "E51-345", "")}, []),
+ ("day-month, noon start", "15.401 Mon 14 Dec 12:00 PM - 3:00 PM E51-345",
+  {"15.401_FA26": ("Mon 12/14, 12pm–3pm", "E51-345", "")}, []),
+ ("day-month, 24-hour start only", "15.414 Tue 15 Dec 13:30 E62-233",
+  {"15.414": ("Tue 12/15, 1:30pm–4:30pm", "E62-233", "")}, []),
 ]
 
 
@@ -634,3 +693,31 @@ def test_a_paste_with_a_final_already_started_says_it_was_not_added(lean_env, mi
     assert "(started)" in texts(at)
     titles = [e.ranked.item.title for e in at.session_state["plan"].entries]
     assert "Final exam (E62-233)" in titles and "Final exam (E51-345)" not in titles
+
+
+def test_dotted_times_are_not_counted_as_other_subjects():
+    _, res = _read("15.401\nManagerial Finance\nMonday, December 14\n9.00-12.00\nE51-345\n"
+                   "15.414\nFinancial Management\nWednesday, December 16\n1.30-4.30\nE62-233")
+    assert res.others == 0 and res.problems == []
+
+
+@pytest.mark.parametrize("title", ["Final", "15.401 Final", "FIN 556: Final", "Final Examination", "Final Test",
+                                   "Corporate Finance Final Exam", "Exam 3 (Final)", "Final (in class)",
+                                   "Final: closed book", "Final exam, Section 2"])
+def test_these_titles_are_the_final_exam(title):
+    assert normalize.is_plain_final(title)
+
+
+@pytest.mark.parametrize("title", ["Final Assignment", "Final Problem Set", "Problem Set 9 (Final)", "PS9 (final)",
+                                   "Final Homework", "Final Pitch", "Final Paper", "Final Case Write-up",
+                                   "Take home final", "Final exam submission", "Final Exam Make-up",
+                                   "Final exam peer review", "Final Quiz 3"])
+def test_other_work_called_final_is_not_the_final_exam(title):
+    assert not normalize.is_plain_final(title)
+    work = _canvas_final(2, datetime(2026, 12, 16, 4, 59, tzinfo=timezone.utc), title, aid=21)   # kind "exam": the worst case
+    f414 = finals.read_paste("15.414 Tue 12/15 9am-12pm E62-233", COURSES, WEEK, NOW).finals[0]
+    ws = _ws_with([work, finals.item_for(f414, C414)])
+    ws.rank()
+    assert not normalize.is_duplicate(work) and any(r.item is work for r in ws.ranked)   # still in the plan
+    assert not normalize.date_conflicts(ws.items["registrar:2"])
+    assert 2 in finals.tbd_courses(COURSES.values(), WEEK, [], [work])              # not a dated final

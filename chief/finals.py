@@ -476,6 +476,9 @@ def _as_card(rec: list[_Line], i: int, nxt: int):
             if M.fields:
                 break                                  # page text with a date, time or room: the record ended
             continue
+        if ((L.start or L.rooms) and j + 1 == nxt and nxt < len(rec) and not M.start and not M.rooms
+                and (M.n_dates or (M.tba_only() and not _ROOM_WORD.search(M.text) and not _TIME_WORD.search(M.text)))):
+            break                                      # a day heading (or "To be announced") right above the next row
         if d is not None and (start is not None or time_blocked) and (rooms or room_blocked):
             if M.rooms and not M.n_dates and not M.start and _SPLIT.search(M.text):
                 rooms += [r for r in M.rooms if r not in rooms]       # "26-100 (M-Z)" on its own line
@@ -488,8 +491,6 @@ def _as_card(rec: list[_Line], i: int, nxt: int):
                     used.add(j)
                     return (None, start, end, rooms), used, True
                 break                                  # the next record's date
-            if M.bare() and (L.start or L.rooms) and j + 1 < len(rec) and rec[j + 1].subject:
-                break                                  # the heading of the next row
             d = M.dates[0]
             used.add(j)
         if M.tba_only():
@@ -525,6 +526,7 @@ def _as_headings(rec: list[_Line], periods: bool):
     head: Optional[date] = None
     head_t: tuple = (None, None)
     head_room, head_src, period_src = "", None, None
+    head_off = False                                   # the last heading was off the week or TBA: rows under it have no date
     n = len(rec)
     for i, L in enumerate(rec):
         if i in taken:
@@ -533,13 +535,15 @@ def _as_headings(rec: list[_Line], periods: bool):
             if L.prose:
                 if L.fields:
                     head, head_t, head_room, head_src, period_src = None, (None, None), "", None, None
+                    head_off = False
             elif L.heading():
-                head, head_t, head_src = L.dates[0], (L.start, L.end), i
+                head, head_t, head_src, head_off = L.dates[0], (L.start, L.end), i, False
                 head_room = L.rooms[0] if len(L.rooms) == 1 else ""
                 period_src = i if L.start else None
             elif L.n_dates or (L.tba and L.tba_only() and not _ROOM_WORD.search(L.text)
                                and not _TIME_WORD.search(L.text)):
                 head, head_t, head_room, head_src, period_src = None, (None, None), "", None, None   # TBA, off the week
+                head_off = not L.ranged and not (L.n_dates and L.dates)
                 if any(rec[k].subject for k in range(i + 1, min(n, i + 3))):
                     used.add(i)                        # a group heading ("To be announced") over rows
             elif L.period or (periods and L.start and not L.rooms):
@@ -550,6 +554,8 @@ def _as_headings(rec: list[_Line], periods: bool):
         own_start = start is not None
         if d is None and (L.tba or L.n_dates):
             on_purpose.add(i)
+        elif d is None and head is None and head_off and not L.table:
+            on_purpose.add(i)                          # under "To be announced" or an off-week day
         elif d is None and not (L.table and table_dates):
             d = head
             if head is not None:
@@ -659,8 +665,11 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
         return {j for j, L in enumerate(rec) if not L.subject and not L.prose and L.fields and j not in used}
 
     def score(reading: dict, used: set, purpose: set) -> int:
-        """Lines with a date, time or room left unread, plus rows left without a date for no reason."""
-        return len(unread(used)) + sum(1 for i, r in reading.items() if r[0] is None and i not in purpose)
+        """Dates, times, rooms and TBAs left unread (a whole record's details line counts 3, a page header's
+        lone date 1), plus rows left without a date for no reason."""
+        return (sum(bool(rec[j].n_dates) + bool(rec[j].start) + bool(rec[j].rooms)
+                    + bool(rec[j].tba or rec[j].tba_room or rec[j].tba_time) for j in unread(used))
+                + sum(1 for i, r in reading.items() if r[0] is None and i not in purpose))
 
     sc, sh = score(cards, used_c, purpose_c), score(heads, used_h, purpose_h)
     if sh - sc >= 2:

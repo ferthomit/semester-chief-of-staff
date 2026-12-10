@@ -379,12 +379,19 @@ def _exam_keywords(title: str) -> set[str]:
 
 # Course work about the final that is not the final exam itself. Words that can also describe the exam
 # ("one formula sheet allowed", "paper and pencil", "no make-up") count only outside brackets.
-_NOT_THE_FINAL_ANY = re.compile(r"\b(?:practice|mock|sample|take-?home|retakes?"
+_NOT_THE_FINAL_ANY = re.compile(r"\b(?:practice|mock|sample|take[-\s]?home|retakes?"
                                 r"|part\s*(?:\d+|[A-D]|I{1,3}|one|two|three)\b)", re.I)
 _NOT_THE_FINAL_OUT = re.compile(r"\b(?:review|prep(?:aration)?|study\s+guide|(?:formula|cheat|crib|equation)\s+sheets?"
                                 r"|solutions?|corrections?|wrappers?|reflections?|surveys?|conflicts?|forms?|requests?"
                                 r"|sign-?ups?|q\s*&\s*a|info(?:rmation)?|registration|grades?|scores?|feedback"
-                                r"|projects?|presentations?|essays?|reports?)\b", re.I)
+                                r"|projects?|presentations?|essays?|reports?|submissions?|make-?ups?|peer)\b", re.I)
+# What the final exam is called: "Final Exam ...", "Final Test", a title that is just "Final" (maybe after the
+# course code, before a dash or a note), or "Exam 3 (Final)". Not "final" describing other work: "Final
+# Assignment", "Final Problem Set", "Problem Set 9 (Final)", "Final Pitch".
+_FINAL_EXAM_NAME = re.compile(r"\bfinal\s+(?:exam(?:ination)?s?|tests?)\b", re.I)
+_JUST_FINAL = re.compile(r"^\s*(?:[A-Z]{0,6}\s?\d[\w.\-/]*\s*[:\-\u2013\u2014]?\s*)?finals?\s*(?:[-:\u2013\u2014,].*)?$", re.I)
+_EXAM_NOUN = re.compile(r"\b(?:exam(?:ination)?s?|tests?)\b", re.I)
+_FINAL_IN_BRACKETS = re.compile(r"[(\[]\s*finals?\s*[)\]]", re.I)
 
 
 def is_plain_final(title: str) -> bool:
@@ -395,7 +402,9 @@ def is_plain_final(title: str) -> bool:
     if "final" not in kw or "midterm" in kw:
         return False
     outside = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", t)
-    return not _NOT_THE_FINAL_ANY.search(t) and not _NOT_THE_FINAL_OUT.search(outside)
+    named = (_FINAL_EXAM_NAME.search(outside) or _JUST_FINAL.match(outside)
+             or (_EXAM_NOUN.search(outside) and _FINAL_IN_BRACKETS.search(t)))
+    return bool(named) and not _NOT_THE_FINAL_ANY.search(t) and not _NOT_THE_FINAL_OUT.search(outside)
 
 
 def same_exam(a: Item, b: Item) -> bool:

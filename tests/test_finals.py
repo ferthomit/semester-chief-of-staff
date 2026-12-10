@@ -95,7 +95,7 @@ def test_a_copied_table_and_typed_lines_are_read_cards_and_day_headings_are_repo
         got, res = _read(text)
         assert got == {}
         assert [p.split(":")[0] for p in res.problems] == ["15.401", "15.414"], res.problems
-        assert all("type it as one line, like" in p for p in res.problems), res.problems
+        assert all("type it as one line with your own date, time and room, like" in p for p in res.problems), res.problems
 
 
 def test_a_typed_line_works_and_dates_off_exam_week_are_never_taken():

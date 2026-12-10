@@ -176,13 +176,27 @@ _TBA = re.compile(_TBA_WORD.pattern + r"|(?:^|\|)\s*-\s*(?=\||$)", re.I)    # a 
 # A date that may not be the exam's: "TBA (tentatively Tue Dec 15)", "(was Tue, Dec 15)".
 _HEDGE = re.compile(r"\b(?:tentative(?:ly)?|provisional(?:ly)?|maybe|possibly|probably|perhaps|likely|expected"
                     r"|estimated|proposed|pending|was|previously|originally|formerly|old|tbc)\b[^|\d]{0,20}$", re.I)
+# A hedge anywhere on the row's own text: "Tue, Dec 15, 2026 (tentative)", "... E62-233 (TBC)".
+_HEDGE_ROW = re.compile(r"\b(?:tentative(?:ly)?|provisional(?:ly)?|tbc|unconfirmed|subject to change|to be confirmed"
+                        r"|not (?:yet )?confirmed)\b", re.I)
+# A footnote mark: "15.401*", "15.401¹", "15.401[1]", "Mon, Dec 14, 2026 (1)".
+_MARK = re.compile(r"[*\u2020\u2021\u00a7\u00b6\u2016^\u00b9\u00b2\u00b3\u2074-\u2079]|\[\s*(?:\d{1,2}|[a-z])\s*\]"
+                   r"|(?<=\d)\s?\(\s*\d{1,2}\s*\)", re.I)
 _CANCEL = re.compile(r"\b(?:cancel(?:l)?ed|cancell?ations?|postponed)\b", re.I)
-# "The following final exams have been cancelled:": a heading over the rows that follow.
+# "Some exams have been cancelled": a heading over the rows that follow, even as a sentence.
 _CANCEL_HEAD = re.compile(r"\b(?:ha(?:ve|s) been|are|were|is)\s+(?:cancel|postpon)|\bcancel(?:l)?ed\s+(?:final\s+)?exams?\b"
                           r"|\bfollowing\b.*\b(?:cancel|postpon)", re.I)
+# A change or a doubt in a note right under a row ("This exam has been moved to Wednesday", "now starts at
+# 1:30 PM"): never general page text, and it counts even with no date, time or room in it.
+_CHANGE = re.compile(r"\b(?:moved|changed|rescheduled|relocated|instead|cancel(?:l)?ed|postponed|tentative(?:ly)?"
+                     r"|provisional|unconfirmed|tbc|new (?:room|time|date|location|start)"
+                     r"|now (?:in|at|on|starts?|begins?|is|\d))\b", re.I)
+# A midnight time from a spreadsheet date cell ("12/16/2026 0:00", "2026-12-16 00:00:00"): no exam time.
+_MIDNIGHT = re.compile(r"(?<![\d:.])(?:0{1,2}:00(?::00)?(?!\d)(?:\s*[ap]\.?\s?m\b\.?)?|12:00(?::00)?\s*a\.?\s?m\b\.?)", re.I)
 # Words that are not a note in a table cell ("Mon, Dec 14", "Room 10-250", "9:00 AM - 12:00 PM").
 _FIELD_WORD = re.compile(r"\b(?:room|rm|location|loc|bldg|building|time|date|day|start|end|exam|finals?|at|to|until"
-                         r"|through|thru|and|on|in|from|noon)\b\.?", re.I)
+                         r"|through|thru|and|on|in|from|noon|e[sd]?t|eastern|local|hrs?|hours?|mins?|minutes?)\b\.?",
+                         re.I)
 # Page text, not a schedule field: a lead-in ("Questions?", "Office hours:"), a sentence, a long line.
 _PROSE_LEAD = re.compile(r"^\W*(?:questions?\b|contact\b|office hours|notes?\b|please\b|for (?:more )?information"
                          r"|if you\b|all (?:final )?exams\b|(?:final )?exams? (?:are|will|must)\b|conflicts?\b"
@@ -191,18 +205,25 @@ _PROSE_ANY = re.compile(r"\b(?:updated|as of|printed|generated|retrieved|avenue|
                         r"|massachusetts institute|office of|services center|walk-?in)\b", re.I)    # and addresses
 # General page text (a footer, an address, office hours): never about one row, even with a time or room in
 # it. A "Note:", "Please note", "Conflict exam:" line or a sentence right under a row may be, so those count.
-_PAGE_TEXT = re.compile(r"^\W*(?:questions?\b|contact\b|office hours|for (?:more )?information|if you\b|all (?:final )?exams\b"
-                        r"|(?:final )?exams? (?:are|will|must)\b|copyright|©|page \d|registrar|see\b|visit\b|click\b)"
-                        r"|\b(?:avenue|ave\.|street|cambridge,? ma\b|ma 0\d{4}|massachusetts institute|office of"
-                        r"|services center|walk-?in)\b", re.I)
+_PAGE_TEXT = re.compile(r"^\W*(?:questions?\b|contact\b|office hours|for (?:more )?information|copyright|©|page \d"
+                        r"|visit\b|click\b)|\b(?:avenue|ave\.|street|cambridge,? ma\b|ma 0\d{4}|massachusetts institute"
+                        r"|office of|services center|walk-?in)\b", re.I)
+# Page text only when it names no room and no time: "Exams will be held in 26-100 for last names M-Z" is a
+# row's note.
+_PAGE_SOFT = re.compile(r"^\W*(?:if you\b|all (?:final )?exams\b|(?:final )?exams? (?:are|will|must)\b|registrar|see\b)",
+                        re.I)
+# A footer stamp ("Last updated: 10:15 AM", "Printed 12/14/2026 8:05 AM") or a line about the exam week.
+_STAMP = re.compile(r"^\W*(?:last\s+)?(?:updated|printed|generated|retrieved|as of)\b"
+                    r"|\b(?:final )?(?:exams?|finals?) (?:period|week)\b", re.I)
 _PERIOD_LABEL = re.compile(r"\b(?:morning|afternoon|evening|night)\b|\b[ap]\.?m\.?\s+(?:session|exams?|block)\b", re.I)
 # "December 14-18", "Dec 14 through 18": a range of days, not one date ("Dec 15 - 7:00 PM" is a date and a time).
 _RANGE_AFTER = re.compile(r"\s*(?:-|through|thru|until|to)\s*\d{1,2}(?![\d:])(?!\s*[ap]\.?\s?m\b)", re.I)
 _WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 _WEEKDAY_BEFORE = re.compile(r"\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*$", re.I)
-_NOTE_BEFORE = re.compile(r"\b(?:posted|updated|revised|as of|since|announced|published|due|deadline|by|before|after)"
+_NOTE_BEFORE = re.compile(r"\b(?:posted|updated|revised|as of|since|announced|published|due|deadline|by|before|after"
+                          r"|until)"
                           r"\s*(?:on\s*)?[:\-]?\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s*)?$", re.I)
-_TBA_WORDS = r"(?:TBA|TBD|to be (?:announced|determined|confirmed))\b"
+_TBA_WORDS = r"(?:TBA|TBD|TBC|to be (?:announced|determined|confirmed))\b"
 _TBA_ROOM = re.compile(r"\b(?:room|location|place|where|building|rm)\.?\s*[:#]?\s*" + _TBA_WORDS, re.I)
 _TBA_TIME = re.compile(r"\b(?:time|start|period)\s*[:#]?\s*" + _TBA_WORDS, re.I)
 _TBA_DATE = re.compile(r"\b(?:date|day)\s*[:#]?\s*" + _TBA_WORDS, re.I)
@@ -297,17 +318,26 @@ def _is_time_cell(cell: str) -> bool:
     return bool(m) and bool(m.group(2) or m.group(3))
 
 
-def _join_time_cells(text: str) -> str:
-    """Start and End in two table cells ("1:30 PM | 3:30 PM") read as one range."""
+def _join_time_cells(text: str) -> tuple[str, bool]:
+    """(text, unclear). Start and End in two table cells ("1:30 PM | 3:30 PM") read as one range; a Duration
+    cell after a start ("1:30 PM | 3:00") is dropped. Two time cells that are not a start and an end ("9:00 AM
+    | 1:30 PM", a conflict time; "1:15 PM | 1:30 PM", doors open) leave the time unclear."""
     if "|" not in text:
-        return text
+        return text, False
     out: list[str] = []
+    unclear = False
     for c in re.split(r"\s*\|\s*", text):
         if out and _is_time_cell(out[-1]) and _is_time_cell(c):
-            out[-1] = out[-1].strip() + " - " + c.strip()
-        else:
-            out.append(c)
-    return " | ".join(out)
+            a, b = _CELL_TIME.match(out[-1]).groups(), _CELL_TIME.match(c).groups()
+            if a[2] and not b[2] and int(b[0]) <= 5:
+                continue                 # "1:30 PM | 3:00": a duration
+            start, end = _hour(*a), _hour(*b)
+            if start and end and timedelta(hours=1) <= _span(start, end) <= timedelta(hours=4):
+                out[-1] = out[-1].strip() + " - " + c.strip()
+                continue
+            unclear = True
+        out.append(c)
+    return " | ".join(out), unclear
 
 
 def _times(text: str) -> tuple[Optional[time], Optional[time], bool]:
@@ -316,13 +346,19 @@ def _times(text: str) -> tuple[Optional[time], Optional[time], bool]:
     times. Two different exam times give none (several = True). "7:00-10:00" with no am/pm is not
     guessed (a morning or an evening exam), and a range that is not read ("9-12", "9 to 12") leaves no
     time: another number on the line ("arrive by 8:45", "1:30 review") must not stand in for it."""
-    text = _join_time_cells(text)
+    text, unclear = _join_time_cells(_MIDNIGHT.sub(" ", text))
+    if unclear:
+        return None, None, True
     found: list[tuple[time, time]] = []
-    skipped = seven = False
+    spans: list[tuple[int, int]] = []
+    skipped = seven = period = False
     for m in _TIME_RANGE.finditer(text):
+        spans.append(m.span())
         h1, m1, a1, h2, m2, a2 = m.groups()
         if not (m1 or m2 or a1 or a2):
             skipped = True
+            x, y = int(h1), int(h2)
+            period |= 1 <= x <= 12 and 1 <= y <= 12 and 2 <= (y - x) % 12 <= 5    # "9-12", "11-2": an exam time
             continue
         if not (a1 or a2) and int(h1) == 7:
             seven = True
@@ -336,10 +372,18 @@ def _times(text: str) -> tuple[Optional[time], Optional[time], bool]:
                 found.append((start, end))
         elif start and end and not found:
             return None, None, False     # "9:00 AM - 5:00 PM" (office hours): not an exam, and not its start
-    if len(found) > 1 or (found and seven):
-        return None, None, True          # "9:00-12:00 ... 7:00-10:00": two exam times
+    if len(found) > 1 or (found and (seven or period)):
+        return None, None, True          # "9:00-12:00 ... 7:00-10:00", "9-12 ... (review Fri 2-4pm)": two exam times
     if found:
-        return found[0][0], found[0][1], False
+        s, e = found[0]
+        for m in _TIME_ONE.finditer(text):
+            if any(a <= m.start() < b for a, b in spans) or m.start() >= spans[-1][0]:
+                continue                 # part of a range, or a note after it ("arrive by 8:45")
+            h, mins, ap1, dot, ap2 = m.groups()
+            one = _hour(h, mins or dot, ap1 or ap2)
+            if one and time(7) <= one <= time(21, 30) and one != s:
+                return None, None, True  # "1:30 PM E62-233 (review Tue 9-11am)": which is the exam's?
+        return s, e, False
     if skipped or seven:
         return None, None, False
     for m in _TIME_ONE.finditer(text):
@@ -394,6 +438,7 @@ class _Line:
     period: bool                     # a group label with a time ("Afternoon (1:30 PM - 4:30 PM)")
     dated: bool                      # has a date
     chatter: bool = False            # general page text (footer, address, "Updated Dec 1"): not about a row
+    change: bool = False             # a change or a doubt ("has been moved", "tentative"): a row's note
     # the row's own reading (rows of the student's courses only)
     day: Optional[date] = None
     start: Optional[time] = None
@@ -448,13 +493,18 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
     words = len(ln.split())
     prose = not subject and (ranged or bool(_PROSE_LEAD.match(ln)) or bool(_PROSE_ANY.search(ln)) or len(ln) > 120
                              or (words >= 6 and ln.rstrip().endswith((".", "?", "!"))))
-    period = (not subject and not hits and not rooms and bool(start) and len(ln) <= 60
+    strong = bool(_PAGE_TEXT.search(ln))
+    change = not subject and not strong and bool(_CHANGE.search(ln))
+    period = (not subject and not change and not hits and not rooms and bool(start) and len(ln) <= 60
               and bool(_PERIOD_LABEL.search(ln)))
     margin = timedelta(days=MARGIN_DAYS)
-    chatter = not subject and (bool(_PAGE_TEXT.search(ln)) or (
-        not rooms and not tba and bool(hits)
-        and all(h[6] or h[4] or not week.first - margin <= h[2] <= week.last + margin for h in hits)))
-    L = _Line(ln, mine, subject, fields, prose, period, bool(hits), chatter)
+    timed = bool(start or many_times)
+    chatter = not subject and not change and (strong or (not rooms and not tba and (
+        (bool(_PAGE_SOFT.match(ln)) and not timed)
+        or bool(_STAMP.search(ln))
+        or (ranged and not timed)
+        or (bool(hits) and all(h[6] or h[4] or not week.first - margin <= h[2] <= week.last + margin for h in hits)))))
+    L = _Line(ln, mine, subject, fields, prose, period, bool(hits), chatter, change)
     if not mine:
         return L
     if len(mine) >= 2:
@@ -463,11 +513,11 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
     # The row's own fields.
     table = ln.count(" | ") >= 2
     first = min(a for a, _ in spans)
-    if _CANCEL.search(ln[first:]):
-        L.unsure = "cancelled"
+    if _CANCEL.search(ln):
+        L.unsure = "cancelled"         # "[Cancelled] 15.401 ...", "... E51-345 (cancelled)"
         return L
-    if re.search(r"[*†‡]", ln[first:]):
-        L.unsure = "mark"              # "15.401*": a footnote somewhere on the page may change it
+    if _MARK.search(ln if table else ln[first:]) or (not table and re.search(r"[*\u2020\u2021\u00a7^]$", ln[:first])):
+        L.unsure = "mark"              # "15.401*", "15.401[1]": a footnote somewhere on the page may change it
         return L
     if not table:
         before = _blank(ln[:first], [])
@@ -501,8 +551,9 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
     if not real:
         return L                                                # no date on its line
     h = real[0]
-    if _HEDGE.search(read[max(0, h[0] - 40):h[0]].rsplit("|", 1)[-1]):
-        L.unsure = "tentative:" + _day(h[2])                    # "(tentatively Tue Dec 15)", "was Tue, Dec 15"
+    if (_HEDGE.search(read[max(0, h[0] - 40):h[0]].rsplit("|", 1)[-1]) or _HEDGE_ROW.search(rest)
+            or read[h[1]:].lstrip().startswith("?")):
+        L.unsure = "tentative:" + _day(h[2])                    # "(tentatively Tue Dec 15)", "Tue 12/15 (TBC)"
         return L
     if h[5]:
         L.unsure = "weekday:" + h[5]
@@ -534,9 +585,11 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
     (and not kept) when its own line can't be trusted: no date on it, two dates, a weekday that does
     not match the date (last year's schedule?), a date before the subject on a line that is not a
     table row, another of the student's courses on the same line, a tentative or old date ("TBA (was
-    Tue, Dec 15)"), "cancelled", a footnote mark, or a date, time or room on the lines right under it
-    that would be left unread (a cell with a line break, "Note: room changed to 10-250", a split room
-    "26-100 (M-Z)"); general page text (a footer, an address) does not count. A TBA date stays empty,
+    Tue, Dec 15)", "Tue, Dec 15 (TBC)"), "cancelled" (on the row, in a heading above it or a sentence
+    under it), a footnote mark ("*", "[1]", "(1)"), another line naming the course with a room, time or
+    date, or a date, time, room or change on the lines right under it that would be left unread (a cell
+    with a line break, "Note: room changed to 10-250", "This exam has been moved to Wednesday", a split
+    room "26-100 (M-Z)"); general page text (a footer, an address, the exam-week dates) does not count. A TBA date stays empty,
     and a time that can't be told ("7:00-10:00", "9 to 12") is left out rather than replaced by another
     number on the line. Dates must fall in exam week (+-3 days). One final per course: the first dated
     row wins; another date, or several rooms or times, are reported."""
@@ -561,7 +614,7 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
             M = rec[j]
             if M.subject:
                 break
-            if not M.chatter and not M.period and M.fields:
+            if (not M.chatter and not M.period and M.fields) or M.change:
                 below = True
                 near_date |= M.dated
         for j in range(i - 1, max(-1, i - 4), -1):
@@ -571,21 +624,37 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
             near_date |= not M.prose and M.dated
         return below, near_date
 
+    # "Cancelled" on a line of its own: a heading over the rows that follow ("The following final exams have
+    # been cancelled:", "Postponed exams"), or a note on the row right above it ("This exam has been cancelled.").
+    cancelled: set[int] = set()
+    cancel_from = n
+    last_row = None
+    for j, M in enumerate(rec):
+        if M.subject:
+            last_row = j
+            continue
+        if not _CANCEL.search(M.text):
+            continue
+        t = M.text.rstrip()
+        heading = t.endswith(":") or bool(re.search(r"\bfollowing\b", t, re.I)) or (len(t.split()) <= 4
+                                                                                     and not t.endswith("."))
+        if not heading and last_row is not None and j - last_row <= 4:
+            cancelled.add(last_row)
+        elif heading or _CANCEL_HEAD.search(t):
+            cancel_from = min(cancel_from, j)
+
     found: dict[int, list] = {}
-    cancel_above = False
     for i, L in enumerate(rec):
-        if not L.subject and _CANCEL_HEAD.search(L.text):
-            cancel_above = True                    # "The following final exams have been cancelled:"
         if not L.mine:
             continue
         below, near_date = around(i)
-        why = L.unsure or ("cancelled" if cancel_above else "")
+        why = L.unsure or ("cancelled" if i > cancel_from or i in cancelled else "")
         if not why and below and L.day is not None:
             why = "below"
         if not why and L.day is None and near_date:
             why = "elsewhere"
         for cid, s in L.mine:
-            found.setdefault(cid, []).append((L.day, L.start, L.end, list(L.rooms), s, why))
+            found.setdefault(cid, []).append((L.day, L.start, L.end, list(L.rooms), s, why, L.fields))
 
     tz = ZoneInfo(MIT_TZ)
     for cid, rows in found.items():
@@ -616,6 +685,10 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
             continue
         if not dated:
             res.problems.append(f"{label}: no exam-week date next to it")
+            continue
+        if any(r[0] is None and r[6] for r in rows):    # "Note: 15.401 room changed to 10-250"
+            res.problems.append(f"{label}: another line names it with a room, time or date that was not read: "
+                                f"check it on finalexams.mit.edu, or {type_it}")
             continue
         d, s = dated[0][0], dated[0][4]
         other_days = sorted({r[0] for r in dated if r[0] != d})

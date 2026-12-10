@@ -513,6 +513,88 @@ LAYOUTS += [
      {"15.401_FA26": ("Thu 12/17, 9am–12pm", "10-250", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}, []),
 ]
 
+# Review round 6: a hedge after the date, more footnote marks, a range in a comment, a note naming the course,
+# row notes that start like page text, cancelled sentences and headings, Duration and conflict-time cells,
+# midnight in a date cell, page footers that must not block the last row.
+TYPED_401 = "15.401 Managerial Finance Mon 12/14 9:00 AM - 12:00 PM E51-345\n"
+TYPED_414 = "15.414 Financial Management Wed 12/16 1:30 PM - 4:30 PM E62-233"
+MOVED_401 = {"15.401_FA26": ("Thu 12/17, 9am–12pm", "10-250", ""), "15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}
+ONLY_414 = {"15.414": ("Wed 12/16, 1:30pm–4:30pm", "E62-233", "")}
+TENTATIVE_414 = ["15.414: its date looks tentative"]
+CANCELLED_401 = ["15.401: marked cancelled"]
+LAYOUTS += [
+    ("a tentative note after the date in its cell", HEAD + "15.414\tFinancial Management\tTue, Dec 15, 2026 (tentative)\t"
+     "1:30 PM - 4:30 PM\tE62-233", {}, TENTATIVE_414),
+    ("a TBC after the date in its cell", HEAD + "15.414\tFinancial Management\tTue, Dec 15, 2026 (TBC)\t1:30 PM - 4:30 PM"
+     "\tE62-233", {}, TENTATIVE_414),
+    ("a Tentative status cell", "Subject\tTitle\tDate\tTime\tLocation\tStatus\n15.414\tFinancial Management\tTue, Dec 15, "
+     "2026\t1:30 PM - 4:30 PM\tE62-233\tTentative", {}, TENTATIVE_414),
+    ("a tentative note at the end of a typed line", "15.414 Tue 12/15 1:30-4:30pm E62-233 (tentative)", {}, TENTATIVE_414),
+    ("a question mark after the date", "15.414 Tue 12/15? 1:30-4:30pm E62-233", {}, TENTATIVE_414),
+    ("a TBC room on a typed line", "15.401 Mon 12/14 9am-12pm location: TBC",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, []),
+    ("a bracketed footnote number on a row", HEAD + "15.401[1]\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM"
+     "\tE51-345\n" + ROW_414 + "\n[1] Moved to Thu, Dec 17, 9:00 AM - 12:00 PM, 10-250", MOVED_401, []),
+    ("a superscript footnote mark on a row", HEAD + "15.401¹\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM"
+     "\tE51-345\n" + ROW_414 + "\n¹ Moved to Thu, Dec 17, 9:00 AM - 12:00 PM, 10-250", MOVED_401, []),
+    ("a footnote number after the date", HEAD + "15.401\tManagerial Finance\tMon, Dec 14, 2026 (1)\t9:00 AM - 12:00 PM\t"
+     "E51-345\n" + ROW_414 + "\n(1) Moved to Thu, Dec 17, 9:00 AM - 12:00 PM, 10-250", MOVED_401, []),
+    ("a star before the subject in a table", HEAD + "*15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\t"
+     "E51-345\n" + ROW_414 + "\n* Moved to Thu, Dec 17, 9:00 AM - 12:00 PM, 10-250", MOVED_401, []),
+    ("a bullet before a typed line", "* 15.401 Mon 12/14 9am-12pm E51-345", ONLY_401, []),
+    ("a review range after an unread range", "15.401 Mon 12/14 9-12 E51-345 (review session Fri 2-4pm)", ONLY_401, []),
+    ("an arrive range after an unread range", "15.401 Mon 12/14 9-12 E51-345, arrive 8:30-8:45", ONLY_401, []),
+    ("a start time before a review range", "15.414 Wed 12/16 1:30 PM E62-233 (review session Tue 9-11am)", ONLY_414, []),
+    ("a review time in a notes cell", "Subject\tTitle\tDate\tTime\tLocation\tNotes\n15.414\tFinancial Management\tWed, "
+     "Dec 16, 2026\t1:30 PM\tE62-233\tReview Tue 9:00-11:00 AM", ONLY_414, []),
+    ("a note naming the course under its row", TYPED_401 + "Note: 15.401 room changed to 10-250\n" + TYPED_414,
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "10-250", ""), "15.414": ONLY_414["15.414"]}, []),
+    ("a change line naming the course at the bottom", TYPED_401 + TYPED_414 + "\nUpdate: 15.401 now starts at 1:30 PM",
+     {"15.401_FA26": ("Mon 12/14, 1:30pm–4:30pm", "E51-345", ""), "15.414": ONLY_414["15.414"]}, []),
+    ("a typed correction line", "15.401 Mon 12/14 9am-12pm E51-345\n15.401 10-250",
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "10-250", "")}, []),
+    ("an exams-will-be-held room note under a row", HEAD + "15.401\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - "
+     "12:00 PM\t10-250\nExams will be held in 26-100 for last names M-Z.\n" + ROW_414,
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ONLY_414["15.414"]}, []),
+    ("an if-you room note under a row", TYPED_401 + "If you are in recitation 2, the exam is in 26-100.\n" + TYPED_414,
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", ""), "15.414": ONLY_414["15.414"]}, []),
+    ("a cancelled sentence under a row", TYPED_401 + "This exam has been cancelled.\n" + TYPED_414, ONLY_414, CANCELLED_401),
+    ("a moved sentence with no date under a row", TYPED_401 + "This exam has been moved to Wednesday.\n" + TYPED_414,
+     {"15.401_FA26": ("Wed 12/16 (time not found)", "", ""), "15.414": ONLY_414["15.414"]}, []),
+    ("a short cancelled heading", "Cancelled finals\n" + HEAD + ROW_401, {}, CANCELLED_401),
+    ("a postponed heading", "Postponed exams\n" + HEAD + ROW_401, {}, CANCELLED_401),
+    ("a cancelled status cell before the subject", "Status\tSubject\tTitle\tDate\tTime\tLocation\nCancelled\t15.401\t"
+     "Managerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\tE51-345", {}, CANCELLED_401),
+    ("a cancelled tag before a typed line", "[Cancelled] " + TYPED_401, {}, CANCELLED_401),
+    ("a cancellation policy at the top", "Exams may be cancelled in case of a snow emergency; check this page.\n" + HEAD
+     + ROW_401 + ROW_414, BOTH, []),
+    ("a Duration cell", "Subject\tTitle\tDate\tStart\tDuration\tRoom\n15.414\tFinancial Management\tWed, Dec 16, 2026\t"
+     "1:30 PM\t3:00\tE62-233", ONLY_414, []),
+    ("a conflict-time cell", "Subject\tTitle\tDate\tTime\tConflict time\tRoom\n15.401\tManagerial Finance\tMon, Dec 14, "
+     "2026\t9:00 AM\t1:30 PM\tE51-345", ONLY_401, []),
+    ("a doors-open cell", "Subject\tTitle\tDate\tDoors open\tStart\tRoom\n15.414\tFinancial Management\tWed, Dec 16, 2026"
+     "\t1:15 PM\t1:30 PM\tE62-233", ONLY_414, []),
+    ("midnight in the date cell", "Subject\tTitle\tDate\tStart\tEnd\tRoom\n15.414\tFinancial Management\t12/16/2026 0:00"
+     "\t1:30 PM\t4:30 PM\tE62-233", ONLY_414, []),
+    ("midnight in the date cell and no time", "Subject\tTitle\tDate\tRoom\n15.414\tFinancial Management\t2026-12-16 "
+     "00:00:00\tE62-233", {"15.414": ("Wed 12/16 (time not found)", "E62-233", "")}, []),
+    ("an updated line with a new start under a row", TYPED_401 + "Updated Dec 1: now starts at 1:30 PM\n" + TYPED_414,
+     {"15.401_FA26": ("Mon 12/14, 1:30pm–4:30pm", "E51-345", ""), "15.414": ONLY_414["15.414"]}, []),
+    ("a moved-to-the-evening note under a row", TYPED_401 + "Note: moved to the evening, 7:30 PM\n" + TYPED_414,
+     {"15.401_FA26": ("Mon 12/14, 7:30pm–10:30pm", "E51-345", ""), "15.414": ONLY_414["15.414"]}, []),
+    ("an exam-week sentence under the last row", HEAD + ROW_401 + "Final exams run from Monday, December 14 to Friday, "
+     "December 18.", ONLY_401, []),
+    ("an exam-week line with weekdays under the last row", HEAD + ROW_401 + "Exam week: Mon 12/14 - Fri 12/18", ONLY_401, []),
+    ("a last-updated time under the last row", HEAD + ROW_401 + "Last updated: 10:15 AM", ONLY_401, []),
+    ("a printed stamp under the last row", HEAD + ROW_401 + "Printed 12/14/2026 8:05 AM", ONLY_401, []),
+    ("an exam-week date range under the last row", HEAD + ROW_401 + ROW_414 + "\nFinal exams: December 14 - December 18, "
+     "2026", BOTH, []),
+    ("a time zone in a time cell next to a TBA room", "Subject\tTitle\tDate\tTime\tRoom\n15.414\tFinancial Management\t"
+     "Wed, Dec 16, 2026\t1:30 PM - 4:30 PM EST\tTBA", {"15.414": ("Wed 12/16, 1:30pm–4:30pm", "", "")}, []),
+    ("a duration in a time cell next to a TBA room", "Subject\tTitle\tDate\tTime\tRoom\n15.414\tFinancial Management\t"
+     "Wed, Dec 16, 2026\t1:30 PM - 4:30 PM (3 hrs)\tTBA", {"15.414": ("Wed 12/16, 1:30pm–4:30pm", "", "")}, []),
+]
+
 # Layouts with one course per line (a table row, a typed line): read in full.
 READ_IN_FULL = [
     "a TBA row under a sentence with the exam-week dates", "a TBA row and a footer with a date",
@@ -533,6 +615,16 @@ READ_IN_FULL = [
     "a footer updated date and time under the last row", "seconds in a time cell", "seconds in a time range",
     "Start and End cells with a short exam", "a cancelled status cell", "cancelled in brackets",
     "a cancelled heading over the table", "a header naming my courses and the exam week",
+    # round 6
+    "a tentative note after the date in its cell", "a TBC after the date in its cell", "a Tentative status cell",
+    "a tentative note at the end of a typed line", "a question mark after the date", "a TBC room on a typed line",
+    "a bullet before a typed line", "a cancelled sentence under a row", "a short cancelled heading", "a postponed heading",
+    "a cancelled status cell before the subject", "a cancelled tag before a typed line",
+    "a cancellation policy at the top", "a Duration cell", "midnight in the date cell",
+    "midnight in the date cell and no time", "an exam-week sentence under the last row",
+    "an exam-week line with weekdays under the last row", "a last-updated time under the last row",
+    "a printed stamp under the last row", "an exam-week date range under the last row",
+    "a time zone in a time cell next to a TBA room", "a duration in a time cell next to a TBA room",
 ]
 
 

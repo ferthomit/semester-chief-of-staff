@@ -877,9 +877,10 @@ def finals_rows() -> list:
 
 
 def finals_doubts() -> dict:
-    """{course id: ISO time} for the courses a paste doubted (TBA, moved, a change note, another date next to
-    it), for the data on screen: a course announcement posted before that is not used for them (remembered
-    as "g"). Dec 11 review: a removed date came back from an older post."""
+    """{course id: ISO time} for the courses a paste doubted (TBA, moved, a change note, another date next to it)
+    or named in a layout it could not read, for the data on screen: an announcement posted before that is not
+    used for them (remembered as "g"). Dec 11 review: a removed date came back from an older post; the dates
+    next to an unread row can be a neighbour's, and the same day can have another time, so none is trusted."""
     return ss().setdefault("finals_doubts", {}).setdefault(ss().source_mode, {})
 
 
@@ -890,10 +891,11 @@ def held_announced(announced: dict, posted: dict) -> set:
         doubts = dict(finals_doubts())
     except Exception:                          # no session (a script or a test): nothing doubted
         doubts = {}
-    for cid, at in doubts.items():
+    for cid, v in doubts.items():
         try:
+            at = v[0] if isinstance(v, (list, tuple)) else v       # (a list from a round-13c test build)
             cid, at = int(cid), datetime.fromisoformat(str(at))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, IndexError):
             continue
         when = posted.get(cid)
         if cid in announced and (when is None or at.tzinfo is None or when <= at):
@@ -1520,7 +1522,7 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
                                                       if isinstance(i, str)}
     ss().setdefault("finals", {})["canvas"] = [r for r in (old.get("f") or []) if isinstance(r, list)][:finals.MAX_FINALS]
     ss().setdefault("finals_doubts", {})["canvas"] = {
-        int(k): v for k, v in (old.get("g") or {}).items() if str(k).isdigit() and isinstance(v, str)
+        int(k): v for k, v in (old.get("g") or {}).items() if str(k).isdigit() and isinstance(v, (str, list))
     } if isinstance(old.get("g"), dict) else {}
     if keep:
         ss().saved_forgotten = False
@@ -2757,7 +2759,7 @@ def save_finals() -> None:
     if data is None:
         return
     rows = list(finals_rows())
-    doubts = {str(k): str(v) for k, v in list(finals_doubts().items())[-finals.MAX_FINALS:]}
+    doubts = {str(k): v for k, v in list(finals_doubts().items())[-finals.MAX_FINALS:]}
     while (rows or doubts) and remember.seal({**data, "f": rows, "g": doubts}) is None:
         if rows:
             rows.pop()
@@ -2809,7 +2811,12 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
     near = getattr(res, "near", {}) or {}
     old_days = {f.course_id: f.day() for f in finals.from_rows(old, ws.courses, week)}
     contradicted = {c for c, days in near.items() if days and c in old_days and old_days[c] not in days}
+    posted: dict = {}
+    announced = announced_finals(ws, week, posted=posted)
     doubted = (set(getattr(res, "doubted", set()) or set()) | contradicted) - read_ids
+    # One it names but can't read keeps its row (marked "check it"), but not an older post's date: the dates
+    # next to it may be a neighbour's, and a same-day move to another time looks the same.
+    unread = set(near) - read_ids - doubted
     named = doubted | read_ids
     gone = [r for r in old if r[0] in named and r[0] not in read_ids]
     kept = [r for r in old if r[0] in (set(getattr(res, "mentioned", set()) or set()) - named)]
@@ -2819,11 +2826,10 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
     before = dict(doubts)
     for cid in read_ids:
         doubts.pop(cid, None)
-    for cid in doubted:
+    for cid in doubted | unread:
         doubts[cid] = ws.now.isoformat()
-    posted: dict = {}
-    announced = announced_finals(ws, week, posted=posted)
-    held = [cid for cid in held_announced(announced, posted) if cid in doubted and cid not in {r[0] for r in gone}]
+    held = [cid for cid in held_announced(announced, posted)
+            if cid in doubted | unread and cid not in {r[0] for r in gone} and cid not in {r[0] for r in kept}]
     marked = False
     for r in kept:
         try:
@@ -2835,7 +2841,8 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
     removed = ((" Removed the earlier date of " + ", ".join(str(labels.get(r[0]) or r[1]) for r in gone[:6])
                 + ": this paste says it may have changed." if gone else "")
                + (" Not using the date from a course announcement for " + ", ".join(
-                   str(labels.get(c) or c) for c in held[:6]) + ": this paste says it may have changed." if held else "")
+                   str(labels.get(c) or c) for c in held[:6]) + ": this paste doubts it or could not be read for it."
+                  if held else "")
                + (" Kept the earlier date of " + ", ".join(str(labels.get(r[0]) or r[1]) for r in kept[:6])
                   + ": this paste could not be read for it, so check it." if kept else ""))
     if not res.finals and (gone or kept or held or doubts != before):
@@ -2945,8 +2952,9 @@ def finals_box(plan: Plan) -> None:
                          + (" (started)" if f.started(ws.now, ws.tzname) else ""))
         for cid in sorted(tbd, key=lambda c: str(labels.get(c) or c)):
             lines.append(f"- **{md(labels.get(cid) or ws.courses[cid].name)}**: exam week, date not added yet: "
-                         + ("your paste says it may have changed, so the date in an older course announcement "
-                            f"({md(announced[cid][1])}) is not used: check finalexams.mit.edu or ask the teaching team"
+                         + ("your paste doubts it or could not be read for it, so the date in an older course "
+                            f"announcement ({md(announced[cid][1])}) is not used: check finalexams.mit.edu and type it "
+                            "below as one line, or ask the teaching team"
                             if cid in held else "paste it below"))
         if lines:
             st.markdown("\n".join(lines))
@@ -2975,7 +2983,7 @@ def finals_box(plan: Plan) -> None:
         st.caption("Read by code on this server, never by an AI. Only the subject, date, time and room of your "
                    "own courses are kept (this session" + ("" if demo else ", and this browser with Remember me")
                    + "); the pasted text is not.")
-        if pasted:
+        if pasted or finals_doubts():           # a paste can hold a post's date with no row of its own
             st.button("Clear my finals", key="finals_clear", type="tertiary", on_click=clear_finals)
 
 

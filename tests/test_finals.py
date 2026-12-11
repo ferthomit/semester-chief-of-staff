@@ -2549,3 +2549,216 @@ def test_review13b_after_clear_the_canvas_final_comes_back_not_an_older_post(mon
     app.apply_finals(ws)                            # (the Calendar tab's own copy)
     assert "registrar:1" not in ws.items and 1 not in ws.finals_tbd
     assert not normalize.is_duplicate(ws.items[canvas.id])
+
+
+# Round 13c (a two-way check of round 13b): each fix also keeps the dates it must keep.
+_D17 = "Our final exam is on Thursday, December 17, 9:00 AM-12:00 PM."
+
+
+@pytest.mark.parametrize("title,text", [
+    ("Final exam", _D17 + "\nPlease disregard this announcement, it was sent in error."),
+    ("Final exam", "EDIT: Please ignore this post. It was posted in error.\n" + _D17),
+    ("PLEASE IGNORE THIS POST", _D17),
+    ("[Please disregard] Final exam", _D17),
+    ("Final exam (please disregard)", _D17),
+    ("DISREGARD: Final exam", _D17),
+    ("Final exam", "Please ignore the final exam date in the syllabus."),
+    ("Final exam postponement", "Hi all,\nBecause of the snowstorm, the Registrar has approved a postponement of our "
+                                "final exam.\nI will share the details as soon as I have them."),
+    ("Final exam", "Due to the weather emergency, MIT has announced a postponement of all final exams."),
+    ("Rescheduling of the final exam", "Please see the Registrar's message; I will post the details here."),
+    ("Final exam", "The Registrar has released the final exam schedule.\nIf you have a conflict with the final exam on "
+                   "Tuesday, December 15, 9:00 AM-12:00 PM, please email me by Friday."),
+    ("Final exam", "If you have a conflict with the final exam on the 17th, please email me by Friday."),
+])
+def test_review13c_a_newer_post_that_retracts_or_moves_the_date_hides_the_older_one(title, text):
+    assert _announced([_ann(93, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {}
+
+
+@pytest.mark.parametrize("line", [
+    "Please ignore the date and time on the practice exam.",
+    "Please ignore the date and time on last year's exam.",
+    "If you have a conflict with the final exam, please email me by the end of the day on December 4.",
+    "If you have a conflict with the final exam, please email me ASAP (the Registrar's deadline is December 4).",
+    "DAS students: your exam time and location will be confirmed by the DAS office.",
+    "Students with an exam conflict: your make-up time and room will be confirmed by email.",
+    "No postponements of the final exam will be granted.",
+    "Requests for rescheduling of the final exam must go through S3.",
+    "If you already sent your DAS letter, please ignore.",
+    "Practice problems are optional; feel free to ignore.",
+])
+def test_review13c_a_policy_deadline_or_practice_exam_line_keeps_the_date(line):
+    assert _announced([_ann(92, 1, "Final exam logistics", f"Hi everyone,\n{_R11_GOOD}\n{line}\nGood luck!",
+                            "2026-12-09T15:00:00+00:00")]) == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+
+
+@pytest.mark.parametrize("text", [
+    "If you have a conflict with the final exam, please email me by the end of the day on December 4.",
+    "Please ignore the date and time on the practice exam.",
+    "If you have a conflict with the final exam on Tuesday, December 15, please let us know by Monday.",
+])
+def test_review13c_a_newer_post_with_a_deadline_or_practice_note_keeps_the_older_date(text):
+    assert _announced([_ann(91, 1, "Final exam", text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {
+        "15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Fri 12/4", "")}
+
+
+_PHONE_WED = "15.401\nManagerial Finance\nE99-101\nWed 12/16/2026\n9:00 AM–12:00 PM"
+_POST_WED = _ann(90, 1, "Final exam", "Our final exam is on Wednesday, December 16, 9:00 AM - 12:00 PM.",
+                 "2026-12-04T15:00:00+00:00")
+
+
+@pytest.mark.parametrize("post_time", ["9:00 AM - 12:00 PM", "1:30 PM - 4:30 PM"])
+def test_review13c_an_unread_phone_copy_holds_an_older_post_even_on_the_same_day(monkeypatch, post_time):
+    post = _ann(90, 1, "Final exam", f"Our final exam is on Wednesday, December 16, {post_time}.", "2026-12-04T15:00:00+00:00")
+    app, state, ws = _app_state(monkeypatch, [post])
+    app.read_finals(_PAGE_OLD)                       # the old row, Tue 12/15
+    app.read_finals(_PHONE_WED)                      # one cell per line, Wed 12/16 9-12: not read, so no time is known
+    app.apply_finals(ws)
+    assert "registrar:1" not in ws.items and 1 in ws.finals_tbd
+    assert "not on its own line" in state.finals_flash[1] and "Removed the earlier date of 15.401" in state.finals_flash[1]
+
+
+def test_review13c_an_unread_phone_copy_of_the_same_row_keeps_it_over_an_older_post(monkeypatch):
+    app, state, ws = _app_state(monkeypatch, [_R12_OLD])     # the post says Tue 12/15
+    app.read_finals("15.401 Wed 12/16 9am-12pm E99-101")      # the registrar row
+    app.read_finals(_PHONE_WED)                               # the same row from a phone
+    app.apply_finals(ws)
+    it = ws.items["registrar:1"]
+    assert it.due_utc.astimezone(ZoneInfo("America/New_York")).date() == date(2026, 12, 16)
+    assert summary.FINAL_RECHECK in summary.final_tags(it)
+
+
+def test_review13c_a_phone_copy_does_not_lend_a_neighbours_date_to_an_older_post(monkeypatch):
+    post = _ann(88, 2, "Final exam", _D17, "2026-12-04T15:00:00+00:00")             # 15.414: Thu 12/17
+    app, state, ws = _app_state(monkeypatch, [post])
+    app.read_finals(_PAGE + "15.414\tFinancial Management\tE99-233\tMon 12/14/2026\t1:30 PM–4:30 PM")
+    app.read_finals("15.401\nManagerial Finance\nE99-101\nThu 12/17/2026\n9:00 AM–12:00 PM\n"
+                    "15.414\nFinancial Management\nE99-233\nTue 12/15/2026\n1:30 PM–4:30 PM")
+    app.apply_finals(ws)
+    assert "registrar:2" not in ws.items and 2 in ws.finals_tbd
+
+
+def test_review13c_a_first_paste_with_another_date_holds_the_older_post(monkeypatch):
+    app, state, ws = _app_state(monkeypatch, [_R12_OLD])     # the post says Tue 12/15
+    app.read_finals(_PHONE_WED)                               # the page now shows Wed 12/16
+    app.apply_finals(ws)
+    assert "registrar:1" not in ws.items and 1 in ws.finals_tbd
+
+
+@pytest.mark.parametrize("post", [_POST_WED, _R12_OLD, _ann(89, 1, "Final exam", _D17, "2026-12-04T15:00:00+00:00")])
+def test_review13c_a_weekday_typo_holds_older_posts_and_drops_the_old_row(monkeypatch, post):
+    app, state, ws = _app_state(monkeypatch, [post])
+    app.read_finals(_PAGE_OLD)
+    app.read_finals("15.401 Tue 12/16 9am-12pm 10-250")       # Dec 16 is a Wednesday: Tue 12/15 or Wed 12/16?
+    app.apply_finals(ws)
+    assert "registrar:1" not in ws.items and 1 in ws.finals_tbd
+    assert "not that weekday" in state.finals_flash[1]
+
+
+# The two-way check of round 13c: what the first 13c fixes broke, both ways.
+@pytest.mark.parametrize("title,text", [
+    ("Re: Final exam", "Hi all,\nIf you received an email from me earlier today about the final exam, please disregard it."),
+    ("Final exam", "In case you saw my previous announcement about the final exam, please ignore it."),
+    ("Final exam reminder", "If you already saw the Registrar's notice that our final exam has moved to Thursday, "
+                            "December 17, 9:00 AM-12:00 PM, please ignore this reminder."),
+    ("Final exam", "Please ignore this email if you already know that our final exam has moved to Thursday, December 17."),
+    ("Final exam", "DAS students: the final exam date will be posted by the Registrar next week."),
+    ("Final exam", "Students with DAS accommodations must book their exam with the DAS office no later than one week "
+                   "before the final exam on December 17."),
+])
+def test_review13c2_a_conditional_retraction_or_move_still_hides_the_older_date(title, text):
+    assert _announced([_ann(87, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {}
+
+
+@pytest.mark.parametrize("line", [
+    "Final exam rescheduling requests must go through S3, not through the teaching team.",
+    "Requests for a postponement of the final exam must go through S3.",
+    "Per MIT policy, exam rescheduling is only possible through S3.",
+    "Students who need a postponement of the final exam should contact S3.",
+    "Final exam rescheduling is handled by the Registrar, not by the teaching team.",
+    "Students who have already sent me their DAS letter can ignore this email.",
+    "You can ignore this message if you have already completed the conflict form.",
+    "Bring your MIT ID to the final exam. (Please ignore if you are auditing.)",
+    "Those of you who have already emailed me, please disregard.",
+    "The 'Final Exam' entry on the Canvas calendar is just a placeholder; please ignore.",
+    "Listeners, please ignore.",
+    "If you have a conflict with the final exam (Tuesday, December 15, 1:30 PM - 4:30 PM), please let me know by Friday.",
+    "Students with an exam conflict will take the final exam on December 15, 7:00-10:00 PM in E99-325.",
+])
+def test_review13c2_a_policy_group_or_make_up_line_keeps_the_date(line):
+    assert _announced([_ann(86, 1, "Final exam logistics", f"Hi everyone,\n{_R11_GOOD}\n{line}\nGood luck!",
+                            "2026-12-09T15:00:00+00:00")]) == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+
+
+def test_review13c2_a_start_only_post_agrees_with_a_conflict_line_that_gives_the_slot():
+    old = _ann(85, 1, "Final exam", "Our final exam is on Tuesday, December 15 at 1:30 PM.", "2026-12-04T15:00:00+00:00")
+    new = _ann(84, 1, "Final exam", "The Registrar has released the final exam schedule.\nIf you have a conflict with "
+               "the final exam on Tuesday, December 15, 1:30-4:30 PM, please email me by Friday.", "2026-12-10T15:00:00+00:00")
+    assert _announced([new, old]) == {"15.401_FA26": ("Tue 12/15, 1:30pm", "Fri 12/4", "")}
+
+
+# The final two-way check of round 13c.
+@pytest.mark.parametrize("title,text", [
+    ("Final exam", "Students with accommodations: the final exam schedule will be posted by the Registrar next week, so "
+                   "please send your DAS letter by Friday."),
+    ("Final exam", "DAS students: the final exam date and time will be confirmed by the Registrar next week, and DAS will "
+                   "then email you your room."),
+    ("Final exam", _D17 + "\nThis announcement was sent in error. You can safely ignore this email."),
+    ("Final exam", _D17 + "\nIf you received this by email, please disregard this message: it was sent in error."),
+    ("Final exam", "Students with extended time: please plan to stay until 6:00 PM on Wednesday, December 16."),
+    ("Final exam", "Students with an exam conflict will take the final exam from 7:00 until 10:00 PM on Wednesday, December 16."),
+    ("Final exam", "Please ignore the final exam date and time on the front page of the syllabus."),
+    ("Final exam", "If you have a conflict with the final exam on Thursday, December 17 (not the 15th as in the syllabus), "
+                   "please email me."),
+])
+def test_review13c3_a_newer_doubt_retraction_or_other_day_still_hides_the_older_date(title, text):
+    assert _announced([_ann(83, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {}
+
+
+@pytest.mark.parametrize("line", [
+    "Please ignore this email if you are in the graduate version of the class, which has a final project instead.",
+    "If you are in the graduate version of the class, please ignore this email.",
+])
+def test_review13c3_a_group_condition_still_makes_the_post_unclear(line):
+    assert _announced([_ann(82, 1, "Final exam", f"{_R11_GOOD}\n{line}", "2026-12-09T15:00:00+00:00")]) == {}
+
+
+@pytest.mark.parametrize("line", [
+    "If you have a conflict with the final exam on Tuesday, December 15, please come see me during office hours, "
+    "Thursday 3-5 PM.",
+    "If you have a conflict with the final exam, a conflict exam will be held on December 15 from 7:00 to 10:00 PM in E99-370.",
+    "If you have a conflict with the final exam on Tuesday, December 15, the conflict exam is 7:00-10:00 PM that evening.",
+    "Rescheduling of the final exam is not possible.",
+    "We do not expect any postponement of the final exam despite the snow forecast.",
+    "Please plan your travel accordingly: we cannot accommodate rescheduling of the final exam.",
+    "If this does not apply to you, please disregard this email.",
+    "Please disregard this message if it does not apply to you.",
+    "Not affected? Please ignore this email.",
+    "Already emailed me about a conflict? Please ignore.",
+    "Auditors: please ignore this announcement.",
+    "Listeners: please ignore.",
+    "Please disregard the final exam date listed in the syllabus.",
+])
+def test_review13c3_an_office_hours_policy_or_audience_line_keeps_the_date(line):
+    assert _announced([_ann(81, 1, "Final exam logistics", f"Hi everyone,\n{_R11_GOOD}\n{line}\nGood luck!",
+                            "2026-12-09T15:00:00+00:00")]) == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+
+
+@pytest.mark.parametrize("text", [
+    "If you have a conflict with the final exam on Tuesday, December 15, please come see me during office hours, "
+    "Thursday 3-5 PM.",
+    "If you have a conflict with the final exam on Tuesday, December 15, the conflict exam is 7:00-10:00 PM that evening.",
+    "Please fill out the conflict form by Friday.\nIf this does not apply to you, please disregard this email.",
+])
+def test_review13c3_a_newer_conflict_or_form_post_keeps_the_older_date(text):
+    assert _announced([_ann(80, 1, "Final exam", text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {
+        "15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Fri 12/4", "")}
+
+
+def test_review13c3_clear_is_offered_when_a_paste_only_holds_a_post(monkeypatch):
+    app, state, ws = _app_state(monkeypatch, [_R12_OLD])
+    app.read_finals("Dec 15: 15.401 final 1:30-4:30pm")       # date first: not read, so the post is held
+    assert not state.finals["canvas"] and app.finals_doubts()
+    app.clear_finals()
+    app.apply_finals(ws)
+    assert finals.flag_value(ws.items["registrar:1"], "final_from") == "Fri 12/4"

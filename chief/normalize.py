@@ -590,8 +590,8 @@ DATE_CONFLICT = "date_conflict:"
 
 
 # A Canvas final for another sitting the same day: accommodations, extended time, a conflict or make-up exam.
-_OTHER_SITTING = re.compile(r"\b(?:das|accommodat\w*|extended|extra\s+time|conflicts?|make-?up|alternate|alternative"
-                            r"|sittings?|sections?|early|late)\b", re.I)
+_OTHER_SITTING = re.compile(r"\b(?:das|accommodat\w*|extended\s+time|extra\s+time|conflict(?!s?\s*:)s?|make-?up"
+                            r"|alternat(?:e|ive)(?!\s+(?:room|location|venue|building)))\b", re.I)
 
 
 def _flag_date_conflict(kept: Item, dropped: Item) -> None:

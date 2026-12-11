@@ -2759,6 +2759,26 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
                                       "finalexams.mit.edu and download it again." if cut
                                       else " Only the first 20,000 characters were read." if res.truncated else "")
     problems = (" " + " ".join(f"{p}." for p in res.problems[:4])) if res.problems else ""
+    # A course this paste names with a reason to doubt its date (TBA, moved, cancelled, two dates, a date
+    # off exam week) loses its older row. One it names in a layout the reader can't use (the date on
+    # another line) keeps it, and the message says so.
+    read_ids = {f.course_id for f in res.finals}
+    named = set(getattr(res, "doubted", set()) or set()) | read_ids
+    old = [r for r in finals_rows() if isinstance(r, list) and r]
+    gone = [r for r in old if r[0] in named and r[0] not in read_ids]
+    kept = [r for r in old if r[0] in (set(getattr(res, "mentioned", set()) or set()) - named)]
+    removed = ((" Removed the earlier date of " + ", ".join(str(labels.get(r[0]) or r[1]) for r in gone[:6])
+                + ": this paste says it may have changed." if gone else "")
+               + (" Kept the earlier date of " + ", ".join(str(labels.get(r[0]) or r[1]) for r in kept[:6])
+                  + ": this paste could not be read for it, so check it." if kept else ""))
+    if not res.finals and gone:
+        ss().setdefault("finals", {})[ss().source_mode] = [r for r in finals_rows() if r not in gone]
+        _finals_changed("warning", "No final could be read from that text." + problems + removed + note)
+        return
+    if not res.finals and kept:                    # nothing changes: say what was kept
+        ss().finals_flash, ss().finals_open = ("warning", "No final could be read from that text." + problems
+                                               + removed + note), True
+        return
     if not res.finals:
         mine = [s for c in ws.courses.values() for s in finals.subjects(c)][:8]
         ss().finals_flash = ("warning", "No final of your courses found in that text." + problems
@@ -2767,7 +2787,7 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
                                "15.401 Mon 12/14 9am-12pm E51-345." + note)
         ss().finals_open = True
         return
-    rows = [r for r in finals_rows() if not (isinstance(r, list) and r and r[0] in {f.course_id for f in res.finals})]
+    rows = [r for r in finals_rows() if not (isinstance(r, list) and r and r[0] in named)]
     rows = [f.to_row() for f in res.finals] + rows
     ss().setdefault("finals", {})[ss().source_mode] = rows[:finals.MAX_FINALS]
     read = "; ".join(f"{labels.get(f.course_id) or f.subject} {finals.when_text(f)}"
@@ -2780,7 +2800,7 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
                   f"not added: {', '.join(started[:6])}.")
     _finals_changed("success", ("Sample (made up): " if sample else "")
                     + f"read {len(res.finals)} final{'s' if len(res.finals) != 1 else ''}: {read}. "
-                    + where + problems + note)
+                    + where + problems + removed + note)
 
 
 def read_finals_csv() -> None:

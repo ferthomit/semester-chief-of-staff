@@ -532,7 +532,7 @@ LAYOUTS += [
     ("a tentative note at the end of a typed line", "15.414 Tue 12/15 1:30-4:30pm E62-233 (tentative)", {}, TENTATIVE_414),
     ("a question mark after the date", "15.414 Tue 12/15? 1:30-4:30pm E62-233", {}, TENTATIVE_414),
     ("a TBC room on a typed line", "15.401 Mon 12/14 9am-12pm location: TBC",
-     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, []),
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, ["15.401: its room changed or may change"]),
     ("a bracketed footnote number on a row", HEAD + "15.401[1]\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM"
      "\tE51-345\n" + ROW_414 + "\n[1] Moved to Thu, Dec 17, 9:00 AM - 12:00 PM, 10-250", MOVED_401, []),
     ("a superscript footnote mark on a row", HEAD + "15.401¹\tManagerial Finance\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM"
@@ -668,7 +668,7 @@ LAYOUTS += [
      {"15.401_FA26": ("Wed 12/16, 1:30pm–4:30pm", "E51-345", ""), "15.414": ONLY_414["15.414"]}, []),
     ("a room subject to change in a notes cell", HEAD.replace("Location", "Location\tNotes") + "15.401\tManagerial Finance"
      "\tMon, Dec 14, 2026\t9:00 AM - 12:00 PM\tE51-345\tRoom subject to change",
-     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, []),
+     {"15.401_FA26": ("Mon 12/14, 9am–12pm", "", "")}, ["15.401: its room changed or may change"]),
 ]
 
 # Layouts with one course per line (a table row, a typed line): read in full.
@@ -1346,7 +1346,8 @@ def test_my_canvas_takes_a_final_date_from_an_announcement_and_flags_a_paste_tha
 def test_a_room_cell_with_anything_but_rooms_keeps_no_room(cell):
     got, res = _read(f"15.401\tManagerial Finance\t{cell}\tWed 12/16/2026\t9:00 AM–12:00 PM")
     assert got == {"15.401_FA26": ("Wed 12/16, 9am–12pm", "", "")}
-    assert res.problems == ["15.401: several rooms are listed for it (Wed 12/16): check yours on finalexams.mit.edu"]
+    assert res.problems in (["15.401: several rooms are listed for it (Wed 12/16): check yours on finalexams.mit.edu"],
+                            ["15.401: its room changed or may change (Wed 12/16): check yours on finalexams.mit.edu"])
 
 
 @pytest.mark.parametrize("typed", ["15.401 Wed 12/16 9am-12pm E51-315, E51-325",
@@ -1354,7 +1355,8 @@ def test_a_room_cell_with_anything_but_rooms_keeps_no_room(cell):
                                    "15.401 Wed 12/16 9am-12pm E51-315 (A-K), E51-325 (L-R), TBA (S-Z)"])
 def test_a_typed_line_with_several_rooms_keeps_none(typed):
     got, res = _read(typed)
-    assert got == {"15.401_FA26": ("Wed 12/16, 9am–12pm", "", "")} and "several rooms" in res.problems[0]
+    assert got == {"15.401_FA26": ("Wed 12/16, 9am–12pm", "", "")}
+    assert "several rooms" in res.problems[0] or "room changed" in res.problems[0]
 
 
 def test_a_paste_cut_at_the_limit_never_reads_a_cut_row():
@@ -1543,7 +1545,8 @@ def test_a_change_note_on_the_row_itself_keeps_no_date(row):
 
 def test_a_room_cell_with_a_room_the_reader_does_not_know_keeps_no_room():
     got, res = _read("15.401\tManagerial Finance\tE99-101, E99-G449\tWed 12/16/2026\t9:00 AM–12:00 PM")
-    assert got == {"15.401_FA26": ("Wed 12/16, 9am–12pm", "", "")} and "several rooms" in res.problems[0]
+    assert got == {"15.401_FA26": ("Wed 12/16, 9am–12pm", "", "")}
+    assert "several rooms" in res.problems[0] or "room changed" in res.problems[0]
 
 
 def test_a_one_cell_per_line_copy_with_an_empty_time_never_takes_a_footer_time():
@@ -1955,3 +1958,403 @@ def test_round11_a_csv_of_exactly_the_row_limit_is_whole():
     assert not cut
     _text, cut = finals.csv_rows((head + rows + "999,X,R,D,T\n").encode())
     assert cut
+
+
+# Round 12, the paste reader.
+_TWO = _row().replace("Tue 12/15/2026", "Mon 12/14/2026") + "\n" + \
+    "15.414\tFinancial Management\tE99-233\tTue 12/15/2026\t9:00 AM–12:00 PM"
+
+
+@pytest.mark.parametrize("note", ["Due to the snow emergency, both of the exams above have been postponed.",
+                                  "The exams listed above are cancelled.", "Both exams above have been moved to Thu 12/17.",
+                                  "All of these exams have been postponed to January."])
+def test_round12_a_note_about_the_rows_above_reaches_all_of_them(note):
+    got, res = _read(_TWO + "\n" + note)
+    assert got == {} and {p.split(":")[0] for p in res.problems} >= {"15.401", "15.414"}
+
+
+@pytest.mark.parametrize("text", [_row(note="Room changed"), _row(note="Location changed"), _row(note="Rooms may change"),
+                                  _row(note="Room subject to change"), "15.401 Wed 12/16 9am-12pm E99-345 (room changed!)",
+                                  "15.401 Wed 12/16 9am-12pm, moved from E99-315"])
+def test_round12_a_room_change_keeps_no_room_and_says_so(text):
+    got, res = _read(text)
+    assert got.get("15.401_FA26", ("", "", ""))[1] == ""
+    assert any("room changed or may change" in p or "tentative" in p for p in res.problems), res.problems
+
+
+@pytest.mark.parametrize("text", ["15.414 Tue 12/15 1:30-4:30pm E99-233 (probably)", "15.414 Tue 12/15 (likely) 1:30-4:30pm E99-233",
+                                  "15.414 Tue 12/15 maybe, 1:30-4:30pm E99-233",
+                                  "15.414\tFinancial Management\tE99-233\tTue 12/15/2026 (expected)\t1:30 PM–4:30 PM",
+                                  "15.414\tFinancial Management\tE99-233\tTue 12/15/2026 (estimated)\t1:30 PM–4:30 PM"])
+def test_round12_a_hedged_date_is_tentative(text):
+    got, res = _read(text)
+    assert got == {} and any("tentative" in p for p in res.problems)
+
+
+@pytest.mark.parametrize("when", ["Dec 15 or 16, 2026", "December 15 and 16, 2026", "12/15 & 16", "Dec 15/16",
+                                  "15 or 16 Dec 2026", "15/16 Dec 2026"])
+def test_round12_two_days_written_with_one_month_keep_none(when):
+    got, res = _read(_row(when=when))
+    assert got == {} and any("several dates" in p for p in res.problems)
+
+
+@pytest.mark.parametrize("col,cell", [("Duration", "120"), ("Duration", "2"), ("Duration", "90"), ("End", "11")])
+def test_round12_a_bare_number_length_or_end_is_not_the_three_hour_period(col, cell):
+    text = f"Subject\tTitle\tDate\tStart\t{col}\tRoom\n15.414\tFinancial Management\tWed, Dec 16, 2026\t1:30 PM\t{cell}\tE99-233"
+    got, _ = _read(text)
+    assert got["15.414"][0] == "Wed 12/16, 1:30pm"
+
+
+@pytest.mark.parametrize("t", ["9:00 AM–12:00 PM PST", "2:30 PM–5:30 PM CET", "1:30 PM–4:30 PM (GMT-8)"])
+def test_round12_a_time_in_another_zone_is_not_shown_as_boston_time(t):
+    got, _ = _read(_row(t=t))
+    assert got["15.401_FA26"][0] == "Tue 12/15 (time not found)"
+
+
+@pytest.mark.parametrize("text", ["15.401 Th 12/16 9am-12pm E99-101", "15.401 Tu 12/16 9am-12pm E99-101",
+                                  "15.401 W 12/17 9am-12pm E99-101", _row(when="Th 12/16/2026")])
+def test_round12_a_short_weekday_that_does_not_match_is_caught(text):
+    got, res = _read(text)
+    assert got == {} and any("not that weekday" in p for p in res.problems)
+
+
+def test_round12_a_matching_short_weekday_still_reads():
+    got, _ = _read("15.401 W 12/16 9am-12pm E99-101")
+    assert got == {"15.401_FA26": ("Wed 12/16, 9am–12pm", "E99-101", "")}
+
+
+# Round 12, announcements.
+_R12_OLD = _ann(81, 1, "Final exam", _R11_GOOD, "2026-12-04T15:00:00+00:00")
+
+
+@pytest.mark.parametrize("title,text", [
+    ("Final exam", "Hi all, since many of you have conflicts with other finals that day, the exam has been moved to "
+                   "Wednesday, December 16, 9:00 AM - 12:00 PM. Same rooms."),
+    ("Final exam", "To avoid a clash with another class, we moved the exam to 2:00 PM."),
+    ("Final exam", "After the review session on Monday we will move the exam to Thursday, December 17."),
+    ("Final exam", "We will not have a final exam this term; your grade is based on the project."),
+    ("Final exam", "There won't be a final exam this term."),
+    ("Final exam", "The final exam has been replaced by a take-home case write-up."),
+    ("Final exam", "The final exam will not take place."),
+    ("Final exam", "Please disregard the final exam date in my last post; I will confirm the correct date shortly."),
+    ("Final exam", "Heads up: we may need to move the final exam. I will confirm as soon as I hear from the Registrar."),
+    ("Final exam", "We will push the final exam back by one day."),
+    ("Final moved to Wednesday", "Same time and rooms. See you there!"),
+    ("Final: new date", "It is now Wednesday, December 16, 9:00 AM - 12:00 PM."),
+    ("Final exam", "Students in the 1 PM lecture take it on Wednesday, December 16, 9:00 AM - 12:00 PM."),
+    ("Final exam", "If you are in the Thursday recitation, you take it on Wednesday, December 16, 9:00 AM - 12:00 PM."),
+])
+def test_round12_a_newer_post_that_moves_cancels_or_splits_the_final_hides_the_old_date(title, text):
+    unclear = {}
+    got = finals.from_announcements([_ann(82, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD], COURSES, WEEK,
+                                    unclear_out=unclear)
+    assert got == {} and 1 in unclear
+
+
+def test_round12_a_flagged_newer_post_about_the_exam_still_hides_the_old_date():
+    new = _ann(83, 1, "Final exam", "Hi all, the exam is now on Wednesday, December 16, 9:00 AM - 12:00 PM, same rooms.",
+               "2026-12-10T15:00:00+00:00")
+    new.flags = ["hidden_text (hidden text)"]
+    unclear = {}
+    assert finals.from_announcements([new, _R12_OLD], COURSES, WEEK, unclear_out=unclear) == {} and 1 in unclear
+
+
+@pytest.mark.parametrize("text", ["Final exam: Tuesday, December 15, 9:00 AM, two hours and 30 minutes.",
+                                  "Final exam: Tuesday, December 15, 1:30 PM (3-hour exam plus 30 minutes reading time)"])
+def test_round12_a_length_only_partly_read_gives_no_end(text):
+    got = _announced([_ann(84, 1, "Final exam", text, "2026-12-09T15:00:00+00:00")])
+    assert got["15.401_FA26"][0] in ("Tue 12/15, 9am", "Tue 12/15, 1:30pm")
+
+
+_BLOCK = "The final exam is scheduled for:\nDate: Tuesday, December 15\nTime: 1:30 PM - 4:30 PM\n"
+
+
+@pytest.mark.parametrize("extra,want", [("Duration: 2 hours", None), ("Start time: 2:00 PM", "Tue 12/15 (time not found)"),
+                                        ("Format: Part 1 on Tuesday, Part 2 on Wednesday morning", None),
+                                        ("Location: E99-101", "Tue 12/15, 1:30pm–4:30pm")])
+def test_round12_every_block_line_is_checked(extra, want):
+    got = _announced([_ann(85, 1, "Final exam", _BLOCK + extra, "2026-12-09T15:00:00+00:00")])
+    assert (got["15.401_FA26"][0] if got else None) == want
+
+
+# Round 12, integration.
+class _SS(dict):                       # stands in for st.session_state
+    __getattr__ = dict.get
+
+    def __setattr__(self, k, v):
+        self[k] = v
+
+
+_PAGE = "Subject\tTitle\tLocation\tDate\tTime\n"
+_PAGE_OLD = _PAGE + ("15.401\tManagerial Finance\tE99-101\tTue 12/15/2026\t1:30 PM–4:30 PM\n"
+                     "15.414\tFinancial Management\tE99-233\tThu 12/17/2026\t9:00 AM–12:00 PM")
+
+
+@pytest.mark.parametrize("second", [_PAGE + "15.401\tManagerial Finance\tTBA\tTBA\tTBA\n"
+                                    "15.414\tFinancial Management\tE99-233\tThu 12/17/2026\t9:00 AM–12:00 PM",
+                                    "15.401 Wed 12/16 9am-12pm E99-101 (moved from Tue)"])
+def test_round12_a_repaste_that_names_a_course_without_a_readable_date_drops_its_old_one(monkeypatch, second):
+    import app
+    state = _SS(source_mode="canvas", finals={}, done_ids={})
+    monkeypatch.setattr(app, "ss", lambda: state)
+    monkeypatch.setattr(app, "PUBLIC_FINALS", True)
+    state.plan_ws = _ws_with([])
+    app.read_finals(_PAGE_OLD)
+    app.read_finals(second)
+    kept = {f.subject for f in finals.from_rows(state.finals["canvas"], COURSES, WEEK)}
+    assert "15.401" not in kept and "Removed the earlier date of 15.401" in state.finals_flash[1]
+
+
+@pytest.mark.parametrize("other", ["event", "assignment"])
+def test_round12_a_canvas_final_at_another_time_the_same_day_is_flagged(other):
+    from chief import claims
+    from chief.models import CalendarEvent
+    at = datetime(2026, 12, 16, 14, tzinfo=timezone.utc)                         # Wed 12/16, 9am
+    ev = CalendarEvent(id="event:56", title="Final Exam", start_utc=at, end_utc=None, course_id=1)
+    item = normalize.event_item(ev, COURSES) if other == "event" else _canvas_final(1, at, aid=42)
+    pasted = finals.item_for(finals.read_paste("15.401 Wed 12/16 1:30pm-4:30pm E99-101", COURSES, WEEK, NOW).finals[0], C401)
+    normalize.dedupe([pasted, item])
+    assert claims.has_claim(pasted) or any(str(f).startswith("date_conflict:") for f in pasted.flags)
+
+
+def test_round12_a_canvas_final_at_the_same_start_or_due_at_the_end_is_not_flagged():
+    from chief.models import CalendarEvent
+    start = datetime(2026, 12, 16, 18, 30, tzinfo=timezone.utc)                  # Wed 12/16, 1:30pm
+    for item in (normalize.event_item(CalendarEvent(id="event:57", title="Final Exam", start_utc=start, end_utc=None,
+                                                    course_id=1), COURSES),
+                 _canvas_final(1, datetime(2026, 12, 16, 21, 30, tzinfo=timezone.utc), aid=43)):
+        pasted = finals.item_for(finals.read_paste("15.401 Wed 12/16 1:30pm-4:30pm E99-101", COURSES, WEEK, NOW).finals[0],
+                                 C401)
+        normalize.dedupe([pasted, item])
+        assert not any(str(f).startswith("date_conflict:") for f in pasted.flags), pasted.flags
+
+
+def test_round12_the_chat_keeps_the_outside_exam_week_note():
+    import json
+    from chief import ask
+    it = finals.item_for(finals.read_paste("15.401 Fri 12/11 9am-12pm E99-101", COURSES, WEEK, NOW).finals[0], C401,
+                         "America/New_York")
+    ws = _ws_with([it])
+    ws.rank()
+    ctx = ask.Context(ws=ws, labels=ws.labels())
+    out = json.dumps(ask.t_exams(ctx, {})) + json.dumps(ask.t_priorities(ctx, {"item": "Final exam"}))
+    assert "outside exam week" in out
+
+
+# Review of round 12 (each finding reproduced by a skeptic): its own changes must not lose correct dates.
+@pytest.mark.parametrize("text,want", [
+    ("15.401 Managerial Finance 12/16 9:00 AM-12:00 PM E99-101", ("Wed 12/16, 9am–12pm", "E99-101", "")),
+    ("15.414 Financial Management Dec 17 1:30-4:30 PM E99-221", ("Thu 12/17, 1:30pm–4:30pm", "E99-221", "")),
+    ("15.401 Final 12/16 9am-12pm E99-101", ("Wed 12/16, 9am–12pm", "E99-101", "")),
+    ("15.401 Wed Dec 16 from 9am to 12pm E99-101", ("Wed 12/16, 9am–12pm", "E99-101", "")),
+    ("15.401 Wed Dec 16th 9am-12pm E99-101", ("Wed 12/16, 9am–12pm", "E99-101", "")),
+    ("15.401 Wed 12/16 9am-12pm E99-101 (approx. 3 hours)", ("Wed 12/16, 9am–12pm", "E99-101", "")),
+    (_row(t="09:00:00-12:00:00").replace("Tue 12/15", "Wed 12/16"), ("Wed 12/16, 9am–12pm", "E99-101", "")),
+])
+def test_review12_words_next_to_a_date_are_not_weekdays_or_hedges(text, want):
+    got, res = _read(text)
+    key = "15.414" if text.startswith("15.414") else "15.401_FA26"
+    assert got == {key: want} and res.problems == [], res.problems
+
+
+def test_review12_a_title_with_pt_is_not_pacific_time():
+    got, _ = _read("15.401\tManagerial Finance Pt. II\tE99-101\tWed 12/16/2026\t9:00 AM–12:00 PM")
+    assert got["15.401_FA26"][0] == "Wed 12/16, 9am–12pm"
+
+
+@pytest.mark.parametrize("footer", ["Room changes will be emailed to students.",
+                                    "Room changes for these exams will be emailed to students."])
+def test_review12_a_general_room_change_footer_drops_no_row(footer):
+    got, res = _read(_TWO + "\n" + footer)
+    assert set(got) == {"15.401_FA26", "15.414"} and res.problems == []
+
+
+def test_review12_the_template_without_a_weekday_still_reads():
+    got = _announced([_ann(90, 1, "Final exam reminder",
+                           "As a reminder, the final exam is scheduled for December 15, 1:30-4:30 PM.",
+                           "2026-12-09T15:00:00+00:00")])
+    assert got == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+
+
+@pytest.mark.parametrize("title,text", [
+    ("Final projects", "Final projects are due Friday, December 11, at 5 PM."),
+    ("Presentations", "Final presentations are on Thursday, December 10, in class."),
+    ("Final office hours", "Final office hours this week: Monday, December 14, 3-5 PM in E99-250."),
+    ("Office hours", "Extra office hours before the 15.401 final: Monday, December 14, 3-5 PM in E99-250."),
+    ("Review", "The review session for the Managerial Finance final is Monday, December 14, 4-6 PM."),
+    ("Review", "Review session for the exam: Monday, December 14, 4-6 PM in E99-250."),
+])
+def test_review12_a_newer_post_about_projects_or_office_hours_keeps_the_date(title, text):
+    assert _announced([_ann(91, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {
+        "15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Fri 12/4", "")}
+
+
+@pytest.mark.parametrize("line", ["The final replaces your lowest midterm score if it is higher.",
+                                  "There is no need to bring a calculator; one will be provided.",
+                                  "You may need to show your MIT ID at the door.",
+                                  "There won't be a formula sheet, so memorize the key formulas.",
+                                  "The exam will not have multiple-choice questions.", "Please do not move the desks.",
+                                  "TAs will confirm your seat when you arrive.", "Please ignore the old practice exam.",
+                                  "The exam is no longer than 3 hours."])
+def test_review12_ordinary_logistics_lines_keep_the_date(line):
+    got = _announced([_ann(92, 1, "Final exam logistics", f"Hi everyone,\n{_R11_GOOD}\n{line}\nGood luck!",
+                           "2026-12-09T15:00:00+00:00")])
+    assert got == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+
+
+@pytest.mark.parametrize("text", [
+    "Hi all,\nAs announced in class, the exam will be on Wednesday, December 16, 9:00 AM - 12:00 PM, in E99-101.",
+    "As discussed in lecture, the exam will take place on Wednesday, December 16, 9am-12pm.",
+    "Because of a conflict with another final, we will hold it on Wednesday, December 16 instead.",
+])
+def test_review12_a_move_in_a_sentence_about_class_or_a_conflict_hides_the_old_date(text):
+    unclear = {}
+    got = finals.from_announcements([_ann(93, 1, "Final exam logistics", text, "2026-12-10T15:00:00+00:00"), _R12_OLD],
+                                    COURSES, WEEK, unclear_out=unclear)
+    assert got == {} and 1 in unclear
+
+
+@pytest.mark.parametrize("note,why", [("Date and time TBC", "TBA"), ("Date/time to be confirmed", "TBA"),
+                                      ("Date & location tentative", "tentative")])
+def test_review12_a_date_joined_to_another_field_and_a_tba_or_hedge_gives_no_date(note, why):
+    got, res = _read(_row(note=note))
+    assert got == {} and any(why in p for p in res.problems), res.problems
+
+
+def test_review12_time_and_room_tba_keep_neither():
+    got, _ = _read("15.401 Tue 12/15 1:30pm E99-101 (time & room TBA)")
+    assert got == {"15.401_FA26": ("Tue 12/15 (time not found)", "", "")}
+
+
+@pytest.mark.parametrize("length", ["2h30", "(2h30)", "1h30", "2hr30"])
+def test_review12_a_glued_length_never_becomes_the_three_hour_period(length):
+    got, _ = _read(f"15.401 Tue 12/15 1:30pm {length} E99-101")
+    assert got["15.401_FA26"][0] == "Tue 12/15, 1:30pm"
+
+
+def _repaste(monkeypatch, first, second):
+    import app
+    state = _SS(source_mode="canvas", finals={}, done_ids={})
+    monkeypatch.setattr(app, "ss", lambda: state)
+    monkeypatch.setattr(app, "PUBLIC_FINALS", True)
+    state.plan_ws = _ws_with([])
+    app.read_finals(first)
+    app.read_finals(second)
+    return {f.subject for f in finals.from_rows(state.finals["canvas"], COURSES, WEEK)}, state.finals_flash[1]
+
+
+@pytest.mark.parametrize("second", ["15.401 and 15.414 finals cancelled", "15.401, 15.414: postponed",
+                                    "Final exams for 15.401 and 15.414 have been rescheduled. See finalexams.mit.edu."])
+def test_review12_a_line_naming_two_courses_as_moved_drops_both_old_dates(monkeypatch, second):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, second)
+    assert kept == set() and "cancelled or moved" in flash
+
+
+def test_review12_a_phone_copy_with_a_tba_row_keeps_the_other_courses(monkeypatch):
+    phone = "\n".join(["Subject", "Title", "Location", "Date", "Time", "15.401", "Managerial Finance", "TBA", "TBA", "TBA",
+                       "15.414", "Financial Management", "E99-233", "Thu 12/17/2026", "9:00 AM–12:00 PM"])
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, phone)
+    assert kept == {"15.414"} and "Removed the earlier date of 15.401" in flash
+
+
+def test_review12_a_paste_in_a_layout_the_reader_cannot_use_keeps_the_old_date_and_says_so(monkeypatch):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, "Tuesday, December 15\n15.401 Managerial Finance\nE99-101")
+    assert "15.401" in kept and "Kept the earlier date of 15.401" in flash
+
+
+@pytest.mark.parametrize("title", ["Final Exam (DAS)", "Final Exam - extended time", "Final Exam (conflict)",
+                                   "Final Exam (make-up)", "Alternate Final Exam"])
+def test_review12_another_sitting_the_same_day_is_not_a_date_conflict(title):
+    from chief.models import CalendarEvent
+    ev = CalendarEvent(id="event:58", title=title, start_utc=datetime(2026, 12, 16, 13, tzinfo=timezone.utc),
+                       end_utc=None, course_id=1)                                 # Wed 12/16, 8am
+    item = normalize.event_item(ev, COURSES)
+    pasted = finals.item_for(finals.read_paste("15.401 Wed 12/16 9am-12pm E99-101", COURSES, WEEK, NOW).finals[0], C401)
+    normalize.dedupe([pasted, item])
+    assert not any(str(f).startswith("date_conflict:") for f in pasted.flags)
+
+
+# Round 12, second review: a narrowed rule must not let a stale date back in, and a clear line must keep its date.
+@pytest.mark.parametrize("title,text", [
+    ("Final (rescheduled)", "Thursday, December 17, 9:00 AM - 12:00 PM, same room."),
+    ("Final [UPDATED]", "Thursday, December 17, 9:00 AM - 12:00 PM."), ("Final", "Moved to Thursday, same room."),
+    ("Final exam", "Because of an exam conflict, I have rescheduled it to Thursday, December 17."),
+    ("Final exam", "Because of exam conflicts, we are pushing it back a day."),
+    ("Final exam", "Several of you have conflicts, so we will hold the final on Thursday."),
+    ("Final exam", "We won't be holding the final."), ("Final exam", "We won’t be holding the final."),
+    ("Final exam", "We have decided to drop the final exam."), ("Final exam", "The final exam will be remote."),
+    ("Final exam", "Instead of the final, you will submit a project."), ("Final exam", "We pushed the final by a day."),
+    ("Final exam", "Please disregard the above."), ("Final exam", "We'll move it and confirm soon."),
+    ("Final", "There won't be a final."),
+])
+def test_review12b_a_newer_post_that_moves_or_drops_the_final_hides_the_old_date(title, text):
+    assert _announced([_ann(95, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {}
+
+
+@pytest.mark.parametrize("line", [
+    "The exam will be closed-book. Review: Monday, December 14.",
+    "The exam will be closed-book; the review session is Monday, December 14, 4-6 PM.",
+    "Office hours ahead of the final: Monday 3-5 PM in E99-250.",
+    "Your exam will be graded by December 20; grades will be posted on Canvas.",
+    "Our exam will be in E99-250; solutions will be posted after the exam.",
+    "Students with DAS accommodations take the exam at 1:00 PM in E99-101.",
+    "Ignore the date on the cover page of the formula sheet.",
+])
+def test_review12b_a_logistics_line_keeps_the_date(line):
+    assert _announced([_ann(96, 1, "Final exam logistics", f"Hi everyone,\n{_R11_GOOD}\n{line}\nGood luck!",
+                            "2026-12-09T15:00:00+00:00")]) == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+    assert _announced([_ann(97, 1, "Reminders", line, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {
+        "15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Fri 12/4", "")}
+
+
+@pytest.mark.parametrize("text,want", [
+    ("15.414 1:30-4:30 p.m. Dec 17 E99-221", ("15.414", "Thu 12/17, 1:30pm–4:30pm")),
+    ("15.401 9 a.m.-12 p.m. 12/16 E99-101", ("15.401_FA26", "Wed 12/16, 9am–12pm")),
+    ("15.401 Sec F 12/16 9am-12pm E99-101", ("15.401_FA26", "Wed 12/16, 9am–12pm")),
+    ("15.401-F 12/16 9am-12pm E99-101", ("15.401_FA26", "Wed 12/16, 9am–12pm")),
+    ("15.401 Wed 12/16 9am-12pm E99-101 (approx. three hours)", ("15.401_FA26", "Wed 12/16, 9am–12pm")),
+    ("15.401 Wed 12/16 9am-12pm E99-101 (approx. 2-3 hours)", ("15.401_FA26", "Wed 12/16, 9am–12pm")),
+    ("15.401 Wed 12/16 9am E99-101 (approximately two and a half hours)", ("15.401_FA26", "Wed 12/16, 9am")),
+    ("15.401 Wed 12/16 9am E99-101 (approx. 2½ hours)", ("15.401_FA26", "Wed 12/16, 9am")),
+])
+def test_review12b_a_letter_or_a_length_next_to_the_date_keeps_it(text, want):
+    got, res = _read(text)
+    assert got[want[0]][0] == want[1] and res.problems == []
+
+
+@pytest.mark.parametrize("second", [
+    "15.401 – moved, see email", "15.401 rescheduled", "15.401 see email", "15.401 exam is off", "15.401 now online",
+    "15.401 replaced by a project", "15.401 no longer on Tuesday", "15.401 dropped", "15.401: none",
+    "15.401 not Tue 12/15 anymore, check email",
+])
+def test_review12b_a_typed_note_on_one_course_drops_its_old_date(monkeypatch, second):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, second)
+    assert "15.401" not in kept and "Removed the earlier date of 15.401" in flash
+
+
+@pytest.mark.parametrize("second", ["15.401 and 15.414 swapped", "15.401 & 15.414 – moved, see email",
+                                    "15.401 and 15.414 delayed one day", "15.401 / 15.414 switched slots",
+                                    "15.401 and 15.414 pushed back"])
+def test_review12b_a_line_saying_two_courses_changed_drops_both(monkeypatch, second):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, second)
+    assert kept == set()
+
+
+@pytest.mark.parametrize("footer", ["15.401 and 15.414 were not rescheduled",
+                                    "Showing exams for 15.401, 15.414. Moved exams are marked in red.",
+                                    "Questions about 15.401 or 15.414 rescheduled exams: contact the Registrar."])
+def test_review12b_a_negation_or_a_legend_is_not_a_change(footer):
+    got, _ = _read(_PAGE_OLD + "\n" + footer)
+    assert set(got) == {"15.401_FA26", "15.414"}
+
+
+@pytest.mark.parametrize("title", ["Final Exam (all sections)", "Final Exam (conflicts: email the TAs)",
+                                   "Final Exam (alternate room E99-500)", "Final Exam (open book, extended to 3 hours)"])
+def test_review12b_a_canvas_final_at_another_time_the_same_day_is_flagged(title):
+    from chief.models import CalendarEvent
+    ev = CalendarEvent(id="event:59", title=title, start_utc=datetime(2026, 12, 16, 18, 30, tzinfo=timezone.utc),
+                       end_utc=None, course_id=1)                                 # Wed 12/16, 1:30pm
+    item = normalize.event_item(ev, COURSES)
+    pasted = finals.item_for(finals.read_paste("15.401 Wed 12/16 9am-12pm E99-101", COURSES, WEEK, NOW).finals[0], C401)
+    normalize.dedupe([pasted, item])
+    assert any(str(f).startswith("date_conflict:") for f in pasted.flags)

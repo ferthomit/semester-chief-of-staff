@@ -589,6 +589,11 @@ def _pasted_finals(kept: list[Item]) -> None:
 DATE_CONFLICT = "date_conflict:"
 
 
+# A Canvas final for another sitting the same day: accommodations, extended time, a conflict or make-up exam.
+_OTHER_SITTING = re.compile(r"\b(?:das|accommodat\w*|extended\s+time|extra\s+time|conflict(?!s?\s*:)s?|make-?up"
+                            r"|alternat(?:e|ive)(?!\s+(?:room|location|venue|building)))\b", re.I)
+
+
 def _flag_date_conflict(kept: Item, dropped: Item) -> None:
     """The syllabus (or a calendar event) gives the same work another date than Canvas: Canvas
     wins (the plan keeps its date), and the kept item is flagged so the app says "check this date"
@@ -612,7 +617,13 @@ def _flag_date_conflict(kept: Item, dropped: Item) -> None:
         if dropped.time_known and (other.hour, other.minute) == (0, 0):
             other -= timedelta(days=1)                  # due at 12:00 AM = the end of the day before
         if other.date().isoformat() == day:
-            return
+            if not (kept.time_known and dropped.time_known) or _OTHER_SITTING.search(str(dropped.title or "")):
+                return                                  # "Final Exam (DAS)" at 8 AM: another sitting, not a doubt
+            diff = (dropped.due_utc - kept.due_utc).total_seconds()
+            if dropped.source == "calendar_event" and abs(diff) < 3600:
+                return                                  # the same start
+            if dropped.source != "calendar_event" and diff > -3600:
+                return                                  # due at the start, or when the exam ends
     gap = abs((kept.due_utc - dropped.due_utc).total_seconds())
     if kept.source != "registrar" and gap < (3600 if kept.time_known and dropped.time_known else 86400):
         return

@@ -612,7 +612,13 @@ def _flag_date_conflict(kept: Item, dropped: Item) -> None:
         if dropped.time_known and (other.hour, other.minute) == (0, 0):
             other -= timedelta(days=1)                  # due at 12:00 AM = the end of the day before
         if other.date().isoformat() == day:
-            return
+            if not (kept.time_known and dropped.time_known):
+                return
+            diff = (dropped.due_utc - kept.due_utc).total_seconds()
+            if dropped.source == "calendar_event" and abs(diff) < 3600:
+                return                                  # the same start
+            if dropped.source != "calendar_event" and diff > -3600:
+                return                                  # due at the start, or when the exam ends
     gap = abs((kept.due_utc - dropped.due_utc).total_seconds())
     if kept.source != "registrar" and gap < (3600 if kept.time_known and dropped.time_known else 86400):
         return

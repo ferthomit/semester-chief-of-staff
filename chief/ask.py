@@ -305,7 +305,9 @@ def _final_check(it) -> str:
         return ""
     from .finals import flag_value
     check = flag_value(it, "final_check")
-    return f"{check}: check with the teaching team" if check else ""
+    if check:
+        return f"{check}: check with the teaching team"
+    return "outside exam week: check it on finalexams.mit.edu" if flag_value(it, "final_note") else ""
 
 
 def _check(it) -> str:

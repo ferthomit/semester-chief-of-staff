@@ -610,7 +610,7 @@ def _footer(ln: str, week: ExamWeek) -> bool:
 _SECOND_DAY_AFTER = re.compile(r"\s*,?\s*(?:or|and|&|/|\+)\s*\d{1,2}(?:st|nd|rd|th)?\b(?![-:./\d])"
                                r"(?!\s*(?:[ap]\.?\s?m\b|am\b|pm\b|-|to\b|until\b|till\b|through\b))", re.I)
 _SECOND_DAY_BEFORE = re.compile(r"(?<![\d/.:\-])\b\d{1,2}(?:st|nd|rd|th)?\s*(?:or|and|&|/|\+)\s*$", re.I)
-# A room change on the row ("Room changed", "moved from E51-315", "Rooms may change"): the date stands, no room.
+# A room change on the row ("Room changed", "moved from E99-315", "Rooms may change"): the date stands, no room.
 _ROOM_CHANGE = re.compile(r"\b(?:rooms?|locations?|venue)\s+(?:has\s+been\s+|have\s+been\s+|was\s+|were\s+|is\s+|are\s+)?"
                           r"(?:changed|changes?|moved|updated|relocated|switched)\b|\b(?:change\s+of|new)\s+(?:rooms?"
                           r"|location|venue)\b|\brelocated\b|\b(?:moved|changed|switched)\s+(?:from|out\s+of)\b"
@@ -735,9 +735,9 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
     L.start, L.end, many = _times(blank)
     if many:
         L.unsure = "times"
-    if _ROOM_CHANGE.search(own):
-        L.room_note = True           # "Room changed", "moved from E51-315": the room shown may be the old one
-    elif not _TBA_ROOM.search(own) and not _HEDGE_ROOM.search(own):
+    if _ROOM_CHANGE.search(own) or _HEDGE_ROOM.search(own):
+        L.room_note = True           # "Room changed", "moved from E99-315", "Room subject to change": say so, keep none
+    elif not _TBA_ROOM.search(own):
         L.rooms = _rooms(blank)
     if _TBA_TIME.search(own):
         L.start = L.end = None

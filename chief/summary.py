@@ -174,6 +174,7 @@ SYLLABUS_ONLY = "only in the syllabus, may be wrong"
 FINAL_CHECK = "outside exam week: check it on finalexams.mit.edu"   # a pasted final dated off exam week
 FINAL_ANNOUNCED = "from a course announcement: check it on finalexams.mit.edu"   # no pasted schedule behind it
 FINAL_DISPUTED = "a course announcement may change it: check with the teaching team"
+FINAL_RECHECK = "a later paste could not be read for it: check it on finalexams.mit.edu"
 
 
 def final_tags(it) -> list[str]:
@@ -183,7 +184,8 @@ def final_tags(it) -> list[str]:
     flags = [str(f) for f in it.flags or []]
     return ([FINAL_CHECK] if any(f.startswith("final_note:") for f in flags) else []) \
         + ([FINAL_ANNOUNCED] if any(f.startswith("final_from:") for f in flags) else []) \
-        + ([FINAL_DISPUTED] if any(f.startswith("final_check:") for f in flags) else [])
+        + ([FINAL_DISPUTED] if any(f.startswith("final_check:") for f in flags) else []) \
+        + ([FINAL_RECHECK] if any(f.startswith("final_recheck:") for f in flags) else [])
 
 
 def _tags(r: Ranked) -> list[str]:
@@ -203,7 +205,8 @@ _SPOKEN_TAG = {"check this date": "check this date", "check the syllabus date": 
                SYLLABUS_ONLY: "only in the syllabus, so it may be wrong",
                FINAL_CHECK: "outside exam week, so check it",
                FINAL_ANNOUNCED: "from a course announcement, so check it",
-               FINAL_DISPUTED: "a course announcement may change it, so check with the teaching team"}
+               FINAL_DISPUTED: "a course announcement may change it, so check with the teaching team",
+               FINAL_RECHECK: "a later paste could not be read for it, so check it"}
 HORIZON_DAYS = 21
 
 

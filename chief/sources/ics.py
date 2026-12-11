@@ -813,7 +813,7 @@ def export_ics(
         only_syllabus = item.source == "syllabus"     # not posted in Canvas: said in the title and first line
         registrar = item.source == "registrar"        # a final pasted from MIT's schedule: its real length and room
         off_week = registrar and bool(_flag(item, "final_note") or _flag(item, "final_check")
-                                      or _flag(item, "final_from"))   # outside exam week, or not from the schedule: check it
+                                      or _flag(item, "final_from") or _flag(item, "final_recheck"))   # outside exam week, or not from the schedule: check it
         timed = item.time_known and item.kind == "exam"
         when = ("due midnight" if at_midnight else f"due {local.hour % 12 or 12}:{local.minute:02d} "
                 f"{'AM' if local.hour < 12 else 'PM'}") if item.time_known and not timed else "due"
@@ -857,6 +857,8 @@ def export_ics(
                 head.append(f"Check this date: {check}. Check with the teaching team.")
             if _flag(item, "final_note"):
                 head.append("Outside exam week: check this date on finalexams.mit.edu.")
+            if _flag(item, "final_recheck"):
+                head.append("A later paste could not be read for it: check this date on finalexams.mit.edu.")
             rooms = _flag(item, "room")
             if ", " in rooms:
                 head.append(f"Rooms: {rooms} (yours is one of them).")

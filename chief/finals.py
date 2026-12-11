@@ -252,6 +252,17 @@ _COMPOUND = re.compile(r"(?<![\d.,])\b([1-5])\s*(?:hours?|hrs?\.?|h)\s*(?:and\s*
                        re.I)
 
 
+_NUM_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6"}
+
+
+def _spelled_hours(text: str) -> str:
+    """"three hours" -> "3 hours", "two and a half hours" -> "2.5 hours" (announcements only)."""
+    text = re.sub(r"\b(one|two|three|four|five)\s+and\s+a\s+half\s+(hours?)\b",
+                  lambda m: _NUM_WORDS[m.group(1).lower()] + ".5 " + m.group(2), text, flags=re.I)
+    return re.sub(r"\b(one|two|three|four|five|six)(?=[\s-]+(?:hours?|hrs?)\b)",
+                  lambda m: _NUM_WORDS[m.group(1).lower()], text, flags=re.I)
+
+
 def _length(text: str) -> Optional[int]:
     """The exam's length in minutes ("2 hours", "150 minutes", "2 hours 30 minutes", "2.5 h"), or None
     when there is none or two different ones ("2 hours plus 15 minutes reading time")."""
@@ -341,13 +352,15 @@ class Final:
     time_known: bool
     room: str = ""
     note: str = ""                   # "outside exam week: check it"
+    recheck: bool = False            # a later paste named the course but could not be read: check it
 
     def to_row(self) -> list:
         """Compact, for the session and the remembered connection: [course, subject, start, end, time
-        known, room, outside exam week] (start and end as Unix seconds, end 0 when unknown)."""
+        known, room, checks] (start and end as Unix seconds, end 0 when unknown; checks: 1 outside exam
+        week, 2 a later paste named it but could not be read, RECHECK_BIT)."""
         return [self.course_id, self.subject, int(self.start_utc.timestamp()),
                 int(self.end_utc.timestamp()) if self.end_utc else 0, int(self.time_known), self.room,
-                int(bool(self.note))]
+                int(bool(self.note)) | (RECHECK_BIT if self.recheck else 0)]
 
     def day(self) -> date:
         """The exam's day (Boston)."""
@@ -369,6 +382,7 @@ class Reading:
     others: int = 0                                     # other subjects in the paste (not your courses)
     mentioned: set = field(default_factory=set)         # course ids the paste names (read or not)
     doubted: set = field(default_factory=set)           # ...and gives no date for, for a reason that doubts an older one
+    near: dict = field(default_factory=dict)            # course id: dates next to a line the reader could not use
     truncated: bool = False
 
 
@@ -653,6 +667,13 @@ _TYPED_NOTE = re.compile(r"\b(?:no\s+longer|not\s+(?:on|at|in)|online|remote|vir
                          r"|tb[adc]|updated?|updates|changes?)\b", re.I)
 
 
+_NOT_FINAL_LINE = re.compile(r"\b(?:review|office\s+hours?|problem\s+sets?|p-?sets?|ps\s*\d+|lectures?|notes|recitations?"
+                             r"|slides|homework|hw\s*\d*|practice|formula\s+sheet|sessions?|recordings?|readings?)\b", re.I)
+# ... unless it says something about the final itself ("no in-person final, take-home handed out in recitation").
+_FINAL_ITSELF = re.compile(r"(?<!practice\s)(?<!sample\s)(?<!mock\s)\b(?:final(?!\s+(?:review|project|paper|report"
+                           r"|presentation|grades?)\b)|exam)\b|\btake-?home\b|\bin-?person\b", re.I)
+
+
 def _changed(text: str) -> bool:
     """A line saying a final moved or was cancelled ("15.401 and 15.414 finals cancelled", "15.401 rescheduled"),
     not a policy ("exams may be postponed in case of snow"), a negation or a legend."""
@@ -712,7 +733,7 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
     if len(mine) >= 2:
         # "15.401 Mon 12/14 ... (15.414 is TBA)": whose date is it? "The finals for 15.401 and 15.414 have been
         # moved to Thursday": both changed.
-        L.unsure = "listed" if _changed(ln) else "courses"
+        L.unsure = "listed" if _changed(ln) else "tba" if _TBA_WORD.search(ln) else "courses"   # "15.401 and 15.414: TBA"
         return L
     # The row's own fields.
     table = ln.count(" | ") >= 2
@@ -762,7 +783,8 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
         L.unsure = "dates:" + ", ".join(_day(h[2]) for h in real[:3])
         return L
     if not real:
-        if _changed(own) or _TYPED_NOTE.search(blank):
+        if _changed(own) or (_TYPED_NOTE.search(blank)
+                                and not (_NOT_FINAL_LINE.search(blank) and not _FINAL_ITSELF.search(blank))):
             L.unsure = "listed"                                 # "15.401 rescheduled", "15.401 - moved, see email"
         return L                                                # no date on its line
     h = real[0]
@@ -1064,6 +1086,19 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
             near_date |= not M.prose and M.dated
         return below, near_date
 
+    def near_days(i: int) -> set:
+        """The dates on row i's line and the lines around it (not page text): an unread layout that gives
+        a course another date than the one kept must not keep the old one."""
+        out = {h[2] for h in _date_hits(rec[i].text, week) if not h[6]}
+        for span in (range(i + 1, min(n, i + 5)), range(i - 1, max(-1, i - 4), -1)):
+            for j in span:
+                M = rec[j]
+                if M.subject and (j < i or starts_row(M)):
+                    break                # the next or the previous row
+                if not M.prose and not M.chatter:
+                    out |= {h[2] for h in _date_hits(M.text, week) if not h[6] and not h[4]}
+        return out
+
     # "Cancelled" on a line of its own: a heading over the rows that follow ("The following final exams have
     # been cancelled:", "Postponed exams"), or a note on the row right above it ("This exam has been cancelled.").
     cancelled: set[int] = set()
@@ -1116,8 +1151,11 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
         blocking = [r for r in rows if r[5] and r[5] != "times"]
         dated = [r for r in rows if r[0] is not None and not r[5]] + [r for r in rows if r[5] == "times"]
         if blocking:
-            if any(r[5].partition(":")[0] not in ("elsewhere", "courses", "before") for r in blocking):
+            if (any(r[5].partition(":")[0] not in ("elsewhere", "courses", "before") for r in blocking)
+                    or any(_tba_under(rec, r[10]) for r in blocking if len(r) > 10)):
                 res.doubted.add(cid)     # TBA, tentative, moved, cancelled, two dates, another weekday
+            else:                        # a layout the reader can't use: the dates next to it, to compare
+                res.near[cid] = set().union(*(near_days(r[10]) for r in blocking if len(r) > 10))
             why = blocking[0][5]
             kind, _, detail = why.partition(":")
             res.problems.append(
@@ -1141,8 +1179,13 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
                      f"or {type_it}")
             continue
         if not dated:
-            if any(_date_hits(r[8], week) for r in rows) or any(_tba_under(rec, r[10]) for r in rows if len(r) > 10):
-                res.doubted.add(cid)     # a date off exam week ("Tue 1/12/2027"), or "TBA" under its row: moved?
+            if (any(_date_hits(r[8], week) for r in rows) or any(_tba_under(rec, r[10]) for r in rows if len(r) > 10)
+                    or any(r[8].count(" | ") >= 2 or "(unreadable row)" in r[8] for r in rows)
+                    or any(_when_words(r[8]) for r in rows)):
+                # a date off exam week ("Tue 1/12/2027"), "TBA" under its row, a page or CSV row with an empty
+                # Date cell or one the CSV reader could not use, or a typed weekday or time with no date
+                # ("15.401 Thu 9am-12pm"): moved?
+                res.doubted.add(cid)
             res.problems.append(f"{label}: no exam-week date next to it")
             continue
         if any(r[0] is None and r[6] and not r[7] for r in rows):    # "Note: 15.401 room changed to 10-250"
@@ -1192,6 +1235,12 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
     return res
 
 
+def _when_words(text: str) -> bool:
+    """A weekday or a time on a line with no date ("15.401 Thu 9am-12pm", "15.401 is Thursday now")."""
+    t = re.sub(r"(?<![\w.])\d{1,2}\.\d{2,4}[A-Z]?J?\b", " ", text)
+    return bool(_WEEKDAY_WORD.search(t)) or _times(t)[0] is not None
+
+
 def _tba_under(rec: list, i: int) -> bool:
     """A TBA, cancel or change line within the few lines under row `i`, before the next row."""
     for L in rec[i + 1:i + 5]:
@@ -1228,7 +1277,9 @@ def from_rows(rows: object, courses: Optional[dict[int, Course]], week: Optional
         if (room and not rooms_ok(room)) or cid in seen or (courses is not None and cid not in courses):
             continue
         seen.add(cid)
-        out.append(Final(cid, subject, start, end, bool(known), room, "outside exam week: check it" if note else ""))
+        bits = int(note) if isinstance(note, (int, bool)) else int(bool(note))
+        out.append(Final(cid, subject, start, end, bool(known), room, "outside exam week: check it" if bits & 1 else "",
+                         bool(bits & RECHECK_BIT)))
     return out
 
 
@@ -1280,6 +1331,8 @@ def item_for(f: Final, course: Course, tzname: Optional[str] = None, announced: 
         flags.append(f"ends:{f.end_utc.isoformat()}")
     if f.note:
         flags.append("final_note:" + f.note)
+    if f.recheck:
+        flags.append("final_recheck:" + RECHECK_TEXT)
     return Item(
         id=f"{ID_PREFIX}{course.id}", course_id=course.id, course_name=course.name,
         title="Final exam" + (f" ({f.room.count(', ') + 1} rooms)" if ", " in f.room else f" ({f.room})" if f.room
@@ -1291,6 +1344,10 @@ def item_for(f: Final, course: Course, tzname: Optional[str] = None, announced: 
                      else f"From your MIT final exam schedule (finalexams.mit.edu), as you pasted it: {when_text(f)}"
                      + (f", {room_text(f.room)}" if f.room else "") + "."),
         flags=flags)
+
+
+RECHECK_BIT = 2
+RECHECK_TEXT = "your later paste named it but could not be read"
 
 
 def is_final_item(it: Item) -> bool:
@@ -1387,19 +1444,73 @@ _ANN_OTHER_DIRECT = re.compile(r"\b(?:final\s+)?exam\w*\s+" + _ANN_OTHER_WORDS +
 # Doubt anywhere in a post about the final, dated or not: it then gives no date, and older posts are not read.
 _EXAM_NP = (r"(?:(?:the|our|your|this|a|an|any)\s+)?(?:(?:in-?\s?person|written|sit-down|final|\d{1,2}\.\d{2,4}[A-Z]?)\s+)*"
             r"(?:final|exam(?:ination)?)s?")
-# "Solutions will be posted", "grades will be posted": not the exam's date.
-_NOT_EXAM_THING = "".join(rf"(?<!{w}\s)" for w in ("solutions", "solution", "grades", "scores", "slides", "notes",
-                                                  "answers", "recordings", "recording", "materials", "results", "keys",
-                                                  "key", "videos", "video"))
+# "The new date will be posted" doubts the date; "Solutions / exam instructions / your room will be posted" does not.
+_DATE_THING = (r"(?:(?:date|dates|day|time|times|timing|schedule)\s*(?:,|/|&|and)\s*(?:the\s+|exam\s+)?\w+\s+"
+               r"|(?:date|dates|day|time|times|timing|schedule|it|final|exam)\s+)")   # "date and room will be posted"
+# "Ignore the date on the cover page / the old practice exam": a document, not a retraction of a post.
+_IGNORE_DOC = (r"(?!\s+(?:limits?|allowed|allowance|zones?)\b)"
+               r"(?!(?![^.;!?]{0,60}(?<!last\syear's\s)(?<!last\syears\s)(?<!last\syear\s)\bsyllabus\b)(?:\s*(?:,|and|&|/)\s*(?:the\s+)?(?:date|time|day|room|location|schedule|instructions)s?)*"
+               r"(?:\s+(?:printed|shown|listed|written|given|stated|used))?\s+(?:on|in|of|at|from|for)\s+"
+               r"(?:the\s+(?:top|front|bottom|first\s+page)\s+of\s+)?(?:(?:the|this|that|our|your|my|an?|old|previous"
+               r"|last\s+year'?s)\s+)*(?:\w+\s+)?(?:cover|front\s+page|formula|practice|sample|past\s+exams?|header"
+               r"|last\s+year'?s)\b)")
+# "will not be rescheduling", "cannot postpone", "has not been rescheduled": not a change.
+_NOT_NEG = (r"(?<!not\s)(?<!not\sbe\s)(?<!n't\sbe\s)(?<!not\sbeen\s)(?<!n't\sbeen\s)(?<!never\s)(?<!cannot\s)"
+            r"(?<!n't\s)(?<!no\s)(?<!unable\sto\s)")
+# "Final exam rescheduling requests must go through S3": a policy, not a move.
+_NOT_POLICY = (r"(?![^.;!?]*\b(?:must|should|only|requir\w*|requests?|polic\w+|forms?|s3|student\s+support|petition\w*"
+               r"|go(?:es)?\s+through|through\s+s3|handled|contact\w*|eligib\w*|apply|applications?"
+               r"|not|cannot|never|impossible|unless|except\w*)\b)")
+# A retraction of an earlier post: never "about something else".
+_SELF_POST = ""
+# "If you already sent your DAS letter, please ignore this email", "You can ignore this message if ...": about the
+# reader's own task. The phrase is taken out and the rest of the sentence is read as usual ("If you already saw
+# that the final moved to Dec 17, please ignore this reminder" still moves it). An unconditional "Please
+# disregard this announcement" stays: it retracts the post.
+_SELF_IGNORE = re.compile(r"(?:please\s+)?(?:just\s+)?(?:feel\s+free\s+to\s+)?(?:(?:can|may|could)\s+(?:safely\s+|just\s+|simply\s+)?)?"
+                          r"(?:disregard|ignore)(?:\s+this\s+(?:e-?mail|message|post|announcement|note|reminder)\b|(?=\W*$))",
+                          re.I)
+# "Not affected? Please ignore this email.": the question is the condition.
+_SELF_IGNORE_ALONE = re.compile(r"^\W*(?:please\s+)?(?:just\s+)?(?:disregard|ignore)(?:\s+this\s+(?:e-?mail|message|post"
+                                r"|announcement|note|reminder))?\W*$", re.I)
+_SELF_IGNORE_COND = re.compile(r"\b(?:if\s+you|in\s+case\s+you|once\s+you|students\s+who|those\s+(?:of\s+you\s+)?who"
+                               r"|anyone\s+who|if\s+(?:this|it|that)\s+(?:does\s+not|doesn'?t|is\s+not|isn'?t)"
+                               r"|(?:does\s+not|doesn'?t)\s+apply|not\s+affected|if\s+not\s+applicable|auditors?|listeners?)\b", re.I)
+_SELF_IGNORE_IF_AFTER = re.compile(r"\s+(?:if\s+(?:you|it|this|that)\b|unless\b)", re.I)
+_SENT_IN_ERROR = re.compile(r"\b(?:in\s+error|by\s+(?:mistake|accident)|accidentally|mistakenly"
+                            r"|(?:to|for)\s+the\s+wrong\s+(?:class|course|section|group|list|people))\b", re.I)
+
+
+def _drop_self_ignore(sent: str) -> str:
+    if _SENT_IN_ERROR.search(sent):
+        return sent                  # "If you got this by email, please disregard this message: it was sent in error."
+    out = sent
+    for m in reversed(list(_SELF_IGNORE.finditer(sent))):
+        if _SELF_IGNORE_COND.search(sent[:m.start()]) or _SELF_IGNORE_IF_AFTER.match(sent, m.end()):
+            out = out[:m.start()] + " " + out[m.end():]      # "if you ..." stays: "if you are in the LGO section"
+    return out
+
+
+_ANN_RETRACT = re.compile(r"\b(?:disregard|ignore)\w*" + _SELF_POST +
+                          r"\s+(?:(?:the|my|our|that|this|any|previous|earlier|prior|last|above"
+                          r"|old|original|final|exam)\s+){0,4}(?:date|time|day|post|announcement|e-?mail|message|schedule)s?\b"
+                          + _IGNORE_DOC + r"|\bretract\w*", re.I)
 _ANN_POST_DOUBT = re.compile(
-    r"\b(?:moved|moving|changed?|changes|rescheduled?|relocated|cancel(?:l)?ed|cancell?ations?|postponed|delayed"
+    r"\b(?:moved|moving|changed?(?!\s+(?:seats?|places?|desks?|your\s+seats?)\b)|changes|relocated"
+    r"|" + _NOT_NEG + r"(?:rescheduled?|postponed?)\b(?!\s+(?:requests?|polic\w+)\b)|" + _NOT_NEG
+    + r"(?:reschedul|postpon|delay|shift)\w*\s+(?:it\b|" + _EXAM_NP + r")"
+    r"|(?:^\W*|(?<=\ba\s)|(?<=\bthe\s)|(?<=\bour\s)|(?<=:\s))(?<!for\sa\s)(?<!need\sa\s)(?<!request\sa\s)" + _NOT_NEG
+    + r"(?:postponements?|rescheduling|delay)\s+of\s+(?:all\s+)?" + _EXAM_NP + _NOT_POLICY +
+    r"|(?:final|exam(?:ination)?)s?\s+(?:postponement|rescheduling)\b" + _NOT_POLICY +
+    r"|cancel(?:l)?ed|cancell?ations?|delayed"
     r"|pushed\s+(?:back|to)|shifted|tentative(?:ly)?|provisional(?:ly)?|unconfirmed|preliminary|subject\s+to\s+change"
     r"|tb[acd]|to\s+be\s+(?:announced|determined|confirmed|arranged)|not\s+(?:yet\s+)?(?:confirmed|final|set|fixed"
-    r"|decided|scheduled)|" + _NOT_EXAM_THING + r"will\s+be\s+(?:announced|shared|posted|confirmed|scheduled|decided"
+    r"|decided|scheduled)|" + _DATE_THING + r"will\s+be\s+(?:announced|shared|posted|confirmed|scheduled|decided"
     r"|finali[sz]ed)|stay\s+tuned"
     r"|new\s+(?:date|day|time|start|schedule)|now\s+(?:on|at|in|be|starts?|begins?|scheduled|set|held|takes?)"
-    r"|will\s+now|instead(?!\s+of\b)|swap\w*|switch\w*|tweak\w*|adjust\w*|revis\w*|amend\w*"
+    r"|will\s+now|instead(?!\s+of\b)|swap\w*|switch\w*(?!\s+(?:off|on)\b)|tweak\w*|adjust\w*|revis\w*|amend\w*"
     r"|correct(?:ion|ions|ed|ing)|erratum|errata|typo|mistake|wrong(?:ly)?|incorrect(?:ly)?|previously|originally"
+    r"|(?:sent|posted|published|emailed|shared)\s+(?:\w+\s+){0,3}?in\s+error"
     r"|(?:wrote|said|sent|announced|posted|mentioned|shared)\s+(?:it\s+)?earlier|earlier\s+(?:post|announcement|email"
     r"|message|note)|as\s+(?:i|we)\s+(?:wrote|said|mentioned|announced)|update[ds]?|updating|apolog\w+|sorry"
     r"|no\s+(?:in-?\s?person\s+|written\s+)?final(?:\s+exam)?|there\s+(?:is|will\s+be)\s+no\s+exam|unclear|unsure"
@@ -1413,10 +1524,10 @@ _ANN_POST_DOUBT = re.compile(
     r"|(?:final|exam(?:ination)?)\s+(?:is|will\s+be)\s+(?:now\s+)?(?:off|remote|online|virtual|take-?home|on\s+zoom)\b"
     r"|(?:not|won'?t|aren'?t|isn'?t|weren'?t|wasn'?t|don'?t)\s+(?:be\s+)?(?:having|holding|giving|offering)\s+" + _EXAM_NP + r"|instead\s+of\s+" + _EXAM_NP +
     r"|new\s+(?:final\s+)?(?:exam\s+)?(?:date|day|time|start|schedule|room|location)s?"
-    r"|(?:disregard|ignore)\w*\s+(?:(?:the|my|our|that|this|any|previous|earlier|prior|last|above|old|original|final"
+    r"|(?:disregard|ignore)\w*" + _SELF_POST + r"\s+(?:(?:the|my|our|that|this|any|previous|earlier|prior|last|above|old|original|final"
     r"|exam)\s+){0,4}(?:date|time|day|post|announcement|e-?mail|message|room|location|schedule|info\w*|note"
-    r"|instructions|directions)(?!\s+(?:on|of|printed\s+on)\s+(?:the\s+)?(?:cover|front|formula|practice|sample|past|old"
-    r"|header))|retract\w*|(?:disregard|ignore)\w*\s+(?:that|this|it|the\s+above|what\s+(?:i|we))\b"
+    r"|instructions|directions)" + _IGNORE_DOC + r"|retract\w*|(?:disregard|ignore)\w*" + _SELF_POST
+    + r"\s+(?:that|this|it|the\s+above|what\s+(?:i|we))\b"
     r"|confirm\s+(?:soon|shortly|later|asap)|no\s+need\s+for\s+" + _EXAM_NP +
     r"|(?:won'?t|will\s+not)\s+(?:hold|have|give)\s+(?:it|one)\b|(?:won'?t|will\s+not)\s+be\s+(?:in[- ]?person|on\s+campus|held)"
     r"|(?:my|our|the)\s+(?:last|previous|earlier|prior)\s+(?:post|announcement|email|e-mail|message|note)"
@@ -1436,7 +1547,12 @@ _ANN_POST_DOUBT = re.compile(
     r"|(?:(?:will|shall|do|does|would)\s+not|won'?t|don'?t|doesn'?t|wouldn'?t)\s+(?:have|hold|give)\s+" + _EXAM_NP +
     r"|(?:will\s+not|won'?t|shall\s+not|isn'?t|is\s+not)\s+(?:take\s+place|happen\w*|be\s+held|be\s+scheduled"
     r"|go\s+ahead|going\s+ahead))\b|\bp\.\s?s\b\.?"
-    r"|\bt\.\s?b\.\s?[acd]\b|\(\s*\?\s*\)", re.I)
+    r"|\bt\.\s?b\.\s?[acd]\b|\(\s*\?\s*\)"
+    # A bare "please disregard": "[Please disregard] Final exam", "Final exam (please disregard)", "DISREGARD: ...".
+    r"|^\W*(?:please\s+)?(?:disregard|ignore)(?:\s+(?:this|it))?\W*$"
+    r"|[\[(]\s*(?:please\s+)?(?:disregard|ignore)(?:\s+(?:this|it))?\s*[\])]"
+    r"|^\W*(?:please\s+)?(?:disregard|ignore)\s*[:|\-\u2013\u2014]"
+    r"|[:|\-\u2013\u2014]\s*(?:please\s+)?(?:disregard|ignore)(?:\s+(?:this|it))?\W*$", re.I)
 # A section, cohort or sitting anywhere in the post: whose date is it?
 _ANN_CONTEXT = re.compile(
     r"\b(?:sections?|cohorts?|sittings?|[RL]\d{2}|only\s+for|for\s+(?:students|those)\s+in"
@@ -1559,7 +1675,10 @@ _WHEN_DATE = (r"\s+(?:(?:on|at|to|for|from)\s+)?(?:(?:mon|tue|wed|thu|fri|sat|su
               r"|\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m\b|the\s+\d{1,2}(?:st|nd|rd|th)\b|noon\b)")
 _ANN_EXAM_WHEN = re.compile(
     r"\b(?:the|our|your)\s+(?:final\s+)?exam(?:ination)?\s+(?:will\s+(?:now\s+)?(?:be(?:\s+held)?|take\s+place)"
-    r"|is(?:\s+now)?(?:\s+(?:scheduled|held|set))?|takes\s+place)" + _WHEN_DATE +
+    r"|is(?:\s+now)?(?:\s+(?:scheduled|held|set))?|takes\s+place|is\s+going\s+to\s+be)" + _WHEN_DATE +
+    r"|\b(?:the|our|your)\s+(?:final\s+)?exam(?:ination)?\s+(?:date|day|time)s?\s+(?:is|will\s+be)(?:\s+now)?" + _WHEN_DATE +
+    r"|\b(?:hold|holding|give|giving|have|having|run|running)\s+(?:the|our)\s+(?:final\s+)?exam(?:ination)?" + _WHEN_DATE +
+    r"|\bours\s+is(?:\s+now)?" + _WHEN_DATE +
     r"|\b(?:the|our|your)\s+(?:final\s+)?exam(?:ination)?\s+has\s+been\s+(?:moved|scheduled|set|rescheduled)\b"
     r"|\b(?:hold|holding|give|giving|have|having|run|running)\s+it" + _WHEN_DATE +
     r"|\bit\s+(?:will\s+(?:now\s+)?be(?:\s+held)?|is\s+now)" + _WHEN_DATE, re.I)
@@ -1572,12 +1691,116 @@ _ANN_SITTING = re.compile(r"\W*(?:(?:students|those|anyone|people|you)\s+(?:with
                           r"|extended\s+time|extra\s+time|(?:an?\s+)?(?:exam\s+)?conflict))", re.I)
 
 
+_ANN_EVERYONE = re.compile(r"\b(?:everyone|everybody|all\s+(?:students|of\s+you)|the\s+(?:whole\s+|entire\s+)?class)\b",
+                           re.I)
+_ANN_DATEISH = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|\b\d{1,2}/\d{1,2}\b"
+                          r"|\bthe\s+\d{1,2}(?:st|nd|rd|th)\b|\b(?:final|exam)\w*\s+(?:(?:is|will\s+be|now)\s+)?(?:on\s+)?"
+                          r"(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b", re.I)
+
+
+_ANN_TIED_WEEKDAY = re.compile(r"\b(?:final|exam)\w*\s+(?:(?:is|will\s+be|now)\s+)?(?:on\s+)?"
+                               r"(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b", re.I)
+
+
+_ANN_DAS_WORD = re.compile(r"\b(?:das|accommodat\w*|extended\s+time|extra\s+time)\b", re.I)
+_ANN_WILL_BE_SET = re.compile(r"\bwill\s+be\s+(?:announced|shared|posted|confirmed|scheduled|decided|finali[sz]ed|sent"
+                              r"|emailed|arranged)\b", re.I)
+# "email me by December 4" is a reply deadline; "one week before the final exam on December 17" is the exam's day.
+_ANN_DEADLINE_BEFORE = re.compile(
+    r"(?:\b(?:e-?mail|let\s+(?:me|us|the\s+\w+)\s+know|send|submit|fill|book|register|reply|respond|contact|notify|tell"
+    r"|inform|sign\s+up|complete|upload|request|reach\s+out|message|write\s+to)\b[^.;!?]*?"
+    r"\b(?:by|before|until|no\s+later\s+than)\b|\b(?:deadline|due)\b)(?:(?!\b(?:exam|final)\b)[^.;!?]){0,40}$", re.I)
+# "on Thursday, December 17 (not the 15th)": not a day the sentence gives.
+_ANN_NOT_DAY = re.compile(r"\b(?:not|instead\s+of|rather\s+than|previously|originally)\s+(?:on\s+)?(?:the\s+)?"
+                          r"(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?$", re.I)
+
+
+_SIT_THING = r"(?:time|room|location|seat|sitting|slot|place)s?"
+_ANN_OWN_SET = re.compile(
+    r"\b(?:your|their)\s+(?:(?:exam|final|make-?up|start|own|das)\s+)*" + _SIT_THING
+    + r"(?:\s*(?:,|and|&|/)\s*(?:(?:the|your|their)\s+)?(?:exam\s+)?" + _SIT_THING + r")*\s+will\s+be\s+\w+"
+    r"|\b(?:(?:the|your|their)\s+)?(?:exam\s+)?(?:time|room|location)s?(?:\s*(?:,|and|&|/)\s*(?:the\s+)?(?:time|room"
+    r"|location)s?)*\s+will\s+be\s+\w+\s+(?:directly\s+)?by\s+(?:the\s+)?(?:das|disability|accommodat\w*)", re.I)
+
+
+def _sitting_doubt(sent: str) -> bool:
+    """A move or doubt word in a DAS or conflict sentence. "DAS students: your exam time and room will be
+    confirmed by the DAS office" is about their own sitting, not a doubt on the final."""
+    if _ANN_DAS_WORD.search(sent) and not re.search(r"\bconflict", sent, re.I):
+        sent = _ANN_OWN_SET.sub(" ", sent)            # not "DAS students: the final exam date will be posted"
+    return bool(_ANN_POST_DOUBT.search(sent))
+
+
+def _dated_sitting(sent: str) -> bool:
+    """A DAS or conflict sentence that names a date ("If you have a conflict with the final exam on Tuesday,
+    December 15, email me", "DAS students take the exam on December 15 at 1:00 PM"): fine when it is the
+    final's own date, a doubt when it is another (from_announcements compares it)."""
+    return bool(_ANN_SITTING.match(sent) and not _sitting_doubt(sent) and not _ANN_EVERYONE.search(sent)
+                and _ANN_DATEISH.search(sent))
+
+
+def _sitting_days(sent: str, week: ExamWeek) -> set:
+    """The exam days a dated DAS or conflict sentence names: its dates in exam week (+- MARGIN_DAYS), "the 17th",
+    and a weekday tied to the exam. A reply deadline ("email me by December 4", "before Thanksgiving (Nov 26)")
+    is not the exam's day."""
+    lo, hi = week.first - timedelta(days=MARGIN_DAYS), week.last + timedelta(days=MARGIN_DAYS)
+    days = {h[2] for h in _date_hits(sent, week)
+            if not h[6] and lo <= h[2] <= hi and not _ANN_DEADLINE_BEFORE.search(sent[:h[0]])
+            and not _ANN_NOT_DAY.search(sent[:h[0]])}
+    for m in re.finditer(r"\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b", sent, re.I):
+        for k in range((hi - lo).days + 1):
+            day = lo + timedelta(days=k)
+            if (day.day == int(m.group(1)) and not _ANN_DEADLINE_BEFORE.search(sent[:m.start()])
+                    and not _ANN_NOT_DAY.search(sent[:m.start()])):
+                days.add(day)
+    for m in _ANN_TIED_WEEKDAY.finditer(sent):
+        wd = m.group(1)[:3].lower()
+        days |= {week.first + timedelta(days=k) for k in range((week.last - week.first).days + 1)
+                 if _WEEKDAYS[(week.first + timedelta(days=k)).weekday()].lower()[:3] == wd}
+    return days
+
+
+def _sitting_range(sent: str, week: ExamWeek) -> tuple[Optional[time], Optional[time]]:
+    """The exam's time range a conflict sentence gives ("a conflict with the final exam on Tuesday, December 15,
+    9:00 AM-12:00 PM"): (start, end), or (None, None). A DAS sitting has its own times, and a lone time is a
+    deadline ("email me by 5 PM"), so neither counts."""
+    m = re.search(r"\bconflicts?\s+with\s+(?:the|our|your)\s+(?:final|exam)\w*(?:\s+exam)?\b", sent, re.I)
+    if (_ANN_DAS_WORD.search(sent) or not m
+            or re.search(r"\b(?:take|takes|taking|sit|write|make-?up|alternate|alternative|second)\b", sent, re.I)):
+        return None, None            # "Students with a conflict will take the exam at 7:00 PM": their own sitting
+    hits = [h for h in _date_hits(sent, week) if h[0] >= m.end()]
+    if not hits or hits[0][0] - m.end() > 20:
+        return None, None
+    # "... on Tuesday, December 15, 1:30-4:30 PM, please email me", not "... please come to office hours 3-5 PM"
+    after = sent[hits[0][1]:hits[0][1] + 40]
+    if not re.match(r"\s*(?:,\s*|\(\s*|from\s+|at\s+|,\s*from\s+)?\d", after, re.I):
+        return None, None
+    window = re.split(r"[.;!?)\]]|\b(?:and|or|but|please|email|come|office|if|so)\b", after, maxsplit=1, flags=re.I)[0]
+    s_, e_, several = _times(window)
+    return (s_, e_) if s_ is not None and e_ is not None and not several else (None, None)
+
+
+_ANN_SYLLABUS_IGNORE = re.compile(
+    r"(?:please\s+)?(?:disregard|ignore)\w*\s+(?:(?:the|any|that)\s+)?(?:(?:final|exam|old)\s+)*(?:date|time|day|room|schedule)s?"
+    r"(?:\s*(?:,|and|&|/)\s*(?:the\s+)?(?:date|time|day|room|location|schedule)s?)*\s+(?:(?:listed|printed|shown|given"
+    r"|stated|written)\s+)?(?:in|on|from)\s+(?:the\s+(?:front\s+page\s+of\s+)?)?(?:the|our|my)?\s*syllabus\b", re.I)
+
+
+def _range_differs(r: tuple, start, end) -> bool:
+    """A conflict sentence's (start, end) against the final's: a post that gives only a start agrees with any
+    range that starts then."""
+    return r != (None, None) and start is not None and (r[0] != start or (end is not None and r[1] != end))
+
+
 def _is_other(sent: str, year: Optional[int]) -> bool:
     """About something else than the final (a review, homework, office hours), unless it also names the
     final itself ("Because of the review session, the final exam will start at 2:00 PM")."""
+    if _ANN_RETRACT.search(sent):
+        return False                 # "Please ignore the date in my previous announcement."
     rest = _ANN_OTHER_DIRECT.sub(" ", sent)
     # "Students with DAS accommodations take the exam at 1:00 PM in E99-101": their own sitting.
-    if _ANN_SITTING.match(sent) and not _ANN_POST_DOUBT.search(sent):
+    if (_ANN_SITTING.match(sent) and not _sitting_doubt(sent) and not _ANN_EVERYONE.search(sent)
+            and not _ANN_DATEISH.search(sent)):
         return True
     if (not _ANN_OTHER.search(sent) or _mentions_final(rest, year) or _ANN_SELF_RUN.search(rest)
             or _ANN_TAKE.search(rest) or _ANN_EXAM_WHEN.search(rest)):
@@ -1597,7 +1820,7 @@ def _stray(sent: str, week: ExamWeek, lo: date, hi: date, d: Optional[date], sta
     (`d`), a time other than its start, a length other than its own, or anything else time-like ("the
     16th", "half an hour later", "in the morning", "the last day of exam week"). An arrival line ("Please
     arrive 10 minutes early", "arrive by 1:15 PM") may give a time up to an hour before the start."""
-    sent = _OFFICE_HOURS.sub(" office ", sent)   # "office hours" is not a length
+    sent = _spelled_hours(_OFFICE_HOURS.sub(" office ", sent))   # "office hours" is not a length; "three hours"
     hits = _date_hits(sent, week)
     if any((lo <= h[2] <= hi or h[5]) and h[2] != d for h in hits):
         return True
@@ -1631,7 +1854,8 @@ def _stray(sent: str, week: ExamWeek, lo: date, hi: date, d: Optional[date], sta
 
 
 def from_announcements(announcements: Iterable, courses: dict[int, Course], week: Optional[ExamWeek],
-                       tzname: Optional[str] = None, unclear_out: Optional[dict] = None) -> dict[int, tuple[Final, str]]:
+                       tzname: Optional[str] = None, unclear_out: Optional[dict] = None,
+                       posted_out: Optional[dict] = None) -> dict[int, tuple[Final, str]]:
     """{course id: (final, "Wed 12/9")} read by code from each course's own announcements, for courses
     whose final is in exam week (MIT catalog). Newest first, the first announcement about the exam
     decides. A whitelist (rounds 9-11): a date counts only on
@@ -1665,6 +1889,7 @@ def from_announcements(announcements: Iterable, courses: dict[int, Course], week
     year = week.first.year
     lo, hi = week.first - timedelta(days=MARGIN_DAYS), week.last + timedelta(days=MARGIN_DAYS)
     decided: dict[int, str] = {}         # course id: the deciding post's day
+    gates: dict[int, list] = {}          # course id: [(days, post day)] named by newer DAS or conflict sentences
     anns = [a for a in announcements if getattr(a, "course_id", None) in courses]
     anns.sort(key=lambda a: getattr(a, "posted_utc", None) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
 
@@ -1677,7 +1902,9 @@ def from_announcements(announcements: Iterable, courses: dict[int, Course], week
         if cid in decided or final_status(courses[cid], week) != "final":
             continue
         title, text = str(getattr(a, "title", "") or ""), str(getattr(a, "text", "") or "")
-        titles, parts = _sentences(title), _sentences(text)
+        titles, parts = [_drop_self_ignore(x) for x in _sentences(title)], [_drop_self_ignore(x) for x in _sentences(text)]
+        parts = [" " if k and parts[k - 1].rstrip().endswith("?") and _SELF_IGNORE_ALONE.match(x) else x
+                 for k, x in enumerate(parts)]
         if not any(_mentions_exam(s, year) for s in titles + parts):
             continue
         if getattr(a, "flags", None):
@@ -1691,10 +1918,14 @@ def from_announcements(announcements: Iterable, courses: dict[int, Course], week
                    for s in titles + parts):
                 decided[cid] = posted_day(a)
             continue
-        unclear = False
+        unclear = soft = False
         for s in titles + parts:         # doubt anywhere about the final ("Final Exam Update", "subject to change")
             if not _is_other(s, year) and _ANN_POST_DOUBT.search(_TBA_ROOM.sub(" ", s)):
-                unclear = True
+                if _ANN_SYLLABUS_IGNORE.search(s) and not _ANN_POST_DOUBT.search(
+                        _TBA_ROOM.sub(" ", _ANN_SYLLABUS_IGNORE.sub(" ", s))):
+                    soft = True          # "Please disregard the final exam date listed in the syllabus."
+                else:
+                    unclear = True
             if _ANN_CONTEXT.search(s) or _other_subject(s, own):
                 unclear = True           # "Section B:", "Evening MBA cohort only", "15.414 final exam"
         dated: list[tuple[int, list]] = []   # (sentence index, its date hits): the whitelisted sentences
@@ -1734,6 +1965,7 @@ def from_announcements(announcements: Iterable, courses: dict[int, Course], week
             k += 1
         # The other lines: about something else (a "Date:" line takes the line above it), or not.
         strays: list[str] = []
+        sittings: list[str] = []         # DAS or conflict sentences with a date: checked against the final's
         ctx_other = False
         for i, sent in enumerate(parts):
             heading = not _ANN_BLOCK_LABEL.match(sent)      # "Review session:" heads the "Date:" lines below it
@@ -1744,12 +1976,19 @@ def from_announcements(announcements: Iterable, courses: dict[int, Course], week
             other = _is_other(sent, year) or (not heading and ctx_other)
             if heading:
                 ctx_other = _is_other(sent, year)
-            if not other:
+            if not other and _dated_sitting(sent):
+                sittings.append(sent)
+            elif not other:
                 strays.append(sent)
         strays += [s for s in titles if not _is_other(s, year)]
         if not dated:
-            if unclear or any(_stray(s, week, lo, hi, None, None, None) for s in strays):
+            if unclear or soft or any(_stray(s, week, lo, hi, None, None, None) for s in strays):
                 decided[cid] = posted_day(a)   # "The final exam is postponed", "our final is on Wednesday at 9"
+            elif sittings:                     # "If you have a conflict with the final on Dec 17, ...": an older
+                days = set().union(*(_sitting_days(x, week) for x in sittings))   # date must be one of these
+                ranges = {_sitting_range(x, week) for x in sittings} - {(None, None)}
+                if days or ranges:
+                    gates.setdefault(cid, []).append((days, ranges, posted_day(a)))
             continue
         decided[cid] = posted_day(a)     # the newest announcement that dates the final decides, clear or not
         days = {h[2] for _, hits in dated for h in hits}
@@ -1782,21 +2021,33 @@ def from_announcements(announcements: Iterable, courses: dict[int, Course], week
             start = end = None
         if any(_stray(s, week, lo, hi, d, start, end) for s in strays):
             continue                     # "Sitting 2: Wednesday", "we will start at 2:00 PM", "the 16th"
+        if any(_sitting_days(x, week) - {d} for x in sittings) or any(
+                _range_differs(_sitting_range(x, week), start, end) for x in sittings):
+            continue                     # "Our final is on Dec 15. If you have a conflict with the final on Dec 17"
+        gate = next((w for days, ranges, w in gates.get(cid, [])
+                     if (days and d not in days) or (ranges and all(_range_differs(r, start, end) for r in ranges))), None)
+        if gate is not None:
+            decided[cid] = gate          # a newer post's conflict or DAS sentence names another day
+            continue
         subj = (subjects(courses[cid]) or [str(courses[cid].code or "")[:20]])[0]
         start_local = datetime.combine(d, start or PERIODS[0][0], tz)
         end_utc = datetime.combine(d, end, tz).astimezone(timezone.utc) if start is not None and end is not None else None
         note = "" if week.first <= d <= week.last else "outside exam week: check it"
         out[cid] = (Final(cid, subj, start_local.astimezone(timezone.utc), end_utc, start is not None, "", note),
                     decided[cid])
+        if posted_out is not None:
+            posted_out[cid] = getattr(a, "posted_utc", None)   # app.py: older than a paste that doubts it?
     if unclear_out is not None:
         unclear_out.update({cid: when for cid, when in decided.items() if cid not in out})
     return out
 
 
 def tbd_courses(courses: Iterable[Course], week: Optional[ExamWeek], pasted: Iterable[int],
-                items: Iterable[Item] = ()) -> dict[int, tuple[str, str]]:
+                items: Iterable[Item] = (), count_dup_of: str = "") -> dict[int, tuple[str, str]]:
     """{course id: ("Mon 12/14 – Fri 12/18", "December 14 to 18")} for courses with an exam-week final,
-    no pasted date and no final exam of their own dated from exam week on (a Canvas "Final Exam")."""
+    no pasted date and no final exam of their own dated from exam week on (a Canvas "Final Exam").
+    `count_dup_of` (ID_PREFIX): a Canvas final hidden only as a copy of an old pasted final still counts
+    (the pasted one is gone after Clear: the course's Canvas date comes back, not an older announcement's)."""
     if week is None:
         return {}
     from .normalize import is_duplicate, is_final_exam_item  # late import: normalize is heavier
@@ -1805,7 +2056,10 @@ def tbd_courses(courses: Iterable[Course], week: Optional[ExamWeek], pasted: Ite
     have |= {it.course_id for it in items
              if it.kind in ("exam", "quiz") and it.due_utc is not None and not is_final_item(it)
              and it.due_utc.astimezone(ZoneInfo(MIT_TZ)).date() >= since
-             and not is_duplicate(it) and is_final_exam_item(it)}
+             and (not is_duplicate(it) or (count_dup_of and all(
+                 str(f)[len("duplicate_of:"):].startswith(count_dup_of)
+                 for f in it.flags if str(f).startswith("duplicate_of:"))))
+             and is_final_exam_item(it)}
     return {c.id: (week.label(), week.spoken()) for c in courses
             if c.id not in have and final_status(c, week) == "final"}
 

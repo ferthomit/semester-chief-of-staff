@@ -530,7 +530,7 @@ def dedupe(items: list[Item], window_hours: float = 36.0) -> list[Item]:
         if it.source == "canvas_assignment":
             exact_canvas.setdefault((it.course_id, _norm_title(it.title)), []).append(idx)
     _moved_exams(kept)
-    _pasted_finals(kept)
+    _pasted_finals(kept, items)
     return items
 
 
@@ -561,13 +561,15 @@ def _moved_exams(kept: list[Item]) -> None:
             _flag_date_conflict(matches[0], it)
 
 
-def _pasted_finals(kept: list[Item]) -> None:
+def _pasted_finals(kept: list[Item], items: Optional[list[Item]] = None) -> None:
     """A final the student pasted from the Registrar's schedule replaces the course's other final
     exam (a Canvas assignment or calendar event, a syllabus line), dated or not, within
     MOVED_EXAM_DAYS: the other copy becomes a duplicate, and a different date or time is kept as
     "check this date" on the pasted final. Only exams that are the final itself (is_plain_final:
     "Final exam", "Final"), never a practice final, a take-home part, a formula sheet or a final
-    project, and only when one pasted final is in the course."""
+    project, and only when one pasted final is in the course. A copy hidden under that other final (a
+    calendar event under the Canvas assignment) is compared with the pasted final too (`items`): its date
+    would otherwise stay on the hidden assignment."""
     pasted = [k for k in kept if k.source == "registrar" and k.due_utc is not None]
     for p in pasted:
         if sum(1 for q in pasted if q.course_id == p.course_id) != 1:
@@ -584,6 +586,11 @@ def _pasted_finals(kept: list[Item]) -> None:
                 continue
             it.flags.append(f"duplicate_of:{p.id}")
             _flag_date_conflict(p, it)
+            under = f"duplicate_of:{it.id}"
+            for d in items or []:
+                if (d is not p and d.course_id == p.course_id and under in d.flags
+                        and d.kind in ("exam", "quiz") and is_plain_final(d.title or "")):
+                    _flag_date_conflict(p, d)
 
 
 DATE_CONFLICT = "date_conflict:"

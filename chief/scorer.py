@@ -174,6 +174,8 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
                 reasons.append(f"{str(f).split(':', 1)[1]}: check with the teaching team")
             elif it.source == "registrar" and str(f).startswith("final_note:"):
                 reasons.append("outside exam week: check it on finalexams.mit.edu")
+            elif it.source == "registrar" and str(f).startswith("final_recheck:"):
+                reasons.append("a later paste could not be read for it: check it on finalexams.mit.edu")
         for f in it.flags:
             if f.startswith("date_warning:"):
                 reasons.append(f"date check: {f.split(':', 1)[1]}")

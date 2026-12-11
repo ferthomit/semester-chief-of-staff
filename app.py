@@ -504,6 +504,7 @@ def init_state() -> None:
     s.setdefault("ignored", {})               # mode -> {item id: {"label", "status"}}: past-due work the student answered "Submitted? Yes" to
     s.setdefault("not_submitted", {})         # mode -> {item id: {"label"}}: "Submitted? No": stays overdue, not asked again
     s.setdefault("finals", {})                # mode -> finals the student pasted, as chief.finals rows (remembered as "f")
+    s.setdefault("finals_doubts", {})         # mode -> {course id: ISO time a paste doubted it} (remembered as "g")
     s.setdefault("plan_ws", None)             # the Workspace the plan was built from (for check-ins)
     s.setdefault("outbox", [])
     s.setdefault("llm_mode", "shared" if SHARED_KEY else "own")
@@ -875,12 +876,38 @@ def finals_rows() -> list:
     return ss().setdefault("finals", {}).setdefault(ss().source_mode, [])
 
 
-def announced_finals(ws: Workspace, week, unclear: dict | None = None) -> dict:
+def finals_doubts() -> dict:
+    """{course id: ISO time} for the courses a paste doubted (TBA, moved, a change note, another date next to
+    it), for the data on screen: a course announcement posted before that is not used for them (remembered
+    as "g"). Dec 11 review: a removed date came back from an older post."""
+    return ss().setdefault("finals_doubts", {}).setdefault(ss().source_mode, {})
+
+
+def held_announced(announced: dict, posted: dict) -> set:
+    """The announced courses whose post is not newer than the paste that doubted them."""
+    out = set()
+    try:
+        doubts = dict(finals_doubts())
+    except Exception:                          # no session (a script or a test): nothing doubted
+        doubts = {}
+    for cid, at in doubts.items():
+        try:
+            cid, at = int(cid), datetime.fromisoformat(str(at))
+        except (TypeError, ValueError):
+            continue
+        when = posted.get(cid)
+        if cid in announced and (when is None or at.tzinfo is None or when <= at):
+            out.add(cid)
+    return out
+
+
+def announced_finals(ws: Workspace, week, unclear: dict | None = None, posted: dict | None = None) -> dict:
     """{course id: (final, "Wed 12/9")} from the course's own announcements (chief/finals.py, code only).
-    `unclear` gets {course id: "Wed 12/9"} for a course whose newest post about the final can't be read."""
+    `unclear` gets {course id: "Wed 12/9"} for a course whose newest post about the final can't be read;
+    `posted` {course id: when the post that dates it was posted}."""
     try:
         return finals.from_announcements((getattr(ws, "announcements", None) or {}).values(), ws.courses, week, ws.tzname,
-                                         unclear_out=unclear)
+                                         unclear_out=unclear, posted_out=posted)
     except Exception as e:                    # never lose the plan over an announcement
         log_failure("announced_finals", e)
         return {}
@@ -895,7 +922,9 @@ def apply_finals(ws: Workspace) -> bool:
     week = finals.exam_week(ws.now) if PUBLIC_FINALS else None
     rows = finals.from_rows(finals_rows(), ws.courses, week)
     unclear: dict = {}
-    announced = announced_finals(ws, week, unclear) if week is not None else {}
+    posted: dict = {}
+    announced = announced_finals(ws, week, unclear, posted) if week is not None else {}
+    held = held_announced(announced, posted)  # a later paste doubted the course: not its older post's date
     want = {}
     for f in rows:
         c = ws.courses.get(f.course_id)
@@ -908,13 +937,14 @@ def apply_finals(ws: Workspace) -> bool:
                 it.flags.append(f"final_check:a course announcement ({unclear[f.course_id]}) may change it")
             want[it.id] = it
     pasted_ids = {f.course_id for f in rows}
-    open_ = finals.tbd_courses(ws.courses.values(), week, pasted_ids, ws.items.values())   # no pasted or Canvas date
+    # no pasted or Canvas date (a Canvas final hidden only under an old pasted one counts: Clear brings it back)
+    open_ = finals.tbd_courses(ws.courses.values(), week, pasted_ids, ws.items.values(), count_dup_of=finals.ID_PREFIX)
     for cid, (f, when) in announced.items():
         c = ws.courses.get(cid)
-        if cid in open_ and c is not None and not f.started(ws.now, ws.tzname):
+        if cid in open_ and cid not in held and c is not None and not f.started(ws.now, ws.tzname):
             it = finals.item_for(f, c, ws.tzname, announced=when)
             want[it.id] = it
-    tbd = {cid: v for cid, v in open_.items() if cid not in announced}
+    tbd = {cid: v for cid, v in open_.items() if cid not in announced or cid in held}
     tbd_changed = tbd != (getattr(ws, "finals_tbd", None) or {})
     ws.finals_tbd = tbd
     have = {iid: it for iid, it in ws.items.items() if finals.is_final_item(it)}
@@ -1489,6 +1519,9 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
     ss().setdefault("not_submitted", {})["canvas"] = {str(i): {"label": ""} for i in (old.get("n") or [])
                                                       if isinstance(i, str)}
     ss().setdefault("finals", {})["canvas"] = [r for r in (old.get("f") or []) if isinstance(r, list)][:finals.MAX_FINALS]
+    ss().setdefault("finals_doubts", {})["canvas"] = {
+        int(k): v for k, v in (old.get("g") or {}).items() if str(k).isdigit() and isinstance(v, str)
+    } if isinstance(old.get("g"), dict) else {}
     if keep:
         ss().saved_forgotten = False
         if saved is not None and "a" in saved:
@@ -1501,6 +1534,8 @@ def connect_canvas(url: str, token: str, saved: dict | None = None, keep: bool =
                    "n": list(ss()["not_submitted"]["canvas"])[-MAX_IGNORED:], **parley_saved_fields()}
         if ss()["finals"]["canvas"]:
             payload["f"] = ss()["finals"]["canvas"]
+        if ss()["finals_doubts"]["canvas"]:
+            payload["g"] = {str(k): v for k, v in ss()["finals_doubts"]["canvas"].items()}
         if saved is not None and isinstance(saved.get("i"), int):
             payload["i"] = saved["i"]        # the 90 days count from the first paste
         remember_connection(payload)
@@ -1826,6 +1861,7 @@ def canvas_panel() -> None:
             ss().setdefault("ignored", {})["canvas"] = {}
             ss().setdefault("not_submitted", {})["canvas"] = {}
             ss().setdefault("finals", {})["canvas"] = []
+            ss().setdefault("finals_doubts", {})["canvas"] = {}
             ss().canvas = None
             ss().canvas_profile = None
             ss().canvas_courses = []
@@ -2721,9 +2757,13 @@ def save_finals() -> None:
     if data is None:
         return
     rows = list(finals_rows())
-    while rows and remember.seal({**data, "f": rows}) is None:
-        rows.pop()
-    update_saved(f=rows)
+    doubts = {str(k): str(v) for k, v in list(finals_doubts().items())[-finals.MAX_FINALS:]}
+    while (rows or doubts) and remember.seal({**data, "f": rows, "g": doubts}) is None:
+        if rows:
+            rows.pop()
+        else:
+            doubts = {}
+    update_saved(f=rows, g=doubts)
 
 
 def _finals_changed(level: str, msg: str) -> None:
@@ -2769,20 +2809,42 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
     near = getattr(res, "near", {}) or {}
     old_days = {f.course_id: f.day() for f in finals.from_rows(old, ws.courses, week)}
     contradicted = {c for c, days in near.items() if days and c in old_days and old_days[c] not in days}
-    named = set(getattr(res, "doubted", set()) or set()) | read_ids | contradicted
+    doubted = (set(getattr(res, "doubted", set()) or set()) | contradicted) - read_ids
+    named = doubted | read_ids
     gone = [r for r in old if r[0] in named and r[0] not in read_ids]
     kept = [r for r in old if r[0] in (set(getattr(res, "mentioned", set()) or set()) - named)]
+    # A course this paste doubts loses an older announcement's date too (until a newer post or paste); one it
+    # names but can't read keeps its row marked "check it" in the plan, the chat and the calendar file.
+    doubts = finals_doubts()
+    before = dict(doubts)
+    for cid in read_ids:
+        doubts.pop(cid, None)
+    for cid in doubted:
+        doubts[cid] = ws.now.isoformat()
+    posted: dict = {}
+    announced = announced_finals(ws, week, posted=posted)
+    held = [cid for cid in held_announced(announced, posted) if cid in doubted and cid not in {r[0] for r in gone}]
+    marked = False
+    for r in kept:
+        try:
+            bits = int(r[6])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if not bits & finals.RECHECK_BIT:
+            r[6], marked = bits | finals.RECHECK_BIT, True
     removed = ((" Removed the earlier date of " + ", ".join(str(labels.get(r[0]) or r[1]) for r in gone[:6])
                 + ": this paste says it may have changed." if gone else "")
+               + (" Not using the date from a course announcement for " + ", ".join(
+                   str(labels.get(c) or c) for c in held[:6]) + ": this paste says it may have changed." if held else "")
                + (" Kept the earlier date of " + ", ".join(str(labels.get(r[0]) or r[1]) for r in kept[:6])
                   + ": this paste could not be read for it, so check it." if kept else ""))
-    if not res.finals and gone:
+    if not res.finals and (gone or kept or held or doubts != before):
         ss().setdefault("finals", {})[ss().source_mode] = [r for r in finals_rows() if r not in gone]
-        _finals_changed("warning", "No final could be read from that text." + problems + removed + note)
-        return
-    if not res.finals and kept:                    # nothing changes: say what was kept
-        ss().finals_flash, ss().finals_open = ("warning", "No final could be read from that text." + problems
-                                               + removed + note), True
+        if gone or marked or doubts != before:
+            _finals_changed("warning", "No final could be read from that text." + problems + removed + note)
+        else:                                      # nothing changes: say what was kept
+            ss().finals_flash, ss().finals_open = ("warning", "No final could be read from that text." + problems
+                                                   + removed + note), True
         return
     if not res.finals:
         mine = [s for c in ws.courses.values() for s in finals.subjects(c)][:8]
@@ -2830,6 +2892,7 @@ def read_finals_csv() -> None:
 
 def clear_finals() -> None:
     ss().setdefault("finals", {})[ss().source_mode] = []
+    finals_doubts().clear()
     _finals_changed("info", "Your pasted finals are cleared.")
 
 
@@ -2848,11 +2911,13 @@ def finals_box(plan: Plan) -> None:
     status = {cid: finals.final_status(c, week) for cid, c in ws.courses.items()}
     pasted = {f.course_id: f for f in finals.from_rows(finals_rows(), ws.courses, week)}
     unclear: dict = {}
-    announced = announced_finals(ws, week, unclear)
+    posted: dict = {}
+    announced = announced_finals(ws, week, unclear, posted)
+    held = held_announced(announced, posted)
     # the same courses as the "date not added" lines under the exam dates (not one with a dated Canvas final)
-    open_ = finals.tbd_courses(ws.courses.values(), week, set(pasted), ws.items.values())
-    only_announced = {cid: v for cid, v in announced.items() if cid in open_}
-    tbd = [cid for cid in open_ if cid not in announced]
+    open_ = finals.tbd_courses(ws.courses.values(), week, set(pasted), ws.items.values(), count_dup_of=finals.ID_PREFIX)
+    only_announced = {cid: v for cid, v in announced.items() if cid in open_ and cid not in held}
+    tbd = [cid for cid in open_ if cid not in announced or cid in held]
     if not (pasted or tbd or only_announced or demo):
         return                                # none of these courses has an MIT final: nothing to say
     labels = getattr(plan, "labels", None) or ws.labels()
@@ -2872,6 +2937,7 @@ def finals_box(plan: Plan) -> None:
                          + (f" · ⚠️ from a course announcement ({md(ann[1])}): check it on finalexams.mit.edu" if ann
                             else f" · {md(finals.room_text(f.room))}" if f.room else " · room not found")
                          + (f" · ⚠️ {md(f.note)}" if f.note else "")
+                         + (" · ⚠️ a later paste could not be read for it: check it" if f.recheck else "")
                          + (f" · ⚠️ a course announcement ({md(other[1])}) says {md(finals.when_text(other[0]))}: "
                             "check with the teaching team" if other is not None and finals.disagree(f, other[0])
                             else f" · ⚠️ a course announcement ({md(unclear[f.course_id])}) may change it: check with the "
@@ -2879,7 +2945,9 @@ def finals_box(plan: Plan) -> None:
                          + (" (started)" if f.started(ws.now, ws.tzname) else ""))
         for cid in sorted(tbd, key=lambda c: str(labels.get(c) or c)):
             lines.append(f"- **{md(labels.get(cid) or ws.courses[cid].name)}**: exam week, date not added yet: "
-                         "paste it below")
+                         + ("your paste says it may have changed, so the date in an older course announcement "
+                            f"({md(announced[cid][1])}) is not used: check finalexams.mit.edu or ask the teaching team"
+                            if cid in held else "paste it below"))
         if lines:
             st.markdown("\n".join(lines))
         none = sorted(str(labels.get(c) or ws.courses[c].name) for c, s in status.items() if s == "none" and c not in pasted)

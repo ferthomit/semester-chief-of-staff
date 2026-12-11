@@ -2428,3 +2428,124 @@ def test_review13_a_csv_row_the_reader_cannot_use_drops_the_old_date(monkeypatch
 def test_review13_an_unread_layout_with_the_same_date_keeps_the_old_one(monkeypatch):
     kept, flash = _repaste(monkeypatch, _PAGE_OLD, "Tuesday, December 15\n15.401 Managerial Finance\nE99-101")
     assert "15.401" in kept and "Kept the earlier date of 15.401" in flash
+
+
+# Round 13b (a two-way check of round 13 and the integration review): each fix also keeps the dates it must keep.
+@pytest.mark.parametrize("title,text", [
+    ("Final exam", "Hi all,\nPlease disregard the final exam date in last week's announcement, which was copied from "
+                   "last year's syllabus. We will post the correct date as soon as the Registrar confirms it."),
+    ("Final exam date", "Please disregard the final exam date I posted last week: it came from last year's schedule."),
+    ("Final exam", "The final exam date and location will be confirmed by the Registrar."),
+    ("Final exam", "Our final exam date and room will be announced by the Registrar."),
+    ("Final exam", "The final exam time and place will be posted on Canvas."),
+    ("Final exam", "If you have a conflict with the final exam on Thursday, December 17, please email me by Friday."),
+])
+def test_review13b_a_newer_post_that_withdraws_or_doubts_the_date_still_hides_it(title, text):
+    assert _announced([_ann(97, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {}
+
+
+@pytest.mark.parametrize("line", [
+    "We will not be rescheduling the final exam for travel, so please plan accordingly.",
+    "Requests for rescheduling must go through Student Support Services (S3).",
+    "Postponement requests must be approved by S3.",
+    "If you have already filled out the conflict survey, please ignore this email.",
+    "If you already submitted your DAS letter, please ignore this message.",
+    "Students with DAS accommodations for extended time will take the exam on Tuesday, December 15, 1:30-6:00 PM "
+    "in E99-110.",
+    "If you have a conflict with the final exam on Tuesday, December 15, please email me by Friday.",
+    "Please ignore the exam date in last year's syllabus.",
+])
+def test_review13b_a_policy_or_sitting_line_keeps_the_date(line):
+    assert _announced([_ann(96, 1, "Final exam logistics", f"Hi everyone,\n{_R11_GOOD}\n{line}\nGood luck!",
+                            "2026-12-09T15:00:00+00:00")]) == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+
+
+@pytest.mark.parametrize("text", [
+    "If you have a conflict with the final exam on Tuesday, December 15, please email me by Friday.",
+    "Students with DAS accommodations for extended time will take the exam on Tuesday, December 15, 1:30-6:00 PM.",
+    "We will not be rescheduling the final exam for travel, so please book flights after it.",
+    "Please fill out the final exam conflict survey by Friday.\nIf you have already filled it out, please ignore this email.",
+])
+def test_review13b_a_newer_post_that_repeats_or_keeps_the_date_keeps_the_older_one(text):
+    assert _announced([_ann(95, 1, "Final exam", text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {
+        "15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Fri 12/4", "")}
+
+
+@pytest.mark.parametrize("second", ["15.401 no in-person final, take-home handed out in recitation",
+                                    "15.401 take-home now, see lecture slides",
+                                    "15.401 online final - Zoom link in the recitation notes"])
+def test_review13b_a_typed_note_about_the_final_itself_drops_the_old_date(monkeypatch, second):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, second)
+    assert "15.401" not in kept and "Removed the earlier date of 15.401" in flash
+
+
+def test_review13b_a_calendar_event_under_the_canvas_final_still_flags_the_pasted_one():
+    from chief.models import CalendarEvent
+    for ev_at, due in ((datetime(2026, 12, 16, 18, 30, tzinfo=timezone.utc), datetime(2026, 12, 17, 4, 59, tzinfo=timezone.utc)),
+                       (datetime(2026, 12, 17, 14, 0, tzinfo=timezone.utc), datetime(2026, 12, 16, 17, 0, tzinfo=timezone.utc))):
+        f = finals.read_paste("15.401\tManagerial Finance\tE99-101\tWed 12/16/2026\t9:00 AM–12:00 PM", COURSES, WEEK, NOW).finals[0]
+        pasted = finals.item_for(f, C401, "America/New_York")
+        ev = normalize.event_item(CalendarEvent(id="event:58", title="Final Exam", start_utc=ev_at, end_utc=None,
+                                                course_id=1), COURSES)
+        normalize.dedupe([pasted, _canvas_final(1, due, aid=77), ev])
+        assert any(str(x).startswith("date_conflict:calendar_event") for x in pasted.flags)
+
+
+def _app_state(monkeypatch, anns=()):
+    import app
+    state = _SS(source_mode="canvas", finals={}, done_ids={})
+    monkeypatch.setattr(app, "ss", lambda: state)
+    monkeypatch.setattr(app, "PUBLIC_FINALS", True)
+    ws = _ws_with([])
+    ws.announcements = {a.id: a for a in anns}
+    state.plan_ws = ws
+    return app, state, ws
+
+
+@pytest.mark.parametrize("second", [_PAGE + "15.401\tManagerial Finance\tTBA\tTBA\tTBA", "15.401 rescheduled, see email"])
+def test_review13b_a_date_the_paste_removed_does_not_come_back_from_an_older_post(monkeypatch, second):
+    app, state, ws = _app_state(monkeypatch, [_R12_OLD])
+    app.read_finals(_PAGE_OLD)
+    app.read_finals(second)
+    app.apply_finals(ws)
+    assert "registrar:1" not in ws.items and 1 in ws.finals_tbd
+
+
+def test_review13b_a_newer_post_after_the_doubting_paste_is_used(monkeypatch):
+    newer = _ann(94, 1, "Final exam", "Our final exam is on Thursday, December 17, 9:00 AM - 12:00 PM.",
+                 "2026-12-08T15:00:00+00:00")                                       # after NOW, when the paste was read
+    app, state, ws = _app_state(monkeypatch, [_R12_OLD, newer])
+    app.read_finals("15.401 rescheduled, see email")
+    app.apply_finals(ws)
+    assert finals.flag_value(ws.items["registrar:1"], "final_from") == "Tue 12/8"
+
+
+def test_review13b_a_kept_row_says_check_it_everywhere_until_a_readable_paste(monkeypatch):
+    from chief import ask
+    from chief.sources.ics import export_ics
+    app, state, ws = _app_state(monkeypatch)
+    app.read_finals(_PAGE_OLD)
+    app.read_finals("Tuesday, December 15\n15.401 Managerial Finance\nE99-101")
+    app.apply_finals(ws)
+    it = ws.items["registrar:1"]
+    assert summary.FINAL_RECHECK in summary.final_tags(it)
+    assert "could not be read" in ask._final_check(it)
+    assert "check date" in export_ics([it], tzname="America/New_York")
+    assert finals.from_rows(state.finals["canvas"], COURSES, WEEK)[0].recheck      # remembered with the row
+    app.read_finals("15.401 Tue 12/15 1:30pm-4:30pm E99-101")
+    app.apply_finals(ws)
+    assert summary.final_tags(ws.items["registrar:1"]) == []
+
+
+def test_review13b_after_clear_the_canvas_final_comes_back_not_an_older_post(monkeypatch):
+    canvas = _canvas_final(1, datetime(2026, 12, 16, 17, 0, tzinfo=timezone.utc))
+    app, state, ws = _app_state(monkeypatch, [_R12_OLD])
+    ws.items[canvas.id] = canvas
+    app.read_finals("15.401 Wed 12/16 9am-12pm E99-101")
+    app.apply_finals(ws)
+    ws.rank()                                       # dedupe: the Canvas final is a copy of the pasted one
+    assert normalize.is_duplicate(ws.items[canvas.id])
+    state.finals["canvas"] = []                     # Clear, seen by a workspace that still has the old marks
+    app.apply_finals(ws)                            # (the Calendar tab's own copy)
+    assert "registrar:1" not in ws.items and 1 not in ws.finals_tbd
+    assert not normalize.is_duplicate(ws.items[canvas.id])

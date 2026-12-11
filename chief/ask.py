@@ -307,6 +307,8 @@ def _final_check(it) -> str:
     check = flag_value(it, "final_check")
     if check:
         return f"{check}: check with the teaching team"
+    if flag_value(it, "final_recheck"):
+        return "a later paste could not be read for it: check it on finalexams.mit.edu"
     return "outside exam week: check it on finalexams.mit.edu" if flag_value(it, "final_note") else ""
 
 

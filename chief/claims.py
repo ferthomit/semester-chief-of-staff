@@ -47,7 +47,14 @@ def _sentences(a: Announcement) -> list[str]:
 def mentions(sentence: str, item: Item) -> bool:
     """Does this sentence name this item? ("PS6" names "Problem Set 6"; "the policy paper"
     names "Final Policy Paper".)"""
-    t = norm(item.title).split()
+    title_text = item.title or ""
+    if getattr(item, "source", "") == "registrar":    # "Final exam (E51-345)", "(4 rooms)": the room is not the name
+        title_text = re.sub(r"\s*\([^)]*\)\s*$", "", title_text)
+        from . import finals                           # late import: finals imports models only
+        year = item.due_utc.year if item.due_utc is not None else None
+        rest = finals._ANN_OTHER_DIRECT.sub(" ", sentence)
+        return finals._mentions_final(rest, year)      # not "The final exam review session moved", "Final Exam 2024"
+    t = norm(title_text).split()
     if not t:
         return False
     s = norm(sentence)
@@ -82,6 +89,7 @@ def find(items: Iterable[Item], announcements: Iterable[Announcement],
     for it in items:
         if not it.done:
             by_course.setdefault(it.course_id, []).append(it)
+    from . import finals                               # late import: finals imports models only
     out: dict[str, list[dict]] = {}
     for a in announcements:
         cands = by_course.get(a.course_id)
@@ -89,8 +97,10 @@ def find(items: Iterable[Item], announcements: Iterable[Announcement],
             continue
         for sent in _sentences(a):
             changed = bool(CHANGE.search(sent))
+            moved = bool(finals._ANN_POST_DOUBT.search(sent))   # a final: "extended time for DAS" is no change
             for it in cands:
-                if mentions(sent, it) and (changed or other_date(sent, it, a.posted_utc or now if now else None, tzname)):
+                ch = moved if getattr(it, "source", "") == "registrar" else changed
+                if mentions(sent, it) and (ch or other_date(sent, it, a.posted_utc or now if now else None, tzname)):
                     lst = out.setdefault(it.id, [])
                     if len(lst) < MAX_CLAIMS_PER_ITEM and all(c["announcement"] != a.id for c in lst):
                         lst.append({"announcement": a.id, "course": a.course_name, "excerpt": sent[:220]})

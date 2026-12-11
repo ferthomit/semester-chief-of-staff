@@ -875,26 +875,53 @@ def finals_rows() -> list:
     return ss().setdefault("finals", {}).setdefault(ss().source_mode, [])
 
 
+def announced_finals(ws: Workspace, week, unclear: dict | None = None) -> dict:
+    """{course id: (final, "Wed 12/9")} from the course's own announcements (chief/finals.py, code only).
+    `unclear` gets {course id: "Wed 12/9"} for a course whose newest post about the final can't be read."""
+    try:
+        return finals.from_announcements((getattr(ws, "announcements", None) or {}).values(), ws.courses, week, ws.tzname,
+                                         unclear_out=unclear)
+    except Exception as e:                    # never lose the plan over an announcement
+        log_failure("announced_finals", e)
+        return {}
+
+
 def apply_finals(ws: Workspace) -> bool:
-    """Put the finals the student pasted into the workspace as exams (chief/finals.py), and note the
-    MIT courses whose exam-week final has no date yet (ws.finals_tbd, shown under the exam dates).
-    A final that has started is left out (no "past due" exam; one whose time was not read counts until
-    the end of its day). True if the plan must be rebuilt."""
+    """Put the finals the student pasted into the workspace as exams (chief/finals.py), then the ones a
+    course announced (for a course with no pasted row; a pasted row the announcement disagrees with is
+    flagged "check with the teaching team"), and note the MIT courses whose exam-week final has no date
+    yet (ws.finals_tbd, shown under the exam dates). A final that has started is left out (no "past due"
+    exam; one whose time was not read counts until the end of its day). True if the plan must be rebuilt."""
     week = finals.exam_week(ws.now) if PUBLIC_FINALS else None
     rows = finals.from_rows(finals_rows(), ws.courses, week)
+    unclear: dict = {}
+    announced = announced_finals(ws, week, unclear) if week is not None else {}
     want = {}
     for f in rows:
         c = ws.courses.get(f.course_id)
         if c is not None and not f.started(ws.now, ws.tzname):
             it = finals.item_for(f, c, ws.tzname)
+            other = announced.get(f.course_id)
+            if other is not None and finals.disagree(f, other[0]):
+                it.flags.append(f"final_check:a course announcement ({other[1]}) says {finals.when_text(other[0])}")
+            elif other is None and f.course_id in unclear:
+                it.flags.append(f"final_check:a course announcement ({unclear[f.course_id]}) may change it")
             want[it.id] = it
-    tbd = finals.tbd_courses(ws.courses.values(), week, [f.course_id for f in rows], ws.items.values())
+    pasted_ids = {f.course_id for f in rows}
+    open_ = finals.tbd_courses(ws.courses.values(), week, pasted_ids, ws.items.values())   # no pasted or Canvas date
+    for cid, (f, when) in announced.items():
+        c = ws.courses.get(cid)
+        if cid in open_ and c is not None and not f.started(ws.now, ws.tzname):
+            it = finals.item_for(f, c, ws.tzname, announced=when)
+            want[it.id] = it
+    tbd = {cid: v for cid, v in open_.items() if cid not in announced}
     tbd_changed = tbd != (getattr(ws, "finals_tbd", None) or {})
     ws.finals_tbd = tbd
     have = {iid: it for iid, it in ws.items.items() if finals.is_final_item(it)}
 
     def sig(d: dict) -> dict:
-        return {iid: (it.due_utc, it.time_known, it.title, tuple(f for f in it.flags if not str(f).startswith("date_conflict:")))
+        skip = ("date_conflict:", "duplicate_of:", claims.FLAG)
+        return {iid: (it.due_utc, it.time_known, it.title, tuple(f for f in it.flags if not str(f).startswith(skip)))
                 for iid, it in d.items()}
     if sig(want) == sig(have):
         return tbd_changed
@@ -972,6 +999,18 @@ def refresh_plan() -> None:
     ss().plan = rebuilt(ws, plan)
 
 
+def _recheck_all() -> None:
+    """Check-ins and pasted finals into every workspace on screen; one that is not the plan's is ranked
+    again when they changed it (the plan's is rebuilt by refresh_plan)."""
+    plan_ws = ss().get("plan_ws")
+    for ws in _workspaces():
+        if apply_checkins(ws) and ws is not plan_ws:
+            try:
+                ws.rank()
+            except Exception as e:
+                log_failure("rank", e)
+
+
 def mark_done(iid: str, label: str) -> None:
     status = "open"
     for ws in _workspaces():
@@ -980,8 +1019,7 @@ def mark_done(iid: str, label: str) -> None:
             status = it.status
     ss().done_ids[iid] = {"label": label[:200], "status": status}
     ss().checkin_choices = []
-    for ws in _workspaces():
-        apply_checkins(ws)
+    _recheck_all()
     refresh_plan()
 
 
@@ -992,6 +1030,7 @@ def _undo_done(iid: str) -> None:
         if it is not None and "checked_in_done" in it.flags:
             it.flags.remove("checked_in_done")
             it.status = str(info.get("status") or "open")
+    _recheck_all()
     refresh_plan()
 
 
@@ -1012,8 +1051,7 @@ def save_ignored() -> None:
 
 def ignore_item(iid: str, label: str) -> None:
     ignored_now()[iid] = {"label": label[:200]}
-    for ws in _workspaces():
-        apply_checkins(ws)
+    _recheck_all()
     refresh_plan()
     save_ignored()
 
@@ -2473,21 +2511,29 @@ def _due(r, tzname: str) -> str:
 
 
 def claim_badge(plan: Plan, it) -> None:
-    """Another source disagrees with this item's date (code-matched): say so, keep the Canvas date."""
+    """Another source disagrees with this item's date (code-matched): say so, keep the Canvas date. A
+    pasted final a course announcement disagrees with says so too (chief/finals.py, code-made text)."""
+    check = finals.flag_value(it, "final_check") if finals.is_final_item(it) else ""
+    if check:
+        st.markdown(f":orange[⚠️ **Check this date:** {md(check)}.] Check with the teaching team; the date above "
+                    "is the one in the final exam schedule you pasted.")
     if not claims.has_claim(it):
         return
+    pasted = finals.is_final_item(it)
+    announced = pasted and bool(finals.flag_value(it, "final_from"))
+    source = ("a course announcement" if announced else "the final exam schedule you pasted" if pasted else "Canvas")
     found = (getattr(plan, "claims", None) or {}).get(it.id) or []
-    if found:
-        st.markdown(":orange[⚠️ **Check this date:** an announcement may change it.] The date above is the one in "
-                    "Canvas; the app does not change dates from announcements.")
+    if found and not check:              # a disputed pasted final already says so, once
+        st.markdown(":orange[⚠️ **Check this date:** another announcement may change it.] The date above is from "
+                    "a course announcement: check it on finalexams.mit.edu." if announced else
+                    ":orange[⚠️ **Check this date:** an announcement may change it.] The date above is the one in "
+                    f"{source}; the app does not change dates from announcements.")
         for c in found[:2]:
             st.caption(f"{md(c.get('course'))} announcement: “{md(str(c.get('excerpt') or '')[:200])}”")
-    pasted = finals.is_final_item(it)
     for src, other, known in normalize.date_conflicts(it)[:2]:
         where = {"syllabus": "the syllabus", "canvas_assignment": "Canvas"}.get(src, "a calendar event")
         st.markdown(f":orange[⚠️ **Check this date:** {where} gives {md(summary.short_when(other, plan.tzname, known))}.] "
-                    + ("The date above is the one in the final exam schedule you pasted." if pasted
-                       else "The date above is the one in Canvas."))
+                    f"The date above is the one in {source}.")
 
 
 def _ranked_index(plan: Plan) -> dict:
@@ -2684,12 +2730,11 @@ def _finals_changed(level: str, msg: str) -> None:
     ss().finals_flash = (level, msg)
     ss().finals_open = True
     save_finals()
-    for ws in _workspaces():
-        apply_checkins(ws)
+    _recheck_all()
     refresh_plan()
 
 
-def read_finals(text: str | None = None, sample: bool = False) -> None:
+def read_finals(text: str | None = None, sample: bool = False, cut: bool = False) -> None:
     """Read the finals the student pasted (the form) or the demo's made-up sample. Code only; the
     pasted text is not kept, only the rows read (one per course; a new row replaces the old one)."""
     ws = ss().get("plan_ws")
@@ -2710,7 +2755,9 @@ def read_finals(text: str | None = None, sample: bool = False) -> None:
         return
     labels = ws.labels()
     note = (f" {res.others} other subject{'s' if res.others != 1 else ''} left out (not your courses)."
-            if res.others else "") + (" Only the first 20,000 characters were read." if res.truncated else "")
+            if res.others else "") + (" Only the first part of the file was read: tick Show only my exams on "
+                                      "finalexams.mit.edu and download it again." if cut
+                                      else " Only the first 20,000 characters were read." if res.truncated else "")
     problems = (" " + " ".join(f"{p}." for p in res.problems[:4])) if res.problems else ""
     if not res.finals:
         mine = [s for c in ws.courses.values() for s in finals.subjects(c)][:8]
@@ -2723,7 +2770,8 @@ def read_finals(text: str | None = None, sample: bool = False) -> None:
     rows = [r for r in finals_rows() if not (isinstance(r, list) and r and r[0] in {f.course_id for f in res.finals})]
     rows = [f.to_row() for f in res.finals] + rows
     ss().setdefault("finals", {})[ss().source_mode] = rows[:finals.MAX_FINALS]
-    read = "; ".join(f"{labels.get(f.course_id) or f.subject} {finals.when_text(f)}" + (f", {f.room}" if f.room else "")
+    read = "; ".join(f"{labels.get(f.course_id) or f.subject} {finals.when_text(f)}"
+                     + (f", {finals.room_text(f.room)}" if f.room else "")
                      for f in res.finals[:6])
     started = [str(labels.get(f.course_id) or f.subject) for f in res.finals if f.started(ws.now, ws.tzname)]
     where = ("They are in your plan, the exam dates and the calendar file." if not started
@@ -2733,6 +2781,26 @@ def read_finals(text: str | None = None, sample: bool = False) -> None:
     _finals_changed("success", ("Sample (made up): " if sample else "")
                     + f"read {len(res.finals)} final{'s' if len(res.finals) != 1 else ''}: {read}. "
                     + where + problems + note)
+
+
+def read_finals_csv() -> None:
+    """The CSV file from finalexams.mit.edu's Download CSV button: read like a paste (code only; the
+    file is not kept)."""
+    key = f"finals_csv_{ss().get('finals_csv_n', 0)}"
+    up = ss().get(key)
+    ss()["finals_csv_n"] = int(ss().get("finals_csv_n", 0)) + 1      # a fresh, empty uploader next time
+    if up is None:
+        return
+    try:
+        text, cut = finals.csv_rows(up.getvalue())
+    except Exception as e:
+        log_failure("read_finals_csv", e)
+        text, cut = "", False
+    if not text.strip():
+        ss().finals_flash, ss().finals_open = ("warning", "Could not read that file. Upload the CSV from "
+                                                          "finalexams.mit.edu, or paste the table."), True
+        return
+    read_finals(text, cut=cut)
 
 
 def clear_finals() -> None:
@@ -2754,25 +2822,39 @@ def finals_box(plan: Plan) -> None:
     demo = ss().source_mode == "demo"
     status = {cid: finals.final_status(c, week) for cid, c in ws.courses.items()}
     pasted = {f.course_id: f for f in finals.from_rows(finals_rows(), ws.courses, week)}
-    # the same courses as the "date TBD" lines under the exam dates (not one with a dated Canvas final)
-    tbd = list(finals.tbd_courses(ws.courses.values(), week, pasted, ws.items.values()))
-    if not (pasted or tbd or demo):
+    unclear: dict = {}
+    announced = announced_finals(ws, week, unclear)
+    # the same courses as the "date not added" lines under the exam dates (not one with a dated Canvas final)
+    open_ = finals.tbd_courses(ws.courses.values(), week, set(pasted), ws.items.values())
+    only_announced = {cid: v for cid, v in announced.items() if cid in open_}
+    tbd = [cid for cid in open_ if cid not in announced]
+    if not (pasted or tbd or only_announced or demo):
         return                                # none of these courses has an MIT final: nothing to say
     labels = getattr(plan, "labels", None) or ws.labels()
     head = f"🎓 Finals: exam week {week.label()}"
-    if pasted or tbd:
-        head += f" · {len(pasted) + len(tbd)} with a final" + (f", {len(tbd)} date TBD" if tbd else "")
+    if pasted or tbd or only_announced:
+        head += (f" · {len(pasted) + len(only_announced) + len(tbd)} with a final"
+                 + (f", {len(tbd)} date not added" if tbd else ""))
     with st.expander(head, expanded=bool(ss().pop("finals_open", False))):
         flash = ss().pop("finals_flash", None)
         if flash:
             getattr(st, flash[0])(md(flash[1]))
         lines = []
-        for f in sorted(pasted.values(), key=lambda f: f.start_utc):
+        for f in sorted(list(pasted.values()) + [v[0] for v in only_announced.values()], key=lambda f: f.start_utc):
+            ann = only_announced.get(f.course_id)
+            other = announced.get(f.course_id) if ann is None else None
             lines.append(f"- **{md(labels.get(f.course_id) or f.subject)}**: {md(finals.when_text(f))}"
-                         + (f" · {md(f.room)}" if f.room else " · room not found") + (f" · ⚠️ {md(f.note)}" if f.note else "")
+                         + (f" · ⚠️ from a course announcement ({md(ann[1])}): check it on finalexams.mit.edu" if ann
+                            else f" · {md(finals.room_text(f.room))}" if f.room else " · room not found")
+                         + (f" · ⚠️ {md(f.note)}" if f.note else "")
+                         + (f" · ⚠️ a course announcement ({md(other[1])}) says {md(finals.when_text(other[0]))}: "
+                            "check with the teaching team" if other is not None and finals.disagree(f, other[0])
+                            else f" · ⚠️ a course announcement ({md(unclear[f.course_id])}) may change it: check with the "
+                            "teaching team" if ann is None and other is None and f.course_id in unclear else "")
                          + (" (started)" if f.started(ws.now, ws.tzname) else ""))
         for cid in sorted(tbd, key=lambda c: str(labels.get(c) or c)):
-            lines.append(f"- **{md(labels.get(cid) or ws.courses[cid].name)}**: exam week, date TBD")
+            lines.append(f"- **{md(labels.get(cid) or ws.courses[cid].name)}**: exam week, date not added yet: "
+                         "paste it below")
         if lines:
             st.markdown("\n".join(lines))
         none = sorted(str(labels.get(c) or ws.courses[c].name) for c, s in status.items() if s == "none" and c not in pasted)
@@ -2787,12 +2869,16 @@ def finals_box(plan: Plan) -> None:
             st.button("Read this sample", key="finals_sample", on_click=read_finals, args=(sample, True))
         else:
             st.markdown(md_link("Open finalexams.mit.edu ↗", finals.SCHEDULE_URL)
-                        + " (MIT login), copy your finals and paste them here.")
+                        + " (MIT login), tick **Show only my exams**, then copy the table and paste it here, "
+                          "or click **Download CSV** and upload the file.")
         with st.form("finals_form", clear_on_submit=True, border=False):
             st.text_area("Your finals", key="finals_paste", height=100, max_chars=finals.MAX_PASTE,
-                         placeholder="Paste your rows from finalexams.mit.edu (one course per line), or type them:\n"
-                                     "15.401 Mon 12/14 9am-12pm E51-345")
+                         placeholder="Paste the table from finalexams.mit.edu (Subject, Title, Location, Date, Time), "
+                                     "or type one course per line:\n15.401 Mon 12/14 9am-12pm E51-345")
             st.form_submit_button("Read my finals", on_click=read_finals)
+        if not demo:
+            st.file_uploader("Or upload the CSV from the page's Download CSV button", type=["csv"],
+                             key=f"finals_csv_{ss().get('finals_csv_n', 0)}", on_change=read_finals_csv)
         st.caption("Read by code on this server, never by an AI. Only the subject, date, time and room of your "
                    "own courses are kept (this session" + ("" if demo else ", and this browser with Remember me")
                    + "); the pasted text is not.")
@@ -2998,9 +3084,13 @@ def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
         except (OverflowError, ValueError):
             continue
         if today <= d <= last:
-            tag = "deadline (syllabus)" if it.source == "syllabus" else "deadline"
+            tag = ("exam" if finals.is_final_item(it) else "deadline (syllabus)" if it.source == "syllabus"
+                   else "deadline")
+            notes = summary.final_tags(it)
+            if claims.has_claim(it) and summary.FINAL_DISPUTED not in notes:
+                notes = ["check this date"] + notes
             rows.append((d, it.due_utc, _clock(it.due_utc, tz) if it.time_known else "time TBC",
-                         tag, it.title, labels.get(it.course_id) or it.course_name))
+                         tag, it.title + "".join(f" ({t})" for t in notes), labels.get(it.course_id) or it.course_name))
     for ev in ws.calendar:
         try:
             d = ev.all_day_date if (ev.all_day and ev.all_day_date) else local_day(ev.start_utc, tz)
@@ -3008,6 +3098,8 @@ def agenda_rows(ws: Workspace, extra: list, own: list) -> list[tuple]:
             continue
         if ev.source == "ics" and not ss().get("show_calendar", True):
             continue                       # the student switched their own calendar off
+        if ev.id in ws.items and is_duplicate(ws.items[ev.id]):
+            continue                       # a Canvas event a pasted final replaced (the final says "check this date")
         if today <= d <= last:
             tag = ("exam" if ev.id in ws.items else "personal" if ev.source == "ics"
                    else "class" if ev.course_id is not None else "event")

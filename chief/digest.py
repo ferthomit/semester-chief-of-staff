@@ -180,11 +180,24 @@ def make_plan(src, *, cfg, horizon: int, now: Optional[datetime] = None):
             _rerank(ws, horizon)
             plan = build_plan(ws, plan.mode, plan.usage)
     if _public_finals():
-        # MIT courses whose final is in exam week with no date yet: the same "date TBD" lines as the app
-        # (no pasted schedule here: the email never sees the student's paste)
+        # MIT courses whose final is in exam week: the date a course announced (as in the app), else the same
+        # "date not added yet" lines (no pasted schedule here: the email never sees the student's paste)
         from chief import finals
-        ws.finals_tbd = finals.tbd_courses(ws.courses.values(), finals.exam_week(ws.now), [], ws.items.values())
-        if ws.finals_tbd:
+        week = finals.exam_week(ws.now)
+        open_ = finals.tbd_courses(ws.courses.values(), week, [], ws.items.values())   # no Canvas date either
+        announced = {cid: v for cid, v in finals.from_announcements(ws.announcements.values(), ws.courses, week,
+                                                                     ws.tzname).items() if cid in open_}
+        for cid, (f, when) in announced.items():
+            if not f.started(ws.now, ws.tzname):
+                it = finals.item_for(f, ws.courses[cid], ws.tzname, announced=when)
+                ws.items[it.id] = it
+        ws.finals_tbd = {cid: v for cid, v in open_.items() if cid not in announced}
+        if announced:                     # new exams: rank again (dedupe included)
+            if horizon != DEFAULT_HORIZON:
+                _rerank(ws, horizon)
+            else:
+                ws.rank()
+        if ws.finals_tbd or announced:
             new = build_plan(ws, plan.mode, plan.usage)
             new.trace, new.warnings, new.flags = plan.trace, plan.warnings, plan.flags
             plan = new

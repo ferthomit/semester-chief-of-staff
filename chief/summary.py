@@ -172,25 +172,38 @@ def _title(s: str, n: int = 70) -> str:
 # dates are often out of date, so the student should know where the date came from.
 SYLLABUS_ONLY = "only in the syllabus, may be wrong"
 FINAL_CHECK = "outside exam week: check it on finalexams.mit.edu"   # a pasted final dated off exam week
+FINAL_ANNOUNCED = "from a course announcement: check it on finalexams.mit.edu"   # no pasted schedule behind it
+FINAL_DISPUTED = "a course announcement may change it: check with the teaching team"
+
+
+def final_tags(it) -> list[str]:
+    """The tags of a final from the Registrar's schedule or a course announcement (chief/finals.py)."""
+    if getattr(it, "source", "") != "registrar":
+        return []
+    flags = [str(f) for f in it.flags or []]
+    return ([FINAL_CHECK] if any(f.startswith("final_note:") for f in flags) else []) \
+        + ([FINAL_ANNOUNCED] if any(f.startswith("final_from:") for f in flags) else []) \
+        + ([FINAL_DISPUTED] if any(f.startswith("final_check:") for f in flags) else [])
 
 
 def _tags(r: Ranked) -> list[str]:
     it = r.item
     tags: list[str] = []                 # only what the student must act on (the source is in the details)
-    if has_claim(it):
+    if has_claim(it) and FINAL_DISPUTED not in final_tags(it):
         tags.append("check this date")
     elif any(str(f).startswith("date_warning:") for f in it.flags or []):
         tags.append("check the syllabus date")     # a vague date (checks panel: "Dates another source disagrees with")
     if it.source == "syllabus":
         tags.append(SYLLABUS_ONLY)
-    if it.source == "registrar" and any(str(f).startswith("final_note:") for f in it.flags or []):
-        tags.append(FINAL_CHECK)
+    tags += final_tags(it)
     return tags
 
 
 _SPOKEN_TAG = {"check this date": "check this date", "check the syllabus date": "check the syllabus date",
                SYLLABUS_ONLY: "only in the syllabus, so it may be wrong",
-               FINAL_CHECK: "outside exam week, so check it"}
+               FINAL_CHECK: "outside exam week, so check it",
+               FINAL_ANNOUNCED: "from a course announcement, so check it",
+               FINAL_DISPUTED: "a course announcement may change it, so check with the teaching team"}
 HORIZON_DAYS = 21
 
 
@@ -248,7 +261,7 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
               spoken_names: Optional[dict[int, tuple]] = None,
               tbd_finals: Optional[dict[int, tuple]] = None) -> Week:
     """`tbd_finals`: {course id: (exam week, spoken exam week)} for MIT courses with a final in exam week
-    and no date yet (chief/finals.py): listed under the exam dates as "Final exam: exam week ..., date TBD",
+    and no date yet (chief/finals.py): listed under the exam dates as "Final exam: exam week ..., date not added yet",
     unless the course already has a dated final exam."""
     labels = labels or {}
 
@@ -306,11 +319,12 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
         from .names import strip_course
         title = _title(strip_course(it.title, cs[1], cs[2]), 50)
         name = f"{label} {title}".strip()
-        only = it.source == "syllabus"
-        exams.append(f"{name} {when}" + (f" ({SYLLABUS_ONLY})" if only else ""))
+        tags = (["check this date"] if has_claim(it) and FINAL_DISPUTED not in final_tags(it) else []) \
+            + ([SYLLABUS_ONLY] if it.source == "syllabus" else []) + final_tags(it)
+        exams.append(f"{name} {when}" + "".join(f" ({t})" for t in tags))
         say = ((spoken_names or {}).get(it.course_id) or (it.course_name or label, ""))[0]
         exams_spoken.append(f"{say}: {_say_title(title)}, {natural_when(it.due_utc, now, tz, it.time_known)}"
-                            + (f", {_SPOKEN_TAG[SYLLABUS_ONLY]}" if only else ""))
+                            + "".join(f", {_SPOKEN_TAG[t]}" for t in tags))
         if len(exams) >= MAX_EXAMS:
             break
     # tbd_finals already leaves out a course whose own final is dated from exam week on
@@ -319,9 +333,9 @@ def summarize(ranked: list[Ranked], now: datetime, tz: str, labels: Optional[dic
         if len(exams) >= MAX_EXAMS:
             break
         label = labels.get(cid) or ""
-        exams.append(f"{label} Final exam: exam week {span}, date TBD".strip())
+        exams.append(f"{label} Final exam: exam week {span}, date not added yet (🎓 Finals)".strip())
         say = ((spoken_names or {}).get(cid) or (label, ""))[0]
-        exams_spoken.append(f"{say}: final exam in exam week, {said}, date to be confirmed")
+        exams_spoken.append(f"{say}: final exam in exam week, {said}, its date is not added yet")
     return Week(urgent_title=f"Priorities by {end.strftime('%a')} {end.month}/{end.day}",
                 urgent=[L(r) for r in urgent_r],
                 important=[L(r) for r in important_r],
@@ -347,9 +361,10 @@ def more_line(w: Week) -> str:
 
 
 def horizon_text(ln: Line) -> str:
-    """'Tue 12/22 · FIN 520: Valuation project: final report'."""
+    """'Tue 12/22 · FIN 520: Valuation project: final report', then its tags ("(check this date)")."""
     course_title, _, when = ln.text.rpartition(" – ")
-    return f"{when} · {course_title}" if course_title else ln.text
+    tags = "".join(f" ({t})" for t in ln.tags)
+    return (f"{when} · {course_title}" if course_title else ln.text) + tags
 
 
 def past_line(w: Week) -> str:

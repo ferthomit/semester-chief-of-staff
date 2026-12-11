@@ -812,7 +812,8 @@ def export_ics(
         seen.add(item.id)
         only_syllabus = item.source == "syllabus"     # not posted in Canvas: said in the title and first line
         registrar = item.source == "registrar"        # a final pasted from MIT's schedule: its real length and room
-        off_week = registrar and bool(_flag(item, "final_note"))   # read outside exam week: check it
+        off_week = registrar and bool(_flag(item, "final_note") or _flag(item, "final_check")
+                                      or _flag(item, "final_from"))   # outside exam week, or not from the schedule: check it
         timed = item.time_known and item.kind == "exam"
         when = ("due midnight" if at_midnight else f"due {local.hour % 12 or 12}:{local.minute:02d} "
                 f"{'AM' if local.hour < 12 else 'PM'}") if item.time_known and not timed else "due"
@@ -835,7 +836,7 @@ def export_ics(
             ev.add("duration", _exam_length(item) if registrar else timedelta(minutes=15))
             room = _flag(item, "room") if registrar else ""
             if room:
-                ev.add("location", _clean(room)[:40])
+                ev.add("location", _clean(room)[:200])   # up to 6 rooms (finals.rooms_ok): never cut inside one
         else:
             ev.add("dtstart", day)  # a date value -> DTSTART;VALUE=DATE (all-day)
             ev.add("dtend", day_after)
@@ -849,9 +850,17 @@ def export_ics(
             lines.insert(0, "Only in the syllabus, not posted in Canvas: this date may be wrong. "
                             "Check Canvas or ask the instructor.")
         if registrar:
-            lines.insert(0, "From the MIT final exam schedule you pasted (finalexams.mit.edu).")
-            if off_week:
-                lines.insert(1, "Outside exam week: check this date on finalexams.mit.edu.")
+            announced, check = _flag(item, "final_from"), _flag(item, "final_check")
+            head = [f"From a course announcement posted {announced}, not the MIT final exam schedule: check it on "
+                    "finalexams.mit.edu." if announced else "From the MIT final exam schedule you pasted (finalexams.mit.edu)."]
+            if check:
+                head.append(f"Check this date: {check}. Check with the teaching team.")
+            if _flag(item, "final_note"):
+                head.append("Outside exam week: check this date on finalexams.mit.edu.")
+            rooms = _flag(item, "room")
+            if ", " in rooms:
+                head.append(f"Rooms: {rooms} (yours is one of them).")
+            lines[0:0] = [_clean(x) for x in head]
         if item.evidence:
             lines.append(_clean(f"From the syllabus (date read by code): {item.evidence}")[:600])
         if item.points is not None:

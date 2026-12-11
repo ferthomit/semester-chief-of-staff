@@ -2358,3 +2358,73 @@ def test_review12b_a_canvas_final_at_another_time_the_same_day_is_flagged(title)
     pasted = finals.item_for(finals.read_paste("15.401 Wed 12/16 9am-12pm E99-101", COURSES, WEEK, NOW).finals[0], C401)
     normalize.dedupe([pasted, item])
     assert any(str(f).startswith("date_conflict:") for f in pasted.flags)
+
+
+# Round 13 (third review of round 12): what a newer post or a re-paste says about the final must reach the plan.
+@pytest.mark.parametrize("title,text", [
+    ("Final exam", "Due to the snowstorm, we are postponing the final exam."),
+    ("Final exam", "We will postpone the final exam."), ("Final exam", "We're rescheduling the final exam because of the storm."),
+    ("Final exam", "Heads up: we are delaying the final exam by a day."),
+    ("Final exam", "Please ignore the date on the old announcement."),
+    ("Final exam", "Please ignore the date in my previous announcement."),
+    ("Final exam", "Hi class, the exam date is now Thursday, December 17."),
+    ("Final exam", "Because several of you have other exams that day, we'll hold the exam on Thursday, December 17."),
+    ("Final exam", "To give you more time to study, the exam is going to be on Thursday, December 17."),
+    ("Final exam", "The registrar posted the exam schedule: ours is Thursday, December 17, 9:00 AM - 12:00 PM."),
+    ("Final exam", "If you have a conflict with the final exam on Thursday, December 17, please email me by Friday."),
+    ("Final exam", "DAS students and everyone else: the final exam is on Thursday, December 17."),
+])
+def test_review13_a_newer_post_that_moves_postpones_or_retracts_hides_the_old_date(title, text):
+    assert _announced([_ann(98, 1, title, text, "2026-12-10T15:00:00+00:00"), _R12_OLD]) == {}
+
+
+@pytest.mark.parametrize("line", [
+    "Exam instructions will be posted on Canvas.", "Your exam room will be posted on Canvas.",
+    "Graded exams will be posted on Gradescope.", "Phones must be switched off.",
+    "Please do not change seats once the exam starts.", "The exam is three hours long.", "You will have three hours.",
+    "If you have a conflict with the final exam, please email me by Friday.",
+    "Please ignore the date on the old practice exam.", "Please ignore the time limit printed on the practice exam.",
+])
+def test_review13_an_ordinary_logistics_line_keeps_the_date(line):
+    assert _announced([_ann(99, 1, "Final exam logistics", f"Hi everyone,\n{_R11_GOOD}\n{line}\nGood luck!",
+                            "2026-12-09T15:00:00+00:00")]) == {"15.401_FA26": ("Tue 12/15, 1:30pm–4:30pm", "Wed 12/9", "")}
+
+
+@pytest.mark.parametrize("second", [
+    _PAGE + "15.401\tManagerial Finance\t\t\t\n15.414\tFinancial Management\tE99-233\tThu 12/17/2026\t9:00 AM–12:00 PM",
+    "15.401 Managerial Finance\nThis exam has been moved to Thursday, December 17.",
+    "15.401\nRescheduled to Thu 12/17", "15.401 Managerial Finance\nTBA (was Tue 12/15)",
+    "15.401 Thu 9am-12pm E99-101", "15.401 is Thursday not Tuesday", "15.401 9am-12pm E99-101",
+    "Wednesday, December 16\n15.401 Managerial Finance 9:00 AM–12:00 PM E99-101",
+    "15.401\nManagerial Finance\nE99-101\nWed 12/16/2026\n9:00 AM–12:00 PM",
+    "15.401 Wed 12/16 9am-12pm E99-101; 15.414 Thu 12/17 9am-12pm E99-233",
+])
+def test_review13_a_re_paste_that_doubts_or_contradicts_the_old_date_drops_it(monkeypatch, second):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, second)
+    assert "15.401" not in kept and "Removed the earlier date of 15.401" in flash
+
+
+@pytest.mark.parametrize("second", ["15.401 Wed 12/16 9am-12pm E99-101\n15.401 practice exam online",
+                                    "15.401 Wed 12/16 9am-12pm E99-101\n15.401 office hours online",
+                                    "15.401 Wed 12/16 9am-12pm E99-101\n15.401 formula sheet updated"])
+def test_review13_a_line_about_homework_or_office_hours_is_not_a_note_on_the_final(second):
+    got, res = _read(second)
+    assert got == {"15.401_FA26": ("Wed 12/16, 9am–12pm", "E99-101", "")} and res.problems == []
+
+
+@pytest.mark.parametrize("second", ["15.401 and 15.414: TBA", "15.401 and 15.414 finals TBA"])
+def test_review13_a_line_saying_two_courses_are_tba_drops_both(monkeypatch, second):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, second)
+    assert kept == set()
+
+
+def test_review13_a_csv_row_the_reader_cannot_use_drops_the_old_date(monkeypatch):
+    text, _ = finals.csv_rows(b"Subject,Title,Location,Date,Time\n15.401,Managerial Finance,E99-101,Wed 12/16/2026\n"
+                              b"15.414,Financial Management,E99-233,Fri 12/18/2026,9:00 AM-12:00 PM\n")
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, text)
+    assert kept == {"15.414"} and "Removed the earlier date of 15.401" in flash
+
+
+def test_review13_an_unread_layout_with_the_same_date_keeps_the_old_one(monkeypatch):
+    kept, flash = _repaste(monkeypatch, _PAGE_OLD, "Tuesday, December 15\n15.401 Managerial Finance\nE99-101")
+    assert "15.401" in kept and "Kept the earlier date of 15.401" in flash

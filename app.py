@@ -2763,8 +2763,13 @@ def read_finals(text: str | None = None, sample: bool = False, cut: bool = False
     # off exam week) loses its older row. One it names in a layout the reader can't use (the date on
     # another line) keeps it, and the message says so.
     read_ids = {f.course_id for f in res.finals}
-    named = set(getattr(res, "doubted", set()) or set()) | read_ids
     old = [r for r in finals_rows() if isinstance(r, list) and r]
+    # An unread layout that puts another date next to a course ("Wednesday, December 16" above its card,
+    # "Thu 12/17 15.401 ...") contradicts its kept date: that one is removed too.
+    near = getattr(res, "near", {}) or {}
+    old_days = {f.course_id: f.day() for f in finals.from_rows(old, ws.courses, week)}
+    contradicted = {c for c, days in near.items() if days and c in old_days and old_days[c] not in days}
+    named = set(getattr(res, "doubted", set()) or set()) | read_ids | contradicted
     gone = [r for r in old if r[0] in named and r[0] not in read_ids]
     kept = [r for r in old if r[0] in (set(getattr(res, "mentioned", set()) or set()) - named)]
     removed = ((" Removed the earlier date of " + ", ".join(str(labels.get(r[0]) or r[1]) for r in gone[:6])

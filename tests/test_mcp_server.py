@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -41,10 +42,13 @@ def test_list_courses_over_the_protocol_uses_demo_data():
     assert "Jordan" in text and "course_count" in text
 
 
+# A midterm 5 days from today (Dec 10: a fixed Thu Dec 10, 2026, 7 PM date failed once that evening came).
+_MID = (datetime.now(ZoneInfo("America/New_York")) + timedelta(days=5)).date()
+MIDTERM = f"Midterm exam: {_MID:%A, %B} {_MID.day}, {_MID.year} at 7:00 PM"
 SNAP = {
     "profile": {"id": 1, "name": "Test Student", "primary_email": "t@example.edu", "time_zone": "America/New_York"},
     "courses": [{"id": 101, "name": "Course 101", "course_code": "C101",
-                 "syllabus_body": "<p>Midterm exam: Thursday, December 10, 2026 at 7:00 PM in room 1.</p>"}],
+                 "syllabus_body": f"<p>{MIDTERM} in room 1.</p>"}],
     "assignments": {"101": []}, "announcements": [], "calendar_events": [],
 }
 
@@ -52,8 +56,7 @@ SNAP = {
 def test_refresh_keeps_syllabus_deadlines_and_moves_now(monkeypatch):
     monkeypatch.setattr(mcp_server, "_SOURCE", DemoSource(SNAP))
     assert "Midterm" in mcp_server.get_syllabus(101)
-    out = mcp_server.add_syllabus_deadline(101, "Midterm exam", "exam",
-                                           "Midterm exam: Thursday, December 10, 2026 at 7:00 PM")
+    out = mcp_server.add_syllabus_deadline(101, "Midterm exam", "exam", MIDTERM)
     assert not out.startswith("Error"), out
     first = mcp_server.ws()
     syllabus_ids = [k for k, v in first.items.items() if v.source == "syllabus"]

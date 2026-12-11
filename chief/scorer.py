@@ -159,12 +159,19 @@ def rank(items: list[Item], now: datetime, tzname: Optional[str], horizon_days: 
             else:
                 bucket = "later"
         if not it.time_known:
-            reasons.append("time not found in what you pasted: check finalexams.mit.edu" if it.source == "registrar"
+            reasons.append("time not given in the announcement: check finalexams.mit.edu"
+                           if it.source == "registrar" and any(str(f).startswith("final_from:") for f in it.flags)
+                           else "time not found in what you pasted: check finalexams.mit.edu" if it.source == "registrar"
                            else "time not given (syllabus): confirm in class or on Canvas")
         if it.source == "syllabus":
             reasons.append("found in the syllabus, not posted on Canvas as an assignment")
+        elif it.source == "registrar" and any(str(f).startswith("final_from:") for f in it.flags):
+            reasons.append("from a course announcement, not the MIT final exam schedule: check it on finalexams.mit.edu")
         elif it.source == "registrar":
             reasons.append("from the MIT final exam schedule you pasted (finalexams.mit.edu)")
+        for f in it.flags:
+            if str(f).startswith("final_check:"):
+                reasons.append(f"{str(f).split(':', 1)[1]}: check with the teaching team")
         for f in it.flags:
             if f.startswith("date_warning:"):
                 reasons.append(f"date check: {f.split(':', 1)[1]}")

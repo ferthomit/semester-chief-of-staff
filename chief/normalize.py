@@ -386,7 +386,9 @@ _NOT_THE_FINAL_OUT = re.compile(r"\b(?:review|prep(?:aration)?|study\s+guide|(?:
                                 r"|sign[-\s]?ups?|q\s*&\s*a|info(?:rmation)?|registration|grades?|scores?|feedback"
                                 r"|projects?|presentations?|essays?|reports?|submissions?|make[-\s]?ups?|peer"
                                 r"|sheets?|packets?|pre-?reads?|readings?|extra\s+credit|logistics|instructions?"
-                                r"|room\s+assignments?|seating|uploads?)\b", re.I)
+                                r"|room\s+assignments?|seating|uploads?|honou?r\s+codes?|pledges?|acknowledg\w*"
+                                r"|attendance|check[-\s]?ins?|integrity|statements?|seat\s+selections?|polic(?:y|ies)"
+                                r"|agreements?|consent)\b", re.I)
 # What the final exam is called: "Final Exam ...", "Final Test", a title that is just "Final" (maybe after the
 # course code, before a dash or a note), or "Exam 3 (Final)". Not "final" describing other work: "Final
 # Assignment", "Final Problem Set", "Problem Set 9 (Final)", "Final Pitch".
@@ -417,6 +419,16 @@ def is_plain_final(title: str) -> bool:
     named = (_FINAL_EXAM_NAME.search(outside) or just
              or (_EXAM_NOUN.search(outside) and _FINAL_IN_BRACKETS.search(t)))
     return bool(named) and not _NOT_THE_FINAL_ANY.search(t) and not _NOT_THE_FINAL_OUT.search(outside)
+
+
+MIN_FINAL_QUIZ_POINTS = 10    # a Canvas quiz that is the final itself carries points; an honor-code form does not
+
+
+def is_final_exam_item(it: Item) -> bool:
+    """A Canvas exam, or a graded quiz (MIN_FINAL_QUIZ_POINTS or more), that is the final itself."""
+    if not is_plain_final(it.title or ""):
+        return False
+    return it.kind == "exam" or (it.kind == "quiz" and (it.points is None or it.points >= MIN_FINAL_QUIZ_POINTS))
 
 
 def same_exam(a: Item, b: Item) -> bool:
@@ -561,11 +573,14 @@ def _pasted_finals(kept: list[Item]) -> None:
         if sum(1 for q in pasted if q.course_id == p.course_id) != 1:
             continue
         for it in kept:
-            if it is p or it.course_id != p.course_id or it.kind != "exam" or it.source == "registrar":
+            if it is p or it.course_id != p.course_id or it.kind not in ("exam", "quiz") or it.source == "registrar":
                 continue
             if is_duplicate(it) or not is_plain_final(it.title or ""):
                 continue
             if it.due_utc is not None and abs((it.due_utc - p.due_utc).total_seconds()) > MOVED_EXAM_DAYS * 86400:
+                continue
+            if not is_final_exam_item(it):
+                _flag_date_conflict(p, it)       # an ungraded "Final Exam" quiz: kept, and the pasted date says check
                 continue
             it.flags.append(f"duplicate_of:{p.id}")
             _flag_date_conflict(p, it)

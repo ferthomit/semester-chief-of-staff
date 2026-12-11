@@ -17,13 +17,26 @@ Code only: no AI, no network.
   Rooms are kept only when they match a room pattern (letters, digits, '.', '-' and spaces), so no
   pasted text reaches the page, the calendar file or the AI.
 
-Until a date is pasted, a course with a final shows "Final exam: exam week Mon 12/14 – Fri 12/18,
-date TBD" in the week's exam dates (chief/summary.py).
+Dec 10 (Thom's real page, seen at last): finalexams.mit.edu is a table, Subject | Title | Location |
+Date | Time ("15.401 | Managerial Finance | E51-315, E51-325 | Wed 12/16/2026 | 9:00 AM–12:00 PM"),
+with a Download CSV button. A copied row reads in full, the Location cell's rooms included (a big
+class sits in several rooms: all are kept, the student's is one of them); a copy that puts each cell on
+its own line is put back into rows under the page's own column header (`_regroup_cells`), and the CSV
+file reads the same way (`csv_text`).
+- A course's own announcements can date its final too (`from_announcements`, code only): the newest
+  announcement about the final exam, if it names exactly one exam-week date. It fills a course with no
+  pasted row, and is shown next to a pasted row that disagrees with it ("check with the teaching team").
+
+Until a date is pasted or announced, a course with a final shows "Final exam: exam week Mon 12/14 –
+Fri 12/18, date not added yet" in the week's exam dates (chief/summary.py).
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from functools import lru_cache
@@ -43,6 +56,8 @@ MAX_PASTE = 20_000                   # characters read from a paste
 MAX_LINES = 600
 MAX_FINALS = 12                      # finals kept (one per course)
 MAX_ROOM = 24
+MAX_ROOMS = 6                        # rooms kept for one final (a big class listed in several rooms)
+MAX_CSV_BYTES = 200_000
 MARGIN_DAYS = 3                      # dates this close to exam week are read (tagged "check it")
 LOOKAHEAD_DAYS = 60                  # the exam week is shown from this many days before it
 
@@ -153,7 +168,7 @@ _DATE_PATTERNS = (
 MAX_DATES_PER_LINE = 40              # a line with more dates than this is not a schedule row
 # "9:00", "1.30", "9am", "4:30 p.m.", "8:00:00 PM" (a spreadsheet cell: the seconds are skipped)
 _T = r"(\d{1,2})(?:[:.]([0-5]\d)(?::[0-5]\d)?(?!\d))?\s*([ap])?\.?\s?(?:m\b\.?)?"
-_TIME_RANGE = re.compile(r"(?<![\d:/.\-])" + _T + r"\s*(?:-|to|until|through|thru)\s*" + _T + r"(?![\d/])", re.I)
+_TIME_RANGE = re.compile(r"(?<![\d:/.\-])" + _T + r"\s*(?:-|to|until|through|thru)\s*" + _T + r"(?![\d/:])", re.I)
 _TIME_ONE = re.compile(r"(?<![\d:/.\-])(\d{1,2})(?:(?::([0-5]\d)(?::[0-5]\d)?(?!\d))\s*([ap])?\.?\s?(?:m\b\.?)?"
                        r"|(?:\.([0-5]\d)(?!\d))?\s*([ap])\.?\s?m\b\.?)", re.I)
 _CELL_TIME = re.compile(r"^\s*" + _T + r"\s*$", re.I)        # a table cell holding one time ("1:30 PM")
@@ -166,9 +181,20 @@ _ROOM_MIT = re.compile(r"(?<![\w\-])((?:[NEW]{1,2}\d{1,2}[A-Z]?|\d{1,2}[A-Z]?)-\
 _ROOM_NAMED = re.compile(r"\b(Johnson (?:Athletic Center|Ice Rink|Track)|Rockwell Cage|duPont (?:Gym(?:nasium)?|Athletic Center)"
                          r"|Walker Memorial|Kresge Auditorium)\b", re.I)
 _ROOM_LABEL = re.compile(r"\b(?:Room|Rm\.?|Location)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9.\-]{0,15})")
+# The page's shorthand for a big class's rooms: "E99-101/102/103/104" is E99-101, E99-102, E99-103, E99-104.
+_SLASH_ROOMS = re.compile(r"(?<![\w\-/])((?:[NEW]{1,2}\d{1,2}[A-Z]?|\d{1,2}[A-Z]?)-)(\d{3}[A-Z]?)((?:\s?/\s?\d{3}[A-Z]?)+)"
+                          r"(?![\w\-/])")
+
+
+def _expand_rooms(ln: str) -> str:
+    return _SLASH_ROOMS.sub(lambda m: ", ".join(m.group(1) + n.strip() for n in [m.group(2)] + m.group(3).split("/")
+                                                if n.strip()), ln)
+
+
 _ROOM_SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .\-]{0,%d}$" % (MAX_ROOM - 1))
 _DASHES = str.maketrans({"\u2013": "-", "\u2014": "-", "\u2012": "-", "\u2011": "-", "\u2010": "-", "\u2212": "-",
-                         "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\t": " | "})   # a tab ends a table cell
+                         "\u00a0": " ", "\u202f": " ", "\u2009": " ", "\t": " | ",
+                         "\u0096": "-", "\u0097": "-"})   # en/em dash of a cp1252 file read as latin-1   # a tab ends a table cell
 _NOON = re.compile(r"\b(?:12\s*)?noon\b", re.I)
 _TBA_WORD = re.compile(r"\b(?:TBA|TBD|to be (?:announced|determined|confirmed|arranged)|not (?:yet )?scheduled|arranged"
                        r"|by arrangement|arr\.|n/a|no (?:final|exam))(?!\w)", re.I)
@@ -195,7 +221,7 @@ _CANCEL_HEAD = re.compile(r"\b(?:ha(?:ve|s) been|are|were|is)\s+(?:cancel|postpo
 # 1:30 PM"): never general page text, and it counts even with no date, time or room in it.
 _CHANGE = re.compile(r"\b(?:moved|changed|rescheduled|relocated|instead|cancel(?:l)?ed|postponed|tentative(?:ly)?"
                      r"|provisional|unconfirmed|tbc|new (?:room|time|date|location|start)"
-                     r"|now (?:in|at|on|starts?|begins?|is|\d))\b", re.I)
+                     r"|now (?:in|at|on|starts?|begins?|is|\d|(?:mon|tue|wed|thu|fri|sat|sun)\w*))\b", re.I)
 # A cancellation policy or a negation, not a note on a row or a heading ("In case of a weather emergency,
 # exams may be postponed.", "No cancellations").
 _CANCEL_POLICY = re.compile(r"^\W*(?:if|in case|in the event|unless|should)\b"
@@ -204,12 +230,30 @@ _CANCEL_POLICY = re.compile(r"^\W*(?:if|in case|in the event|unless|should)\b"
 _THIS_EXAM = re.compile(r"\b(?:this|the|your|that)\s+(?:exam|final|class|course|subject)\b|^\W*(?:cancel|postpon)", re.I)
 _CANCEL_NONE = re.compile(r"^\W*(?:there (?:are|have been|were) )?no (?:final )?(?:exams? (?:have been |were |are |is )?)?"
                           r"(?:cancel|postpon)", re.I)
-# A weekly class meeting naming a course ("15.401 MW 10:00-11:30 E62-276", "office hours"): not about its final.
+# A weekly class meeting naming a course ("15.401 MW 10:00-11:30 E99-276", "office hours"): not about its final.
 _MEETING = re.compile(r"\b(?:MW|MWF|TR|TTh|TuTh|MTWRF|MTWR|TRF|WF|MF|office hours?|lectures?|lec|recitations?"
                       r"|lab|meets|class(?:es)?)\b", re.I)
 _EXAM_WORD = re.compile(r"\b(?:exams?|finals?)\b", re.I)
 # "2 hours", "3 hrs": an exam's length next to its start.
-_DURATION = re.compile(r"\b([1-5](?:\.5)?)\s*(?:hours?|hrs?\.?|h)\b", re.I)
+_DURATION = re.compile(r"(?<![\d.,])\b([1-5](?:\.5)?)\s*(?:hours?|hrs?\.?|h)\b", re.I)
+_MINUTES = re.compile(r"(?<![\d.,])\b(\d{2,3})[\s-]*min(?:ute)?s?\b", re.I)
+_COMPOUND = re.compile(r"(?<![\d.,])\b([1-5])\s*(?:hours?|hrs?\.?|h)\s*(?:and\s*)?(\d{1,2})\s*(?:min(?:ute)?s?|m)\b",
+                       re.I)
+
+
+def _length(text: str) -> Optional[int]:
+    """The exam's length in minutes ("2 hours", "150 minutes", "2 hours 30 minutes", "2.5 h"), or None
+    when there is none or two different ones ("2 hours plus 15 minutes reading time")."""
+    found = list(_COMPOUND.finditer(text))
+    rest = text
+    for m in found:
+        rest = rest.replace(m.group(0), " ")
+    if re.search(r"\d\s*(?:hours?|hrs?\.?|h)\s*\d", rest, re.I):
+        return None                  # "2 h 30": not read
+    vals = ({int(m.group(1)) * 60 + int(m.group(2)) for m in found}
+            | {int(float(m.group(1)) * 60) for m in _DURATION.finditer(rest)}
+            | {int(m.group(1)) for m in _MINUTES.finditer(rest)})
+    return vals.pop() if len(vals) == 1 else None
 # A time zone after a time ("1:30 PM EST - 3:30 PM EST").
 _ZONE = re.compile(r"\b(?:E[SD]?T|eastern(?:\s+(?:standard|daylight))?(?:\s+time)?|boston time|local time)\b\.?", re.I)
 # A label in front of a time cell ("Start: 1:30 PM", "End: 3:30 PM").
@@ -378,6 +422,10 @@ def _join_time_cells(text: str) -> tuple[str, bool]:
     return " | ".join(out), unclear
 
 
+_CUT_END = re.compile(r"\d\s*(?:[ap]\.?m\.?)?\s*-\s*\d{1,2}:\d?\s*(?:\||$)"
+                      r"|\d\s*(?:[ap]\.?m\.?)?\s*(?:-|\bto\b|\buntil\b|\btill\b|\bthrough\b)\s*(?:\||$)", re.I)
+
+
 def _times(text: str) -> tuple[Optional[time], Optional[time], bool]:
     """(start, end, several times) of the exam time in `text` (dates already blanked out). A range needs
     a colon or am/pm ("9:00-12:00", "9am-12pm"), so dates ("12-14") and rooms ("10-250") are never read as
@@ -387,12 +435,17 @@ def _times(text: str) -> tuple[Optional[time], Optional[time], bool]:
     text, unclear = _join_time_cells(_ZONE.sub(" ", _MIDNIGHT.sub(" ", text)))
     if unclear:
         return None, None, True
+    if _CUT_END.search(text):
+        return None, None, False         # "1:30 PM–4:", "1:30 PM–4:3": a selection that stopped inside the cell
     found: list[tuple[time, time]] = []
     spans: list[tuple[int, int]] = []
     skipped = seven = period = False
     for m in _TIME_RANGE.finditer(text):
         spans.append(m.span())
         h1, m1, a1, h2, m2, a2 = m.groups()
+        if m1 and a1 and not (m2 or a2):
+            skipped = True               # "9:00 AM–1": a cut end (a selection that stopped inside the cell)
+            continue
         if not (m1 or m2 or a1 or a2):
             skipped = True
             x, y = int(h1), int(h2)
@@ -435,8 +488,9 @@ def _times(text: str) -> tuple[Optional[time], Optional[time], bool]:
     if len(singles) > 1:
         return None, None, True          # "starts 1:30 PM ends 3:30 PM", "9:00 AM (arrive by 8:45 AM)": which?
     if singles:
-        d = _DURATION.search(text)       # "1:30 PM | 2 hours"
-        stop = ((datetime.combine(date.min, singles[0]) + timedelta(hours=float(d.group(1)))).time() if d else None)
+        n = _length(text)                # "1:30 PM | 2 hours", "1:30 PM | 2 hours 30 minutes"
+        stop = ((datetime.combine(date.min, singles[0]) + timedelta(minutes=n)).time()
+                if n and 30 <= n <= 360 else None)
         return singles[0], stop, False
     return None, None, False
 
@@ -625,7 +679,7 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
         return L                                                # no date on its line
     h = real[0]
     if (_HEDGE.search(read[max(0, h[0] - 40):h[0]].rsplit("|", 1)[-1]) or _HEDGE_ROW.search(rest)
-            or read[h[1]:].lstrip().startswith("?")):
+            or read[h[1]:].lstrip().startswith("?") or _date_change(rest)):     # "... E51-345 (moved to Thu)"
         L.unsure = "tentative:" + _day(h[2])                    # "(tentatively Tue Dec 15)", "Tue 12/15 (TBC)"
         return L
     if h[5]:
@@ -634,6 +688,9 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
     wd = {w.group(1).lower() for w in _WEEKDAY_WORD.finditer(_blank(read, [(h[0], h[1])]))}
     if wd and _WEEKDAYS[h[2].weekday()] not in wd:            # "Wed | Dec 14" (a Day column): last year's?
         L.unsure = "weekday:" + f"{sorted(wd)[0].title()} {h[2].month}/{h[2].day}"
+        return L
+    if wd - {_WEEKDAYS[h[2].weekday()]}:                      # "Tue 12/15/2026 (Wednesday)": moved?
+        L.unsure = "tentative:" + _day(h[2])
         return L
     if not h[3]:
         return L                                                # outside exam week (+- MARGIN_DAYS)
@@ -646,6 +703,201 @@ def _line(ln: str, pats: list, week: ExamWeek, other_subjects: set) -> _Line:
     if _TBA_TIME.search(own):
         L.start = L.end = None
     return L
+
+
+_HEADER_CELL = re.compile(r"^(?:subject|course|number|title|name|location|rooms?|date|day|time|times)$", re.I)
+_SUBJECT_COLS = ("subject", "course", "number")
+_DATE_COLS = ("date", "day")
+
+
+_ROOM_LIST_CELL = re.compile(r"^\s*(?:" + _ROOM_MIT.pattern + r")(?:(?:\s*[,;/]\s*|\s+)(?:" + _ROOM_MIT.pattern
+                             + r"))+\s*$")
+
+
+def _room_list(text: str, rooms: list[str]) -> bool:
+    """The row is a table row whose rooms all sit in one cell that holds nothing but those rooms and
+    commas ("E51-315, E51-325, E51-335"), as the page lists a big class's rooms. A label, a note, an old
+    or DAS room ("E51-345 (was E51-315)", "(DAS: 5-104)") or a room the reader does not know gives False."""
+    if " | " not in text:
+        return False
+    cells = [c for c in text.split(" | ") if any(r in c for r in rooms)]
+    if len(cells) != 1 or not _ROOM_LIST_CELL.match(cells[0]):
+        return False
+    return len(_ROOM_MIT.findall(cells[0])) == len(rooms)
+
+
+_ROOMISH = re.compile(r"(?<![\w\-])[NEW]{0,2}\d{1,2}[A-Z]?-[A-Z]{0,2}\d{2,4}[A-Z]?(?![\w\-])")
+
+
+_CHANGE_TARGET = re.compile(
+    r"^.{0,40}?(?:\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b|\b\d{1,2}/\d{1,2}\b|\b\d{1,2}(?::\d{2})?\s*[ap]\.?m\b"
+    r"|\b\d{1,2}:\d{2}\b|\b(?:morning|afternoon|evening|noon|day|date|time|week|earlier|later)\b"
+    r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d)", re.I)
+
+
+def _date_change(text: str) -> bool:
+    """A change note on the row's own line that may move its date or time ("(moved to Thursday)", "now at
+    1:30 PM", "new time: 1:30pm"). A room change ("room changed from E51-315 to E51-345", "moved from
+    E51-315") leaves the date: the reader then keeps no room."""
+    for m in _CHANGE.finditer(text):
+        w = m.group(0).lower()
+        if _CHANGE_TARGET.match(text[m.end():].split(" | ")[0]):
+            return True              # "relocated to Thursday", "moved to E51-345 on Wednesday", "New room and day:"
+        if w in ("relocated", "new room", "new location", "now in"):
+            continue
+        if re.search(r"\b(?:room|rooms|location)\s*$", text[max(0, m.start() - 12):m.start()], re.I):
+            continue
+        if _ROOMISH.match(re.sub(r"^\s*(?:from|to|into)\s+", "", text[m.end():m.end() + 30], flags=re.I).lstrip()):
+            continue
+        return True
+    return False
+
+
+_ROOM_JOIN = re.compile(r"\s*(?:[,+&/;]|\band\b|\bor\b|\()\s*", re.I)
+_ROOM_JOIN_BEFORE = re.compile(r"(\S+)\s*(?:[,+&/;]|\band|\bor)\s*$", re.I)
+_MONTH_WORD = re.compile(r"^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?$", re.I)
+
+
+def _benign(tok: str, rooms: list[str]) -> bool:
+    """A word next to a room that is not another room: a room the reader knows, a day, a date, a time, a
+    lowercase word ("(expected 3 hours)"). A name ("Kresge", "Walker", "Lobby"), a number or a group of
+    names ("A-L") is not."""
+    t = tok.strip("()[]{},;:.!?\"'")
+    if re.fullmatch(r"[A-Za-z]{1,2}\s*-\s*[A-Za-z]{1,2}", t):
+        return False                 # "(A-L)": a split by last name
+    return (not t or bool(re.fullmatch(r"[a-z][a-z'\-]*|(?:[ap]\.?m\.?|noon|midnight|tba|tbd)", t, re.I) and
+                          (t[0].islower() or re.fullmatch(r"[ap]\.?m\.?|noon|midnight|tba|tbd", t, re.I)))
+            or t.upper() in (r.upper() for r in rooms) or bool(_ROOM_MIT.fullmatch(t))
+            or bool(_WEEKDAY_WORD.fullmatch(t)) or bool(_MONTH_WORD.match(t)) or bool(re.match(r"\d{1,2}[/:.]\d", t))
+            or bool(_TIME_ONE.fullmatch(t)) or bool(_SUBJ.fullmatch(t.upper())) or bool(_FIELD_WORD.fullmatch(t)))
+
+
+def _unknown_room(text: str, rooms: list[str], week: Optional[ExamWeek] = None) -> bool:
+    """The room comes with something the reader does not know: in a table row, its cell holds more than
+    rooms ("32-123, 32-G449", "E51-345 (A-L), Walker (M-Z)", "10-250, Kresge", "E51-345, Lobby 7"); on a
+    typed line, a word joined to it that is not a room, day, date or time ("10-250 and Kresge")."""
+    if " | " not in text:
+        for r in rooms:
+            for m in re.finditer(re.escape(r), text):
+                after = text[m.end():]
+                j = _ROOM_JOIN.match(after)
+                if j and after[j.end():].split() and not _benign(after[j.end():].split()[0], rooms):
+                    return True
+                b = _ROOM_JOIN_BEFORE.search(text[:m.start()])
+                if b and not _benign(b.group(1), rooms):
+                    return True
+        return False
+    for c in text.split(" | "):
+        if any(r in c for r in rooms):
+            rest = c
+            if week is not None:
+                rest = _blank(rest, [(h[0], h[1]) for h in _date_hits(rest, week)])
+            for r in sorted(rooms, key=len, reverse=True):
+                rest = re.sub(re.escape(r), " ", rest, flags=re.I)
+            for pat in (_ROOM_NAMED, _TIME_RANGE, _TIME_ONE, _WEEKDAY_WORD, _ZONE, _FIELD_WORD):
+                rest = pat.sub(" ", rest)
+            if re.search(r"[A-Za-z0-9]", rest):
+                return True
+    return False
+
+
+def _subject_cell(cell: str) -> bool:
+    """A table cell holding one subject number and nothing else ("15.401", "6.1200J/18.062J")."""
+    c = cell.strip()
+    m = _SUBJ.match(c)
+    return bool(m) and len(c) <= 24 and bool(re.fullmatch(r"J?(?:/\S+)?", c[m.end():]))
+
+
+def _has_date(cell: str) -> bool:
+    return any(pat.search(cell) for pat, _ in _DATE_PATTERNS)
+
+
+def _regroup_cells(lines: list[str]) -> list[str]:
+    """finalexams.mit.edu copied with each table cell on its own line: under the page's column header, one
+    name per line ("Subject", "Title", "Location", "Date", "Time"), each run of that many lines becomes one
+    table row (cells joined by " | ", as a copied tab would be), as long as the run starts with a subject number, has a date in the date column and
+    no other subject number. The first run that does not fit (a missing or split cell) ends it, and the
+    lines from there are read as they are (nothing is guessed)."""
+    out: list[str] = []
+    i, n = 0, len(lines)
+    while i < n:
+        j = i
+        while j < n and j - i < 7 and _HEADER_CELL.match(lines[j]):
+            j += 1
+        cols = [c.strip().lower() for c in lines[i:j]]
+        if not (3 <= len(cols) <= 6 and any(c in _SUBJECT_COLS for c in cols) and any(c in _DATE_COLS for c in cols)):
+            out.extend(lines[i:max(j, i + 1)])
+            i = max(j, i + 1)
+            continue
+        k = len(cols)
+        si = next(x for x, c in enumerate(cols) if c in _SUBJECT_COLS)
+        di = next(x for x, c in enumerate(cols) if c in _DATE_COLS)
+        ti = next((x for x, c in enumerate(cols) if c in ("time", "times")), None)
+        li = next((x for x, c in enumerate(cols) if c in ("location", "room", "rooms")), None)
+        out.append(" | ".join(lines[i:j]))
+        i = j
+        while i + k <= n:
+            cells = lines[i:i + k]
+            if (any("|" in c or _HEADER_CELL.match(c) for c in cells) or not _subject_cell(cells[si])
+                    or not _has_date(cells[di]) or any(_subject_cell(c) for x, c in enumerate(cells) if x != si)
+                    or (ti is not None and not (_TIME_RANGE.search(cells[ti]) or _CELL_TIME.match(cells[ti])
+                                                or _TBA.search(cells[ti])))
+                    or (ti is not None and _has_date(cells[ti]))
+                    or (li is not None and not (_rooms(cells[li]) or _TBA.search(cells[li])))):
+                break                    # a missing cell: the next line ("Last updated 4:15 PM") is not its time
+            out.append(" | ".join(cells))
+            i += k
+    return out
+
+
+def csv_text(data: bytes) -> str:
+    return csv_rows(data)[0]
+
+
+def csv_rows(data: bytes) -> tuple[str, bool]:
+    """The CSV file from the page's Download CSV button, as tab-separated rows for `read_paste` (a cell's
+    line breaks become spaces). UTF-8 (with or without BOM), else cp1252 (an Excel re-save); a file over
+    MAX_CSV_BYTES is cut at its last whole line, and rows stop before MAX_PASTE characters (never a cut row).
+    A record whose cell count is not the table's (an unbalanced quote that swallowed the next rows) keeps
+    only its first cell, so its course is reported instead of read. Unparsable data gives ""."""
+    raw = bytes(data or b"")
+    cut = len(raw) > MAX_CSV_BYTES
+    if cut:
+        raw = raw[:MAX_CSV_BYTES].rsplit(b"\n", 1)[0]
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        try:
+            dialect = csv.Sniffer().sniff(text[:4000], delimiters=",;\t")
+        except csv.Error:
+            dialect = csv.excel
+        records = []
+        sep = getattr(dialect, "delimiter", ",")
+        for row in csv.reader(io.StringIO(text), dialect):
+            if any(c.strip() for c in row):
+                if len(records) >= MAX_LINES:
+                    cut = True               # a record past the limit (a file of exactly MAX_LINES is whole)
+                    break
+                # a cell holding a line break and a separator swallowed the next row (an unbalanced quote)
+                merged = any("\n" in c and sep in c for c in row)
+                records.append([" ".join(c.split()) for c in row] + ([""] if merged else []))
+    except (csv.Error, ValueError):
+        return "", False
+    widths = Counter(len(r) for r in records if len(r) > 1)
+    width = widths.most_common(1)[0][0] if widths else 1        # the table's width (a title line has one cell)
+    rows: list[str] = []
+    size = 0
+    for r in records:
+        line = r[0] if len(r) == 1 else "\t".join(r) if len(r) == width else r[0] + "\t(unreadable row)"
+        size += len(line) + 1
+        if size > MAX_PASTE:
+            cut = True
+            break
+        rows.append(line)
+    return "\n".join(rows), cut
 
 
 def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optional[datetime] = None) -> Reading:
@@ -670,8 +922,11 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
     raw = str(text or "")
     res.truncated = len(raw) > MAX_PASTE
     pats = _patterns(courses)
-    lines = [" ".join(_NOON.sub("12:00 PM", ln.translate(_DASHES)).split()) for ln in raw[:MAX_PASTE].splitlines()]
-    lines = [ln for ln in lines if ln.strip(" |•·*-")][:MAX_LINES]
+    cut = raw[:MAX_PASTE]
+    if res.truncated and "\n" in cut:
+        cut = cut.rsplit("\n", 1)[0]        # never a cut row ("1:30 PM–4:" would read as 1:30pm–4pm)
+    lines = [" ".join(_expand_rooms(_NOON.sub("12:00 PM", ln.translate(_DASHES))).split()) for ln in cut.splitlines()]
+    lines = _regroup_cells([ln for ln in lines if ln.strip(" |•·*-")][:MAX_LINES])
     if not lines or not pats:
         return res
     other_subjects: set[str] = set()
@@ -730,7 +985,7 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
             why = "elsewhere"
         for cid, s in L.mine:
             meeting = bool(_MEETING.search(L.text)) and not _EXAM_WORD.search(L.text) and not _CHANGE.search(L.text)
-            found.setdefault(cid, []).append((L.day, L.start, L.end, list(L.rooms), s, why, L.fields, meeting))
+            found.setdefault(cid, []).append((L.day, L.start, L.end, list(L.rooms), s, why, L.fields, meeting, L.text))
 
     tz = ZoneInfo(MIT_TZ)
     for cid, rows in found.items():
@@ -748,7 +1003,8 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
                 else f"{label}: several dates are on its line ({detail}): check it on finalexams.mit.edu" if kind == "dates"
                 else f"{label}: a line right under it was not read (a second room, time or date?): check it on "
                      f"finalexams.mit.edu, or {type_it}" if kind == "below"
-                else f"{label}: its date is not on its own line: {type_it}" if kind == "elsewhere"
+                else f"{label}: its date is not on its own line: upload the page's CSV (Download CSV), or {type_it}"
+                if kind == "elsewhere"
                 else f"{label}: another of your courses is on the same line: type one line per course, like "
                      f"{label} Mon 12/14 9am-12pm E51-345" if kind == "courses"
                 else f"{label}: its date looks tentative or old ({detail}): check it on finalexams.mit.edu"
@@ -769,29 +1025,35 @@ def read_paste(text: str, courses: dict[int, Course], week: ExamWeek, now: Optio
         d, s = dated[0][0], dated[0][4]
         other_days = sorted({r[0] for r in dated if r[0] != d})
         if other_days:
-            res.problems.append(f"{s}: another date was also found ({', '.join(_day(x) for x in other_days)}); "
-                                f"kept {_day(d)}: check it on finalexams.mit.edu")
+            res.problems.append(f"{s}: two dates found ({', '.join(_day(x) for x in [d] + other_days)}): check "
+                                f"yours on finalexams.mit.edu, or {type_it}")
+            continue
         same = [r for r in dated if r[0] == d]
         many_times = any(r[5] == "times" for r in same)
         starts = {r[1] for r in same if r[1] is not None}
         rooms = {r.upper(): r for row in same for r in row[3]}
         start, end = next(((r[1], r[2]) for r in same if r[1] is not None), (None, None))
-        room = next(iter(rooms.values())) if len(rooms) == 1 else ""
+        # Several rooms on the row's own line ("E51-315, E51-325, E51-335"): the page lists every room of a
+        # big class; all are kept (the student's is one of them). Rooms from different lines: reported.
+        listed = len(same) == 1 and 1 < len(rooms) <= MAX_ROOMS and _room_list(same[0][8], same[0][3])
+        unknown = any(_unknown_room(r[8], r[3], week) for r in same if r[3])   # "32-123, 32-G449", "10-250, Kresge"
+        room = ", ".join(rooms.values()) if not unknown and (len(rooms) == 1 or listed) else ""
         if len(starts) > 1 or many_times:
             start = end = None
-        several = " and ".join(w for w, many in (("times", len(starts) > 1 or many_times), ("rooms", len(rooms) > 1))
-                               if many)
+        several = " and ".join(w for w, many in (("times", len(starts) > 1 or many_times),
+                                                 ("rooms", (len(rooms) > 1 and not listed) or unknown)) if many)
         if several:
             res.problems.append(f"{s}: several {several} are listed for it ({_day(d)}): check yours on "
                                 f"finalexams.mit.edu")
-        if start is not None and end is None:
-            end = next((b for a, b in PERIODS if a == start), None)
+        if start is not None and end is None and not any(_ANN_LENGTH_WORD.search(_OFFICE_HOURS.sub(" ", r[8]))
+                                                         for r in same):
+            end = next((b for a, b in PERIODS if a == start), None)   # no length on the row ("two hours" is one)
         start_local = datetime.combine(d, start or PERIODS[0][0], tz)   # no time read: the first period
         end_utc = (datetime.combine(d, end, tz).astimezone(timezone.utc) if start is not None and end is not None
                    else None)
         note = "" if week.first <= d <= week.last else "outside exam week: check it"
         res.finals.append(Final(cid, s, start_local.astimezone(timezone.utc), end_utc, start is not None,
-                                room[:MAX_ROOM], note))
+                                room, note))
     res.finals.sort(key=lambda f: f.start_utc)
     res.finals = res.finals[:MAX_FINALS]
     return res
@@ -820,11 +1082,32 @@ def from_rows(rows: object, courses: Optional[dict[int, Course]], week: Optional
         day = start.astimezone(ZoneInfo(MIT_TZ)).date()
         if not (week.first - timedelta(days=MARGIN_DAYS) <= day <= week.last + timedelta(days=MARGIN_DAYS)):
             continue
-        if (room and not _ROOM_SAFE.match(room)) or cid in seen or (courses is not None and cid not in courses):
+        if (room and not rooms_ok(room)) or cid in seen or (courses is not None and cid not in courses):
             continue
         seen.add(cid)
         out.append(Final(cid, subject, start, end, bool(known), room, "outside exam week: check it" if note else ""))
     return out
+
+
+def disagree(a: Final, b: Final) -> bool:
+    """Two finals of one course on different days, or starting at different times when both are known
+    (an end is not compared: one source may give only the start, the other fills the Registrar's period)."""
+    if a.day() != b.day():
+        return True
+    return a.time_known and b.time_known and a.start_utc != b.start_utc
+
+
+def rooms_ok(room: str) -> bool:
+    """A kept room: one room ("E51-345"), or up to MAX_ROOMS rooms listed as "E51-315, E51-325"."""
+    parts = str(room).split(", ")
+    return len(parts) <= MAX_ROOMS and all(_ROOM_SAFE.match(p) for p in parts)
+
+
+def room_text(room: str) -> str:
+    """"room E51-345", or "rooms E51-315, E51-325 (yours is one of them)"."""
+    if ", " in room:
+        return f"rooms {room} (yours is one of them)"
+    return f"room {room}" if room else ""
 
 
 def when_text(f: Final) -> str:
@@ -842,22 +1125,28 @@ def _clock(d: datetime) -> str:
     return f"{h}{'' if d.minute == 0 else f':{d.minute:02d}'}{'am' if d.hour < 12 else 'pm'}"
 
 
-def item_for(f: Final, course: Course, tzname: Optional[str] = None) -> Item:
+def item_for(f: Final, course: Course, tzname: Optional[str] = None, announced: str = "") -> Item:
     """The final as a plan item: an exam with the Registrar's time, ranked and exported like any exam.
     With no time read, it is due at the end of its day in the student's time zone (`tzname`), so every
-    view and the calendar file show that day."""
+    view and the calendar file show that day. `announced` ("Wed 12/9"): read from a course announcement
+    posted that day, not from the student's paste."""
     flags = [f"day:{f.day().isoformat()}"] + ([f"room:{f.room}"] if f.room else [])
+    if announced:
+        flags.append("final_from:" + announced)
     if f.end_utc:
         flags.append(f"ends:{f.end_utc.isoformat()}")
     if f.note:
         flags.append("final_note:" + f.note)
     return Item(
         id=f"{ID_PREFIX}{course.id}", course_id=course.id, course_name=course.name,
-        title="Final exam" + (f" ({f.room})" if f.room else ""), kind="exam", source=SOURCE,
+        title="Final exam" + (f" ({f.room.count(', ') + 1} rooms)" if ", " in f.room else f" ({f.room})" if f.room
+                              else ""), kind="exam", source=SOURCE,
         due_utc=f.cutoff(tzname),
         time_known=f.time_known, points=None, status="open", url=None,
-        description=f"From your MIT final exam schedule (finalexams.mit.edu), as you pasted it: {when_text(f)}"
-                    + (f", room {f.room}" if f.room else "") + ".",
+        description=(f"From a course announcement posted {announced}: {when_text(f)}. Not from the MIT final exam "
+                     f"schedule: check it on finalexams.mit.edu." if announced
+                     else f"From your MIT final exam schedule (finalexams.mit.edu), as you pasted it: {when_text(f)}"
+                     + (f", {room_text(f.room)}" if f.room else "") + "."),
         flags=flags)
 
 
@@ -873,19 +1162,419 @@ def flag_value(it: Item, name: str) -> str:
     return ""
 
 
+_ANN_FINAL = re.compile(r"\bfinal\s+exam(?:ination)?s?\b", re.I)
+# A post about something else than the final itself ("Final Exam Review Session", "Make-up final exam").
+_ANN_OTHER_WORDS = (r"(?:review|practice|mock|sample|past|previous|make-?up|conflict|das|alternate|alternative"
+                    r"|accommodations?|prep\w*|study|q\s*&\s*a|help|office hours?|tutorials?|recitations?)")
+_ANN_OTHER_TITLE = re.compile(r"\bfinal\s+exam\w*\s+(?:\w+\s+)?" + _ANN_OTHER_WORDS + r"\b|\b" + _ANN_OTHER_WORDS
+                              + r"\s+(?:\w+\s+)?(?:for\s+(?:the\s+)?)?final\s+exam", re.I)
+# A sentence about something else than the final's own date: a review, a practice exam, homework, a due
+# date, accommodations, another event of exam week.
+_ANN_OTHER = re.compile(r"\b(?:review|practice|mock|sample|past|previous|last year|homework|hw\d*|problem sets?"
+                        r"|psets?|assignments?|submit\w*|submissions?|uploads?|due|deadline|office hours?|recitations?"
+                        r"|study|prep\w*|q\s*&\s*a|help|sessions?|tutorials?|drop-?in|accommodations?|das|conflicts?"
+                        r"|make-?up|alternate|alternative|extensions?|grades?|graded|scores?|results?|returned"
+                        r"|solutions?|released?|posted|survey|evaluations?|project|paper|presentation|quiz(?:zes)?"
+                        r"|class(?:es)?|lectures?|break|vacation|holidays?|other)\b", re.I)
+# Doubt on a dated sentence: a change, a cancellation, TBA, a hedge, a negation, a condition, a question,
+# another section, a window of days rather than the day.
+_ANN_DOUBT = re.compile(_CHANGE.pattern + r"|" + _CANCEL.pattern + r"|" + _TBA_WORD.pattern + r"|\b" + _HEDGE_WORDS
+                        + r"|\b(?:was|originally|previously|formerly|old|new|now|probably|likely|maybe|possibly"
+                        r"|perhaps|might|may|could|expected|hope(?:fully)?|plan(?:ned|ning)?|not|never|no|unlike|if"
+                        r"|unless|except|stay tuned|announced later|week of|finals? week|exam (?:period|week)|starts?"
+                        r"|begins?|between|sections?|groups?|cohorts?|[RL]\d{2}|last names?|surnames?)\b|n't\b|\?", re.I)
+# Doubt anywhere about the final, dated or not: "The final exam is postponed; a new date will follow."
+_ANN_STRONG = re.compile(_CHANGE.pattern + r"|" + _CANCEL.pattern + r"|" + _TBA_WORD.pattern
+                         + r"|\b(?:no (?:in-person )?final|not yet|stay tuned|announced later"
+                         r"|will be (?:announced|shared|posted|confirmed|scheduled))\b", re.I)
+_ANN_LABEL = re.compile(r"^\W*(?:date|day|when)\s*:", re.I)
+_ANN_TIME_LINE = re.compile(r"^\W*time\s*:", re.I)
+_ANN_ANY_LABEL = re.compile(r"^\W*[A-Za-z]+(?:\s+[A-Za-z]+)?\s*:")
+_ANN_DEADLINE = re.compile(r"\b(?:by|before|until|till?|no later than|arriv\w*|doors?|upload\w*|submit\w*"
+                           r"|check(?:\s*-?\s*)ins?|starting|end\w*|finish\w*|wrap\w*|conclud\w*|over|done|seated|seats?"
+                           r"|be there|show up|open(?:s|ing)?\s+at|after|entry|enter\w*|latest|clos\w*)\b", re.I)
+_ANN_OTHER_ZONE = re.compile(r"\b(?:P[SD]?T|pacific|C[SD]?T|central|M[SD]?T|mountain|GMT|UTC|BST|CET|CEST|UK time"
+                             r"|london|paris|beijing|tokyo|IST)\b|UTC\s*[+-]\s*\d", re.I)
+_ANN_TIME_GAP = re.compile(r"^[\s,;:\-]*(?:(?:at|from|@)\s*)?$", re.I)
+MAX_ANNOUNCEMENT_CHARS = 12_000
+# Rounds 9-10 (Dec 10): a whitelist. A date counts only on one of three shapes, written the way MIT teaching
+# teams write them, and anything else in the post that dates, times, moves or doubts the final, or names a
+# section, cohort or another subject, makes it unclear.
+#   "(As a reminder,) our/the final exam is (scheduled for / held on) Tuesday, December 15, 1:30-4:30 PM."
+#   "Final exam: Tuesday, December 15, 1:30-4:30 PM"
+#   "The final exam (for 15.401) is scheduled for:" / "will be held:" then "Date:", "Time:", "Location:" lines.
+_ANN_LEAD = (r"(?:(?:as\s+a\s+(?:friendly\s+|quick\s+)?reminder|(?:a\s+|just\s+a\s+|quick\s+|friendly\s+)?reminder"
+             r"|please\s+note|note)\s*(?:that\s*)?[,:\-]?\s*)?")
+_ANN_SUBJECT = (r"(?:our|the|your)\s+(?:(?:in-?\s?person|written|closed-book|open-book)\s+)?final\s+exam(?:ination)?"
+                r"(?:\s+for\s+(?:this\s+(?:course|class)|\d{1,2}\.[0-9A-Z]{2,4}J?|[A-Z]{2,4}\s?\d{3}[A-Z]?))?")
+_ANN_VERB = (r"\s+(?:is|will\s+be|has\s+been|will\s+take\s+place|takes\s+place)\b"
+             r"(?:\s+(?:scheduled|held|set|taking\s+place))?(?:\s+(?:for|on))?")
+_ANN_TEMPLATE = re.compile(r"^\W*" + _ANN_LEAD + _ANN_SUBJECT + _ANN_VERB + r"\s*:?\s*(?:date\s*:\s*)?", re.I)
+_ANN_HEADER = re.compile(r"^\W*" + _ANN_LEAD + _ANN_SUBJECT + _ANN_VERB + r"(?:\s+as\s+follows)?\s*:\W*$", re.I)
+_ANN_LABEL_FINAL = re.compile(r"^\W*(?:(?:our|the)\s+)?final\s+exam(?:ination)?(?:\s+(?:date|day|date\s+and\s+time))?"
+                              r"\s*:\s*", re.I)
+_ANN_BLOCK_LABEL = re.compile(r"^\W*(?:date|day|when|time|start(?:\s+time)?|location|locations|rooms?|where|place|venue"
+                              r"|format|duration|length)\W*:", re.I)
+_ANN_GAP = re.compile(r"^[\s,]*(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\.?)?[\s,]*$", re.I)
+# The final itself named ("our final", "the final exam", "Fall 2026 final exam"), not a past or practice
+# one ("Final Exam 2024", "practice final exam").
+_ANN_MENTION = re.compile(r"\bfinal\s+exam(?:ination)?s?\b"
+                          r"|\b(?:our|the|your)\s+final\b(?!\s+(?:exam|project|paper|presentation|review|report|grade"
+                          r"|submission|deliverable|class|lecture|session|week|version|draft|round|pitch|case|assignment"
+                          r"|homework|problem|quiz|answer|score|day|stretch|push|weeks|days|chapter|slide|module))", re.I)
+_ANN_PAST = re.compile(r"(?:practice|past|sample|mock|previous|prior|old|last\s+year'?s?|make-?up|alternate)\s+$", re.I)
+_ANN_YEAR_BEFORE = re.compile(r"\b(20\d\d)\s+(?:\w+\s+)?$")
+_ANN_AFTER = re.compile(r"\s*(?:(20\d\d)\b|#\s?\d|\d{1,2}\b(?![:/.]|\s*(?:[ap]\.?m|hours?|hrs?|h\b|min)))", re.I)
+_ANN_EXAM = re.compile(r"\bexam(?:ination)?s?\b", re.I)
+# "final exam review session", "review session for the final exam": a mention of something else (claims.mentions).
+_ANN_OTHER_DIRECT = re.compile(r"\bfinal\s+exam\w*\s+" + _ANN_OTHER_WORDS + r"\b(?:\s+sessions?)?|\b" + _ANN_OTHER_WORDS
+                               + r"(?:\s+sessions?)?\s+(?:for|before|of|on)\s+(?:the\s+|our\s+)?final\s+exam\w*", re.I)
+# Doubt anywhere in a post about the final, dated or not: it then gives no date, and older posts are not read.
+_ANN_POST_DOUBT = re.compile(
+    r"\b(?:moved|moving|changed?|changes|rescheduled?|relocated|cancel(?:l)?ed|cancell?ations?|postponed|delayed"
+    r"|pushed\s+(?:back|to)|shifted|tentative(?:ly)?|provisional(?:ly)?|unconfirmed|preliminary|subject\s+to\s+change"
+    r"|tb[acd]|to\s+be\s+(?:announced|determined|confirmed|arranged)|not\s+(?:yet\s+)?(?:confirmed|final|set|fixed"
+    r"|decided|scheduled)|will\s+be\s+(?:announced|shared|posted|confirmed|scheduled|decided|finali[sz]ed)|stay\s+tuned"
+    r"|new\s+(?:date|day|time|start|schedule)|now\s+(?:on|at|in|be|starts?|begins?|scheduled|set|held|takes?)"
+    r"|will\s+now|instead(?!\s+of\b)|swap\w*|switch\w*|tweak\w*|adjust\w*|revis\w*|amend\w*"
+    r"|correct(?:ion|ions|ed|ing)|erratum|errata|typo|mistake|wrong(?:ly)?|incorrect(?:ly)?|previously|originally"
+    r"|(?:wrote|said|sent|announced|posted|mentioned|shared)\s+(?:it\s+)?earlier|earlier\s+(?:post|announcement|email"
+    r"|message|note)|as\s+(?:i|we)\s+(?:wrote|said|mentioned|announced)|update[ds]?|updating|apolog\w+|sorry"
+    r"|no\s+(?:in-?\s?person\s+|written\s+)?final(?:\s+exam)?|there\s+(?:is|will\s+be)\s+no\s+exam|unclear|unsure"
+    r"|pending|awaiting|draft|edit(?:ed)?|actually|make\s+that|scratch\s+that|oops)\b|\bp\.\s?s\b\.?"
+    r"|\bt\.\s?b\.\s?[acd]\b|\(\s*\?\s*\)", re.I)
+# A section, cohort or sitting anywhere in the post: whose date is it?
+_ANN_CONTEXT = re.compile(
+    r"\b(?:sections?|cohorts?|sittings?|[RL]\d{2}|only\s+for|for\s+(?:students|those)\s+in"
+    r"|(?:evening|weekend|executive|exec)\s+(?:mba|students|program|section|cohort|class)"
+    r"|(?:mba|mfin|emba|sloan\s+fellows?|undergrad\w*|phd|grad(?:uate)?)\s+(?:students|only|section|cohort|program)"
+    r"|for\s+(?:mba|mfin|emba|undergrad\w*|phd)\b)\b", re.I)
+_ANN_LEFT_TIME = re.compile(r"\b\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m\b\.?|\b\d{1,2}:\d{2}\b|\b\d{1,2}\s*-\s*\d{1,2}\b", re.I)
+_ANN_LEFT_LENGTH = re.compile(r"\b\d+(?:\.\d+)?\s*-?\s*(?:min(?:ute)?s?|hours?|hrs?|h)\b|\b20\d\d\b", re.I)
+
+
+def _sentences(text: str) -> list[str]:
+    out = []
+    for ln in str(text or "")[:MAX_ANNOUNCEMENT_CHARS].replace("*", " ").splitlines():
+        ln = " ".join(_NOON.sub("12:00 PM", ln.translate(_DASHES)).split())
+        out += [x for x in re.split(r"(?<=[.!?;])\s+(?=[A-Z])", ln) if x.strip()]
+    return out
+
+
+def _current(sent: str, m: re.Match, year: Optional[int]) -> bool:
+    """A mention of the final at `m` is this term's: not "practice final exam", "Final Exam 2024", "2024
+    final exam" (a year counts only when it is exam week's)."""
+    before = sent[max(0, m.start() - 24):m.start()]
+    if _ANN_PAST.search(before):
+        return False
+    y = _ANN_YEAR_BEFORE.search(before)
+    if y and int(y.group(1)) != year:
+        return False
+    a = _ANN_AFTER.match(sent, m.end())
+    return not (a and (not a.group(1) or int(a.group(1)) != year))
+
+
+def _mentions_final(sent: str, year: Optional[int] = None) -> bool:
+    return any(_current(sent, m, year) for m in _ANN_MENTION.finditer(sent))
+
+
+def _mentions_exam(sent: str, year: Optional[int] = None) -> bool:
+    return _mentions_final(sent, year) or any(_current(sent, m, year) for m in _ANN_EXAM.finditer(sent))
+
+
+def _ann_time(sent: str, hits: list, pos: Optional[int] = None) -> tuple[Optional[time], Optional[time], bool]:
+    """(start, end, unclear) from one sentence of an announcement: nothing after "by", "arrive", "upload",
+    "ends", "till", "doors open"... (a deadline or an end, not the start), nothing in another time zone; with
+    `pos`, the time must come right after it (the date, or a "Time:" label: "December 15, 1:30 PM", "at
+    1:30 PM", "from 1:30 to 4:30 PM"). The end only when the text gives it (a range, "120 minutes", "2 hours",
+    "2 hours 30 minutes"; two different lengths give none)."""
+    blank = _blank(sent, [(h[0], h[1]) for h in hits])
+    if _ANN_DEADLINE.search(sent) or _ANN_OTHER_ZONE.search(sent):
+        return None, None, bool(_TIME_ONE.search(blank))
+    start, end, many = _times(blank)
+    if many:
+        return None, None, True
+    if start is None:
+        return None, None, False
+    if pos is not None:
+        first = re.search(r"\d", sent[pos:])           # `pos` is in `sent` (blank squeezes spaces)
+        if first is None or not _ANN_TIME_GAP.match(sent[pos:pos + first.start()]):
+            return None, None, True      # "December 15 and we meet at 1:15 PM": not the exam's start
+    return start, end, False
+
+
+def _template_date(sent: str, week: ExamWeek) -> Optional[list]:
+    """The date hits of a sentence of one of the whitelisted shapes, or None. The date must come right
+    after the shape ("... is on Tuesday, December 15")."""
+    m = _ANN_TEMPLATE.match(sent) or _ANN_LABEL_FINAL.match(sent)
+    if not m:
+        return None
+    hits = _date_hits(sent, week)
+    if not hits or not _ANN_GAP.match(sent[m.end():hits[0][0]]):
+        return None
+    return hits
+
+
+def _other_subject(sent: str, own: set) -> bool:
+    """Another subject's number ("The final exam for 15.414 is on ...", "15.414 final exam")."""
+    return bool({_unjoint(m.group(0).upper()) for m in _SUBJ.finditer(sent)} - own)
+
+
+def _leftover(sent: str, hits: list, own: set) -> bool:
+    """A number left on a dated sentence once its date, time, rooms, lengths and own subject are taken
+    out ("December 15 or 16", "worth 40%"): the sentence says more than one date."""
+    t = _blank(sent, [(h[0], h[1]) for h in hits])
+    for r in _rooms(t):
+        t = t.replace(r, " ")
+    t = _SUBJ.sub(lambda m: " " if _unjoint(m.group(0).upper()) in own else m.group(0), t)
+    t = _ANN_LEFT_LENGTH.sub(" ", _ANN_LEFT_TIME.sub(" ", t))
+    return bool(re.search(r"\d", t))
+
+
+def _weekdays(text: str) -> set[str]:
+    return {w.group(1).lower() for w in _WEEKDAY_WORD.finditer(text)}
+
+
+# Round 11: anything time-like on a line that is not the whitelisted one (and not about something else).
+_ANN_TEMPORAL = re.compile(
+    r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may(?=\s+\d)|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?"
+    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?|\b\d{1,2}(?:st|nd|rd|th)\b|\b\d{1,2}/\d{1,2}\b|\b\d{1,2}:\d{2}\b"
+    r"|\b\d{1,2}\s*[ap]\.?\s?m\b|\b\d{1,2}\s*(?:-|to|until|till)\s*\d{1,2}\b"
+    r"|\b(?:noon|midnight|morning|afternoon|evening|tonight|tomorrow|today|yesterday|later|earlier|o'?clock)\b"
+    r"|(?<!office )\b(?:hours?|hrs?|minutes?|mins?)\b|\b(?:last|first)\s+day\b|\b(?:next|this|exam|finals?)\s+week\b"
+    r"|\bweekend\b", re.I)
+_ANN_ARRIVE = re.compile(r"\b(?:arriv\w*|be\s+seated|seated|take\s+your\s+seats?|be\s+in\s+your\s+seats?"
+                         r"|check(?:\s*-?\s*)in|doors?\s+open|be\s+there|show\s+up|early)\b", re.I)
+_ANN_RUN = re.compile(r"\b(?:start\w*|begin\w*|began|end\w*|finish\w*|run\w*|last(?:s|ing)?|held|hold|take\w*\s+place"
+                      r"|moved?|chang\w*|until|till|through|wrap\w*|conclud\w*|over|is\s+on|will\s+be|instead|later"
+                      r"|earlier|morning|afternoon|evening)\b", re.I)
+# "...before the exam starts at 2:00 PM", "Submit by noon; we begin at 2:00 PM": the exam's own start or end,
+# even on a line about an upload or a submission.
+_ANN_SELF_RUN = re.compile(r"\b(?:we|it|the\s+(?:final\s+)?exam|our\s+(?:final\s+)?exam|exam)\s+(?:will\s+|shall\s+|should\s+)?"
+                           r"(?:start|begin|end|finish|run|wrap|conclude)s?\b", re.I)
+_OFFICE_HOURS = re.compile(r"\boffice[\s-]+hours?\b", re.I)
+_ANN_LENGTH_WORD = re.compile(r"\b(?:hours?|hrs?|minutes?|mins?)\b|\d\s*h\b", re.I)
+
+
+def _is_other(sent: str, year: Optional[int]) -> bool:
+    """About something else than the final (a review, homework, office hours), unless it also names the
+    final itself ("Because of the review session, the final exam will start at 2:00 PM")."""
+    rest = _ANN_OTHER_DIRECT.sub(" ", sent)
+    return bool(_ANN_OTHER.search(sent)) and not _mentions_final(rest, year) and not _ANN_SELF_RUN.search(rest)
+
+
+def _stray(sent: str, week: ExamWeek, lo: date, hi: date, d: Optional[date], start: Optional[time],
+           end: Optional[time]) -> bool:
+    """A line (not the whitelisted one, not about something else) that dates, times or moves something in
+    a post about the final, so the post is unclear: an exam-week date or weekday other than the final's
+    (`d`), a time other than its start, a length other than its own, or anything else time-like ("the
+    16th", "half an hour later", "in the morning", "the last day of exam week"). An arrival line ("Please
+    arrive 10 minutes early", "arrive by 1:15 PM") may give a time up to an hour before the start."""
+    sent = _OFFICE_HOURS.sub(" office ", sent)   # "office hours" is not a length
+    hits = _date_hits(sent, week)
+    if any((lo <= h[2] <= hi or h[5]) and h[2] != d for h in hits):
+        return True
+    t = _blank(sent, [(h[0], h[1]) for h in hits])
+    wd = _WEEKDAYS[d.weekday()] if d is not None else None
+    if _weekdays(t) - {wd}:
+        return True
+    t = _WEEKDAY_WORD.sub(" ", t)
+    s_, e_, many = _times(t)
+    if many:
+        return True
+    if _ANN_ARRIVE.search(t) and not _ANN_RUN.search(t):
+        if s_ is None:
+            return bool(_ANN_LEFT_TIME.search(t))
+        if start is None:
+            return True
+        gap = datetime.combine(date.min, start) - datetime.combine(date.min, s_)
+        return not timedelta(0) <= gap <= timedelta(minutes=60)
+    if s_ is not None:
+        if s_ != start or (e_ is not None and end is not None and e_ != end):
+            return True              # "The exam starts at 2:00 PM": another start
+    elif _ANN_LEFT_TIME.search(t):
+        return True                  # "The final exam is 9-12": a time not read
+    if _ANN_LENGTH_WORD.search(t):
+        n = _length(t)
+        span = (int(_span(start, end).total_seconds() // 60) if start is not None and end is not None else None)
+        if n is None or (span is not None and n != span):
+            return True              # "The exam will last 2 hours" under "1:30-4:30 PM"
+    t = _ANN_LEFT_LENGTH.sub(" ", _ANN_LEFT_TIME.sub(" ", t))
+    return bool(_ANN_TEMPORAL.search(t))
+
+
+def from_announcements(announcements: Iterable, courses: dict[int, Course], week: Optional[ExamWeek],
+                       tzname: Optional[str] = None, unclear_out: Optional[dict] = None) -> dict[int, tuple[Final, str]]:
+    """{course id: (final, "Wed 12/9")} read by code from each course's own announcements, for courses
+    whose final is in exam week (MIT catalog). Newest first, the first announcement about the exam
+    decides. A whitelist (rounds 9-11): a date counts only on
+    - a sentence shaped "(As a reminder,) our/the final exam is (scheduled for / held on) <date>, <time>",
+      or "Final exam: <date>, <time>", with the date right after the shape; or
+    - a "Date:" line in the block of "Date:", "Time:", "Location:" lines right under "The final exam (for
+      15.401) is scheduled for:" / "will be held:".
+    Exactly one date, in exam week (+-3 days), its weekday right, no other weekday or stray number ("or
+    16"), no hedge, negation, condition or another subject on its sentence. The post then gives no date if
+    anything in it is unclear:
+    - a change, cancellation, TBA, hedge or correction anywhere ("moved", "instead", "subject to change",
+      "update", "as I wrote earlier", "EDIT", "actually"), outside lines about something else (a review,
+      homework) that do not name the final;
+    - a section, cohort, sitting or another subject's number anywhere, the title included;
+    - any other line, title included, not about something else, with anything time-like that is not the
+      final's own date, weekday, start or length (`_stray`: "Sitting 2: Wednesday, December 16", "we will
+      start at 2:00 PM", "the 16th", "half an hour later", "in the morning"); an arrival line may give a
+      time up to an hour before the start. A "Date:"/"Time:" line takes the line above it (a review block
+      is skipped).
+    Such a post decides with no date, so an older date is not shown (`unclear_out` gets {course id: the
+    post's day}, and a pasted final of that course says "check it"). A newer post that cannot date the
+    final (it says only "the exam", or is titled as a review) still decides the same way if a line not
+    about something else moves the exam or is time-like. The time is the dated sentence's own, right
+    after the date (or the block's "Time:" line), never a "by"/"arrive"/"ends"/"till"/"doors open" time or
+    one in another time zone; the end only when stated. No room is taken (often split by last name). A
+    post the injection guard flagged is not read."""
+    out: dict[int, tuple[Final, str]] = {}
+    if week is None:
+        return out
+    tz = ZoneInfo(MIT_TZ)
+    year = week.first.year
+    lo, hi = week.first - timedelta(days=MARGIN_DAYS), week.last + timedelta(days=MARGIN_DAYS)
+    decided: dict[int, str] = {}         # course id: the deciding post's day
+    anns = [a for a in announcements if getattr(a, "course_id", None) in courses]
+    anns.sort(key=lambda a: getattr(a, "posted_utc", None) or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+
+    def posted_day(a) -> str:
+        posted = getattr(a, "posted_utc", None)
+        return _day(posted.astimezone(ZoneInfo(tzname or MIT_TZ)).date()) if posted else "recently"
+
+    for a in anns:
+        cid = a.course_id
+        if cid in decided or final_status(courses[cid], week) != "final" or getattr(a, "flags", None):
+            continue                     # a flagged announcement (text aimed at an AI, hidden text): not read
+        title, text = str(getattr(a, "title", "") or ""), str(getattr(a, "text", "") or "")
+        titles, parts = _sentences(title), _sentences(text)
+        if not any(_mentions_exam(s, year) for s in titles + parts):
+            continue
+        own = set(subjects(courses[cid]))
+        if not any(_mentions_final(s, year) for s in titles + parts) or _ANN_OTHER_TITLE.search(title):
+            # It cannot date the final, but it can move it: "Exam update: the exam has been moved to ...".
+            if any(not _is_other(s, year) and (_ANN_POST_DOUBT.search(_TBA_ROOM.sub(" ", s))
+                                               or _stray(s, week, lo, hi, None, None, None))
+                   for s in titles + parts):
+                decided[cid] = posted_day(a)
+            continue
+        unclear = False
+        for s in titles + parts:         # doubt anywhere about the final ("Final Exam Update", "subject to change")
+            if not _is_other(s, year) and _ANN_POST_DOUBT.search(_TBA_ROOM.sub(" ", s)):
+                unclear = True
+            if _ANN_CONTEXT.search(s) or _other_subject(s, own):
+                unclear = True           # "Section B:", "Evening MBA cohort only", "15.414 final exam"
+        dated: list[tuple[int, list]] = []   # (sentence index, its date hits): the whitelisted sentences
+        times: list[int] = []                # the "Time:" lines, by sentence index
+        heads: list[int] = []                # the block headers
+        used: set[int] = set()
+        k = 0
+        while k < len(parts):
+            sent = parts[k]
+            if _ANN_HEADER.match(sent):
+                used.add(k)
+                heads.append(k)
+                j = k + 1
+                while j < len(parts) and j - k <= 6 and _ANN_BLOCK_LABEL.match(parts[j]):
+                    used.add(j)
+                    hits = _date_hits(parts[j], week)
+                    if _ANN_LABEL.match(parts[j]):
+                        if hits:
+                            dated.append((j, hits))
+                        else:
+                            unclear = True                   # "Date: TBA", "Date: see the Registrar"
+                    elif _ANN_TIME_LINE.match(parts[j]):
+                        times.append(j)
+                    elif hits:
+                        unclear = True                       # "Location: E99-250 (Dec 15)": which date?
+                    j += 1
+                k = j                                        # a header with no "Date:" line gives nothing
+                continue
+            hits = _template_date(sent, week)
+            if hits is not None:
+                used.add(k)
+                dated.append((k, hits))
+                if k + 1 < len(parts) and _ANN_TIME_LINE.match(parts[k + 1]) and not _date_hits(parts[k + 1], week):
+                    used.add(k + 1)
+                    times.append(k + 1)
+            k += 1
+        # The other lines: about something else (a "Date:" line takes the line above it), or not.
+        strays: list[str] = []
+        ctx_other = False
+        for i, sent in enumerate(parts):
+            heading = not _ANN_BLOCK_LABEL.match(sent)      # "Review session:" heads the "Date:" lines below it
+            if i in used:
+                if heading:
+                    ctx_other = False
+                continue
+            other = _is_other(sent, year) or (not heading and ctx_other)
+            if heading:
+                ctx_other = _is_other(sent, year)
+            if not other:
+                strays.append(sent)
+        strays += [s for s in titles if not _is_other(s, year)]
+        if not dated:
+            if unclear or any(_stray(s, week, lo, hi, None, None, None) for s in strays):
+                decided[cid] = posted_day(a)   # "The final exam is postponed", "our final is on Wednesday at 9"
+            continue
+        decided[cid] = posted_day(a)     # the newest announcement that dates the final decides, clear or not
+        days = {h[2] for _, hits in dated for h in hits}
+        if unclear or len(days) != 1 or any(not h[3] or h[4] or h[5] or h[6] or not lo <= h[2] <= hi
+                                            for _, hits in dated for h in hits):
+            continue                     # two dates, a range, a weekday that does not match, a note's date
+        d = next(iter(days))
+        wd = _WEEKDAYS[d.weekday()]
+        if any(_ANN_DOUBT.search(parts[i]) or _ANN_OTHER.search(parts[i]) for i, _ in dated) \
+                or any(_ANN_DOUBT.search(parts[i]) or _ANN_OTHER.search(parts[i]) for i in heads):
+            continue                     # "probably", "not", "if", "Section 1" on the shape itself
+        if any(_leftover(parts[i], hits, own) or _weekdays(_blank(parts[i], [(h[0], h[1]) for h in hits])) - {wd}
+               for i, hits in dated) or any(_leftover(parts[i], [], own) for i in heads):
+            continue                     # "December 15 or 16", "Tuesday ... and Wednesday for MFin students"
+        start = end = None
+        clear = True
+        sources = [(i, hits, hits[0][1]) for i, hits in dated] + \
+                  [(i, [], _ANN_TIME_LINE.match(parts[i]).end()) for i in times]
+        for i, hits, pos in sources:
+            if i in times and _ANN_DOUBT.search(parts[i]):
+                clear = False            # "Time: 1:30-4:30 PM (was 9-12)"
+                break
+            s_, e_, bad = _ann_time(parts[i], hits, pos)
+            if bad or (start is not None and s_ is not None and (s_, e_) != (start, end)):
+                clear = False
+                break
+            if s_ is not None:
+                start, end = s_, e_
+        if not clear:
+            start = end = None
+        if any(_stray(s, week, lo, hi, d, start, end) for s in strays):
+            continue                     # "Sitting 2: Wednesday", "we will start at 2:00 PM", "the 16th"
+        subj = (subjects(courses[cid]) or [str(courses[cid].code or "")[:20]])[0]
+        start_local = datetime.combine(d, start or PERIODS[0][0], tz)
+        end_utc = datetime.combine(d, end, tz).astimezone(timezone.utc) if start is not None and end is not None else None
+        note = "" if week.first <= d <= week.last else "outside exam week: check it"
+        out[cid] = (Final(cid, subj, start_local.astimezone(timezone.utc), end_utc, start is not None, "", note),
+                    decided[cid])
+    if unclear_out is not None:
+        unclear_out.update({cid: when for cid, when in decided.items() if cid not in out})
+    return out
+
+
 def tbd_courses(courses: Iterable[Course], week: Optional[ExamWeek], pasted: Iterable[int],
                 items: Iterable[Item] = ()) -> dict[int, tuple[str, str]]:
     """{course id: ("Mon 12/14 – Fri 12/18", "December 14 to 18")} for courses with an exam-week final,
     no pasted date and no final exam of their own dated from exam week on (a Canvas "Final Exam")."""
     if week is None:
         return {}
-    from .normalize import is_duplicate, is_plain_final     # late import: normalize is heavier
+    from .normalize import is_duplicate, is_final_exam_item  # late import: normalize is heavier
     have = set(pasted)
     since = week.first - timedelta(days=MARGIN_DAYS)       # a past placeholder date does not count
     have |= {it.course_id for it in items
-             if it.kind == "exam" and it.due_utc is not None and not is_final_item(it)
+             if it.kind in ("exam", "quiz") and it.due_utc is not None and not is_final_item(it)
              and it.due_utc.astimezone(ZoneInfo(MIT_TZ)).date() >= since
-             and not is_duplicate(it) and is_plain_final(it.title or "")}
+             and not is_duplicate(it) and is_final_exam_item(it)}
     return {c.id: (week.label(), week.spoken()) for c in courses
             if c.id not in have and final_status(c, week) == "final"}
 

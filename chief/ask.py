@@ -287,8 +287,31 @@ def _item_row(ctx: Context, it) -> dict:
     return {"id": it.id, "course": ctx.course_label(it.course_id, it.course_name), "title": plain(it.title, 200),
             "due": ctx.when(it.due_utc, it.time_known), "kind": it.kind,
             "points": it.points, "status": "done" if it.done else ("missing" if it.status == "missing" else "open"),
-            "source": {"syllabus": "syllabus (may be wrong)",
-                       "registrar": "the MIT final exam schedule the student pasted"}.get(it.source, "Canvas")}
+            "source": _source(it)} | ({"check": _check(it)} if _check(it) else {})
+
+
+def _source(it) -> str:
+    if it.source == "registrar":
+        from .finals import flag_value
+        if flag_value(it, "final_from"):
+            return "a course announcement, not the MIT final exam schedule: check it on finalexams.mit.edu"
+        return "the MIT final exam schedule the student pasted"
+    return "syllabus (may be wrong)" if it.source == "syllabus" else "Canvas"
+
+
+def _final_check(it) -> str:
+    """A pasted final a course announcement disagrees with (code-made text, no announcement words)."""
+    if it.source != "registrar":
+        return ""
+    from .finals import flag_value
+    check = flag_value(it, "final_check")
+    return f"{check}: check with the teaching team" if check else ""
+
+
+def _check(it) -> str:
+    """'Check this date' for any item (code-made text): a disputed final, or another source's date."""
+    from .claims import NOTE, has_claim
+    return _final_check(it) or (NOTE if has_claim(it) else "")
 
 
 def _staff(ctx: Context, cid: int, read_syllabus: bool, cite: bool = True) -> dict:
@@ -469,6 +492,8 @@ def t_exams(ctx: Context, args: dict) -> dict:
     for it in sorted(ctx.ws.items.values(), key=lambda i: (i.due_utc is None, i.due_utc or ctx.ws.now)):
         if cid is not None and it.course_id != cid:
             continue
+        if any(str(f).startswith("duplicate_of:") for f in it.flags or []):
+            continue                      # a Canvas "Final Exam" a pasted final replaced: one row per exam
         if it.kind == "exam" or EXAM_RE.search(it.title or ""):
             row = _item_row(ctx, it)
             if it.evidence:
@@ -765,9 +790,11 @@ def t_priorities(ctx: Context, args: dict) -> dict:
     if not q:
         out: dict = {"method": priority_method(week.urgent_title)}
         for name, lines in lists:
+            shown = [ln for ln in lines if ln.item_id in by_id]
             rows = [_prio_row(ctx, by_id[ln.item_id], i) for i, ln in enumerate(lines, 1) if ln.item_id in by_id]
             if name == "On the horizon":           # by date: title and due date are enough
                 rows = [{k: v for k, v in row.items() if k in ("course", "title", "due")} for row in rows]
+            rows = [row | ({"notes": list(ln.tags)} if ln.tags else {}) for row, ln in zip(rows, shown)]   # code-made
             out[name] = rows
         if week.more_urgent:
             out["more_due_in_7_days"] = len(week.more_urgent)
